@@ -1,0 +1,44 @@
+name: Unsignierte IPA bauen
+on:
+  workflow_dispatch:
+    inputs:
+      bilder:
+        description: Bildschirmfotos im Simulator aufnehmen
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: App bauen (ohne Signierung)
+        run: |
+          set -o pipefail
+          xcodebuild -project Greifvogel.xcodeproj -scheme Greifvogel -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
+      - name: IPA verpacken
+        run: |
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Greifvogel.app Payload/
+          zip -qry Greifvogel-unsigned.ipa Payload && ls -lh Greifvogel-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: Greifvogel-unsigned-ipa, path: Greifvogel-unsigned.ipa }
+      - name: Als Release veröffentlichen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest Greifvogel-unsigned.ipa --title "Greifvogel (neuester Build)" --notes "Unsignierte IPA aus ${GITHUB_SHA::7}"
+      - name: Bildschirmfotos im Simulator
+        if: inputs.bilder
+        run: |
+          xcodebuild -project Greifvogel.xcodeproj -scheme Greifvogel -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep error: sim.log | head; exit 1; }
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPad Pro 11' in x['name'] or 'iPad Air 11' in x['name']][-1])")
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b >/dev/null; xcrun simctl install $ID sim/Build/Products/Release-iphonesimulator/Greifvogel.app; mkdir -p bilder
+          for d in 0 1 2 3 4; do xcrun simctl launch --console-pty $ID de.marcrox.greifvogel -demo $d > bilder/log$d.txt 2>&1 & sleep 55; xcrun simctl io $ID screenshot bilder/demo$d.png || true; xcrun simctl terminate $ID de.marcrox.greifvogel || true; done
+          ls -la bilder; cp ~/Library/Logs/DiagnosticReports/Greifvogel* bilder/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: inputs.bilder && always()
+        with: { name: bilder, path: bilder }
