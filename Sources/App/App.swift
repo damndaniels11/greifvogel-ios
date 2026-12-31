@@ -14,7 +14,8 @@ struct SzenenSicht: UIViewRepresentable {
 
 struct Hauptansicht: View {
     @StateObject private var s = Szene()
-    @State private var start = false, pause = false
+    @State private var start = false
+    @State private var pause = false
     var body: some View {
         ZStack {
             Color.black
@@ -52,7 +53,8 @@ struct Knopf: View {
     }
 }
 struct Stick: View {
-    let aendere: (CGSize) -> Void; @State private var v = CGSize.zero, mitte: CGPoint? = nil
+    let aendere: (CGSize) -> Void; @State private var v = CGSize.zero
+    @State private var mitte: CGPoint? = nil
     var body: some View {
         GeometryReader { g in
             let ruhe = CGPoint(x: 130, y: g.size.height - 125), m = mitte ?? ruhe

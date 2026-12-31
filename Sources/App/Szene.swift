@@ -5,8 +5,24 @@ struct Marke: Identifiable { let id: Int; let x: CGFloat, y: CGFloat, groesse: C
 
 /// Verbindet Spielkern, SceneKit und Anzeige
 final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
-    @Published var bereit = false, fortschritt: Float = 0, ladeText = "Revier wird geladen"
-    @Published var tempo = 0, hoehe = 0, steigen: Float = 0, puste: Float = 1, energie: Float = 1, meldung = "", lage = Lage.flug, traegt = false, marken: [Marke] = [], ziele: [Ziel] = [], kurs: Float = 0, abend = false, balz: Float = 0, ort = SIMD2<Float>(0, 0), ruettelt = false
+    @Published var bereit = false
+    @Published var fortschritt: Float = 0
+    @Published var ladeText = "Revier wird geladen"
+    @Published var tempo = 0
+    @Published var hoehe = 0
+    @Published var steigen: Float = 0
+    @Published var puste: Float = 1
+    @Published var energie: Float = 1
+    @Published var meldung = ""
+    @Published var lage = Lage.flug
+    @Published var traegt = false
+    @Published var marken: [Marke] = []
+    @Published var ziele: [Ziel] = []
+    @Published var kurs: Float = 0
+    @Published var abend = false
+    @Published var balz: Float = 0
+    @Published var ort = SIMD2<Float>(0, 0)
+    @Published var ruettelt = false
     let szene = SCNScene(), kamera = SCNNode()
     var spiel: Spiel!, revier: Revier!, steuer = Steuer(), pause = false
     private var vogel: Vogel!, partner: Vogel!, maeuse: [SCNNode] = [], sonne = SCNNode(), letzteZeit: TimeInterval = 0, zeit: Float = 0, anzeigeZeit: TimeInterval = 0
