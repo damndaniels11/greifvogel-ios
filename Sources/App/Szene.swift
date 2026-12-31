@@ -23,6 +23,8 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     @Published var balz: Float = 0
     @Published var ort = SIMD2<Float>(0, 0)
     @Published var ruettelt = false
+    @Published var partnerOrt = SIMD2<Float>(0, 0)
+    @Published var horstOrt: SIMD2<Float>? = nil
     let szene = SCNScene(), kamera = SCNNode()
     var spiel: Spiel!, revier: Revier!, steuer = Steuer(), pause = false
     private var vogel: Vogel!, partner: Vogel!, maeuse: [SCNNode] = [], sonne = SCNNode(), letzteZeit: TimeInterval = 0, zeit: Float = 0, anzeigeZeit: TimeInterval = 0
@@ -118,7 +120,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         }
         let z = s.ziele, me = s.meldungZeit > 0 ? s.meldung : ""
         DispatchQueue.main.async { [self] in
-            tempo = Int(f.v * 3.6); hoehe = Int(s.hoeheUeberGrund); steigen = f.steigen; puste = s.puste; energie = s.energie; meldung = me; if lage != f.lage { lage = f.lage }; traegt = s.getragen != nil; marken = ma; ziele = z; kurs = f.kurs; balz = s.gepaart ? 0 : s.balz; ort = [f.pos.x, -f.pos.z]; ruettelt = f.ruetteln > 0.3
+            tempo = Int(f.v * 3.6); hoehe = Int(s.hoeheUeberGrund); steigen = f.steigen; puste = s.puste; energie = s.energie; meldung = me; if lage != f.lage { lage = f.lage }; traegt = s.getragen != nil; marken = ma; ziele = z; kurs = f.kurs; balz = s.gepaart ? 0 : s.balz; ort = [f.pos.x, -f.pos.z]; partnerOrt = [s.partner.pos.x, -s.partner.pos.z]; horstOrt = s.horst.map { [$0.x, -$0.z] }; ruettelt = f.ruetteln > 0.3
         }
     }
 }

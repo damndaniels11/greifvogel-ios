@@ -75,6 +75,7 @@ struct Anzeige: View {
                     VStack(alignment: .leading, spacing: 9) {
                         Balken(bild: "bolt.heart", wert: s.energie, farbe: s.energie < 0.25 ? .red : .green); Balken(bild: "wind", wert: s.puste, farbe: .cyan)
                         HStack(spacing: 14) { Text("\(s.tempo) km/h"); Text("\(s.hoehe) m"); Text(String(format: "%+.1f m/s", s.steigen)).foregroundStyle(s.steigen > 0.4 ? .green : .white) }.font(.system(.subheadline, design: .monospaced).weight(.medium))
+                        Karte(s: s)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
@@ -97,6 +98,21 @@ struct Anzeige: View {
             }.padding(.horizontal, 44).padding(.vertical, 22).foregroundStyle(.white)
         }
     }
+}
+/// Rundkarte: 1,4 km Umkreis, Flugrichtung oben
+struct Karte: View {
+    @ObservedObject var s: Szene; private static let bild = Lader.bild("karte")
+    var body: some View {
+        let d: CGFloat = 118, m = d / 1400, b = CGFloat(Welt.breite) * m, h = CGFloat(Welt.tiefe) * m
+        ZStack {
+            ZStack {
+                Image(uiImage: Karte.bild).resizable().frame(width: b, height: h).offset(x: b / 2 - CGFloat(s.ort.x) * m, y: -h / 2 + CGFloat(s.ort.y) * m)
+                punkt(s.partnerOrt, .yellow, m); if let q = s.horstOrt { punkt(q, .orange, m) }
+            }.frame(width: d, height: d).rotationEffect(.radians(-Double(s.kurs)))
+            Image(systemName: "location.north.fill").font(.system(size: 13)).foregroundStyle(.white).shadow(radius: 2)
+        }.frame(width: d, height: d).clipShape(Circle()).overlay(Circle().stroke(.white.opacity(0.5), lineWidth: 1.5))
+    }
+    private func punkt(_ p: SIMD2<Float>, _ f: Color, _ m: CGFloat) -> some View { Circle().fill(f).frame(width: 7, height: 7).offset(x: CGFloat(p.x - s.ort.x) * m, y: -CGFloat(p.y - s.ort.y) * m) }
 }
 struct Pausenbild: View {
     @ObservedObject var s: Szene; let weiter: () -> Void
