@@ -45,8 +45,8 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
             let w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), r = Revier(welt: w)
             r.baue { p, t in DispatchQueue.main.async { self.fortschritt = p * 0.9; self.ladeText = t } }
             let v = Vogel(), p = Vogel(), s = Spiel(welt: w); s.baumwipfel = { [weak r] a, b in r?.wipfel(a, b) }
-            var l = Leser(Lader.roh("maus")); let np = l.u32(), ni = l.u32(), a = l.feld(Float.self, np * 3), n = l.feld(Float.self, np * 3), u = l.feld(Float.self, np * 2), i = l.feld(UInt32.self, ni); var m = Netz()
-            for k in 0..<np { m.p.append([a[k * 3], a[k * 3 + 2], -a[k * 3 + 1]]); m.n.append([n[k * 3], n[k * 3 + 2], -n[k * 3 + 1]]); m.uv.append([u[k * 2], 1 - u[k * 2 + 1]]) }; m.i = i
+            var l = Leser(Lader.roh("maus")); let np = l.u32(), ni = l.u32(), a = l.feld(Float.self, np * 3), n = l.feld(Float.self, np * 3), u = l.feld(Float.self, np * 2), fe = l.feld(Float.self, np * 3), i = l.feld(UInt32.self, ni); var m = Netz()
+            for k in 0..<np { m.p.append([a[k * 3], a[k * 3 + 2], -a[k * 3 + 1]]); m.n.append([n[k * 3], n[k * 3 + 2], -n[k * 3 + 1]]); m.uv.append([u[k * 2], 1 - u[k * 2 + 1]]); m.f.append([fe[k * 3], fe[k * 3 + 1], fe[k * 3 + 2], 1]) }; m.i = i
             let mm = SCNMaterial(); mm.lightingModel = .physicallyBased; mm.diffuse.contents = Lader.bild("maus"); mm.roughness.contents = NSNumber(value: 0.75); mm.metalness.contents = NSNumber(value: 0); let mg = m.geometrie(mm)
             DispatchQueue.main.async { [self] in
                 revier = r; spiel = s; vogel = v; partner = p; szene.rootNode.addChildNode(r.wurzel); szene.rootNode.addChildNode(v.knoten); szene.rootNode.addChildNode(p.knoten)
@@ -75,6 +75,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 6, 7: spiel.flug.schlagKraft = 1; spiel.flug.schlagWeite = 0.95; spiel.flug.schlagPhase = d == 6 ? 0.98 : 0.66; spiel.flug.pos.y += 20
         case 8: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 8, w.hoehe(m.x - 8, m.n - 9) + 2.2, -(m.n - 9)); spiel.flug.kurs = atan2(8, 9); spiel.flug.v = 12
         case 9: spiel.flug.pos = V3(5390, w.hoehe(5390, 3990) + 13, -3990); spiel.flug.kurs = 1.1
+        case 12: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 1.2, w.hoehe(m.x, m.n) + 1.0, -(m.n - 1.2)); spiel.flug.kurs = 0.78; maeuse.first?.isHidden = false
         case 11: spiel.flug.pos.y -= 45; steuer.schlag = true; steuer.x = 0.25; steuer.y = -0.05
         case 10: spiel.flug.pos = V3(5300, w.hoehe(5300, 3640) + 1.9, -3640); spiel.flug.kurs = 0.5; spiel.flug.v = 11
         default: break
@@ -126,6 +127,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         kamPos.y = max(kamPos.y, w.hoehe(kamPos.x, -kamPos.z) + 0.22)
         if demo == 2 { let q = f.pos + V3(cos(f.kurs), 0.05, sin(f.kurs)) * 2.1; kamPos = [q.x, max(q.y, w.hoehe(q.x, -q.z) + 0.3), q.z]; kamBlick = f.pos }
         if demo == 6 || demo == 7 || demo == 5 { let q = f.pos + V3(cos(f.kurs), 0.10, sin(f.kurs)) * (demo == 6 ? 1.0 : 1.5) + vor * (demo == 6 ? -2.0 : 1.3); kamPos = q; kamBlick = f.pos }
+        if demo == 12 { let m = s.maeuse[0], q = V3(m.x + cos(m.blick) * 0.24, 0, -m.n + sin(m.blick) * 0.24); kamPos = [q.x, w.hoehe(q.x, -q.z) + 0.10, q.z]; kamBlick = V3(m.x, m.y + 0.01, -m.n); kamFov = 50 }
         kamera.simdPosition = kamPos; kamera.simdLook(at: kamBlick, up: norm(V3(0, 1, 0) + V3(cos(f.kurs), 0, sin(f.kurs)) * f.quer * 0.22), localFront: [0, 0, -1]); kamera.camera!.fieldOfView = CGFloat(kamFov)
     }
     private var letztePos = V3(0, 0, 0)
