@@ -65,7 +65,7 @@ func jage(_ art: Art, _ std: Float, _ sek: Float, genau: Float = 1, start: V3? =
             s.schlag = d.y > -2 || f.v < art.vMin + 3; s.stoss = abs(e) < 0.35 && (art.stossart == .falten ? nick < -0.5 : flach < 60 && nick < 0.1); hatte += dt; if hatte > 22 { hatte = 0; g.fokus = nil }
         } else {
             hatte = 0; if Int(t * 60) % 30 == 0, !g.entdeckt.isEmpty { g.fokusWechseln() }
-            let hoch: Float = art.vStoss > 55 ? 70 : art.stossart == .kippen ? 9 : 22; s.schlag = g.hoeheUeberGrund < hoch * 1.1; zy = klemme((g.hoeheUeberGrund - hoch) * 0.03, -0.4, 0.4); zx = sin(t * 0.13) * 0.35
+            let hoch: Float = art.vStoss > 55 && art.masse < 3 ? 70 : art.stossart == .kippen ? 9 : 22; s.schlag = g.hoeheUeberGrund < hoch * 1.1; zy = klemme((g.hoeheUeberGrund - hoch) * 0.03, -0.4, 0.4); zx = sin(t * 0.13) * 0.35
             if art.beute.first == .fisch { let m = V3(9430, 0, -5760), d = m - f.pos; if laenge(V3(d.x, 0, d.z)) > 160 { zx = klemme(winkel(atan2(d.x, -d.z) - f.kurs), -1, 1) } }
         }
         x += (zx - x) * min(1, dt * 7); y += (zy - y) * min(1, dt * 7); s.x = klemme(x, -1, 1); s.y = klemme(y, -1, 1); g.steuer = s; let vor = g.flug.lage; g.schritt(dt); t += dt

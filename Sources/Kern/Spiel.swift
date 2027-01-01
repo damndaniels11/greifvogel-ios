@@ -51,7 +51,7 @@ final class Spiel {
     func sichtweite(_ t: Tier) -> Float {
         let l = lauf.licht, auge: Float = art.nachtaktiv ? misch(1.0, 0.62, l) : art.eule ? misch(0.75, 1, l) : misch(0.16, 1, l), weit: Float = art.vStoss > 55 ? 2.6 : art.eule ? 1 : 1.25
         let ruhig: Float = flug.lage == .ansitz ? (lauschen ? 165 : 120) : flug.ruetteln > 0.5 ? 115 : flug.lage == .boden ? 22 : 64 - 14 * weich(12, 20, flug.v) + (hoeheUeberGrund > 60 ? min(50, hoeheUeberGrund * 0.35) : 0)
-        return ruhig * auge * Tierdaten.alle[t.art]!.auffall * (t.tempo > 0.05 ? 1.3 : 1) * (t.tun == .fliegt || t.tun == .singt ? weit * 1.5 : 1)
+        return ruhig * auge * (art.masse > 3 && !art.eule ? 1.5 : 1) * Tierdaten.alle[t.art]!.auffall * (t.tempo > 0.05 ? 1.3 : 1) * (t.tun == .fliegt || t.tun == .singt ? weit * 1.5 : 1)
     }
     /// Beute faellt erst auf, wenn sie nah genug ist und im Blickfeld liegt; danach bleibt sie im Auge, bis sie verschwindet
     private func sehen(_ dt: Float) {
