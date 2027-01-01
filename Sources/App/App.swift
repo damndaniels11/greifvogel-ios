@@ -99,31 +99,43 @@ struct Startbild: View {
         }.foregroundStyle(.white)
     }
 }
+/// Fester Rasterplatz eines Knopfs: Spalte von rechts, Reihe von unten
+struct Raster { let spalte: Int, reihe: Int; init(_ s: Int, _ r: Int) { spalte = s; reihe = r } }
 struct Knopf: View {
-    let t: String, bild: String, an: Bool; var farbe: Color = .white; let halten: (Bool) -> Void; @State private var unten = false; @ObservedObject private var e = Einstellungen.da
+    let t: String, bild: String, an: Bool, farbe: Color, id: String, platz: Raster, halten: (Bool) -> Void
+    @State private var unten = false; @ObservedObject private var e = Einstellungen.da; @Environment(\.imSitzen) private var sitzt
+    /// `id`: bleibt fuer alle Arten gleich, auch wenn die Aufschrift je Vogel wechselt
+    init(t: String, bild: String, an: Bool, farbe: Color = .white, id: String? = nil, _ spalte: Int, _ reihe: Int, halten: @escaping (Bool) -> Void) { self.t = t; self.bild = bild; self.an = an; self.farbe = farbe; self.id = id ?? t; platz = Raster(spalte, reihe); self.halten = halten }
+    private var standard: CGSize { let m = 78 * e.knopfmass(sitzt); return CGSize(width: -(44 + (Double(platz.spalte) + 0.5) * m + Double(platz.spalte) * 14), height: -(22 + (Double(platz.reihe) + 0.5) * m + Double(platz.reihe) * 14)) }
     var body: some View {
-        let g = e.w.gross * e.groesse(t)
+        let g = e.knopfmass(sitzt) * e.groesse(id, sitzt, alt: t)
         VStack(spacing: 3) { Image(systemName: bild).font(.system(size: 22 * g, weight: .medium)); Text(t).font(.system(size: 11 * g, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4) }.frame(width: 78 * g, height: 78 * g).background(.black.opacity(unten || an ? 0.62 : 0.34), in: Circle()).overlay(Circle().stroke(farbe.opacity(unten || an ? 0.95 : 0.40), lineWidth: 1.5)).foregroundStyle(farbe)
-            .contentShape(Circle()).gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !unten { unten = true; halten(true) } }.onEnded { _ in unten = false; halten(false) }).opacity(e.w.deckung).versetzbar(t, skaliert: false)
+            .contentShape(Circle()).gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !unten { unten = true; halten(true) } }.onEnded { _ in unten = false; halten(false) }).opacity(e.w.deckung)
+            .onDisappear { if unten { unten = false; halten(false) } }
+            .modifier(Versetzbar(id, alt: t, ecke: .bottomTrailing, standard: standard, mittig: true, skaliert: false))
     }
 }
+/// Der Joystick. Er hoert auf einen breiten Streifen rund um seinen Platz; wo der Daumen aufsetzt, ist die Mitte
 struct Stick: View {
     let aendere: (CGSize) -> Void; @State private var v = CGSize.zero; @ObservedObject private var e = Einstellungen.da
+    @Environment(\.imSitzen) private var sitzt; @Environment(\.flaeche) private var flaeche
     @State private var mitte: CGPoint? = nil
+    private static let standard = CGSize(width: 130, height: -125), breite: CGFloat = 360
     private func ziehe(_ d: DragGesture.Value, _ weg: CGFloat) {
         if mitte == nil { mitte = d.startLocation }; var x = (d.location.x - d.startLocation.x) / weg, y = (d.location.y - d.startLocation.y) / weg; let l = sqrt(x * x + y * y); if l > 1 { x /= l; y /= l }; v = CGSize(width: x, height: y); aendere(v)
     }
     var body: some View {
-        GeometryReader { g in
-            let k = CGFloat(e.groesse("stick")), o = e.ort("stick", UIScreen.main.bounds.height), ruhe = CGPoint(x: 130 + o.width, y: g.size.height - 125 + o.height), m = mitte ?? ruhe, weg = 62 * k
+        let k = CGFloat(e.groesse("stick", sitzt)), p = e.platz("stick", sitzt, Stick.standard, max(1, flaeche.height)), links = max(0, min(flaeche.width - Stick.breite, p.width - Stick.breite / 2)), weg = 62 * k
+        let m = mitte ?? CGPoint(x: p.width - links, y: flaeche.height + p.height)
+        ZStack(alignment: .topLeading) {
             ZStack {
                 Color.white.opacity(0.001)
                 Circle().stroke(.white.opacity(0.30), lineWidth: 1.5).background(Circle().fill(.black.opacity(0.16))).frame(width: 136 * k, height: 136 * k).position(m)
                 Circle().fill(.white.opacity(0.72)).frame(width: 50 * k, height: 50 * k).position(x: m.x + v.width * weg, y: m.y + v.height * weg)
-                if e.bearbeiten { Color.clear.frame(width: 136 * k, height: 136 * k).versetzbar("stick", skaliert: false).position(x: 130, y: g.size.height - 125) }
-            }.opacity(e.w.deckung)
-                .gesture(DragGesture(minimumDistance: 0).onChanged { ziehe($0, weg) }.onEnded { _ in v = .zero; mitte = nil; aendere(.zero) }, including: e.bearbeiten ? .subviews : .all)
-        }
+            }.frame(width: Stick.breite, height: flaeche.height).opacity(e.w.deckung)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { ziehe($0, weg) }.onEnded { _ in v = .zero; mitte = nil; aendere(.zero) }).allowsHitTesting(!e.bearbeiten).offset(x: links)
+            if e.bearbeiten { Color.clear.frame(width: 136 * k, height: 136 * k).modifier(Versetzbar("stick", ecke: .bottomLeading, standard: Stick.standard, mittig: true, skaliert: false)) }
+        }.frame(width: flaeche.width, height: flaeche.height, alignment: .topLeading)
     }
 }
 struct Balken: View { let bild: String, wert: Float, farbe: Color; var body: some View { HStack(spacing: 7) { Image(systemName: bild).frame(width: 18); ZStack(alignment: .leading) { Capsule().fill(.white.opacity(0.22)); Capsule().fill(farbe).frame(width: 120 * CGFloat(max(0.02, wert))) }.frame(width: 120, height: 7) } } }
@@ -131,56 +143,72 @@ struct Anzeige: View {
     @ObservedObject var s: Szene; @Binding var pause: Bool
     private var a: Art { Art.mit(s.artId) }
     @ObservedObject private var e = Einstellungen.da
-    var body: some View {
-        let h = s.stand
+    var body: some View { GeometryReader { g in inhalt(s.stand).frame(width: g.size.width, height: g.size.height).environment(\.flaeche, g.size).environment(\.imSitzen, sitzt) } }
+    /// Welche Anordnung gilt: beim Anpassen die gewaehlte Seite, sonst das, was der Vogel gerade tut
+    private var sitzt: Bool { e.bearbeiten ? e.sitzen : s.stand.lage != .flug }
+    private func lenke(_ v: CGSize) {
+        func f(_ a: CGFloat) -> Float { let x = Float(a); return abs(x) < 0.06 ? 0 : x * abs(x) * 0.45 + x * 0.55 }
+        let k = Float(e.w.stick); s.steuer.x = max(-1, min(1, f(v.width) * k)); s.steuer.y = max(-1, min(1, f(-v.height) * k * (e.w.umgekehrt ? -1 : 1)))
+    }
+    private func inhalt(_ h: Stand) -> some View {
         ZStack {
             // Rechte Haelfte: Beute oder Landeplatz antippen. Linke Haelfte: Stick
             Color.white.opacity(0.001).onTapGesture(coordinateSpace: .global) { s.tippe($0) }
                 .simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onChanged { d in if e.w.umschauen { s.umschauen(d.translation, e.w.schau) } }.onEnded { _ in s.umschauenEnde() }).allowsHitTesting(!e.bearbeiten)
-            HStack(spacing: 0) { Stick { v in let f = { (a: CGFloat) -> Float in let x = Float(a); return abs(x) < 0.06 ? 0 : x * abs(x) * 0.45 + x * 0.55 }; let k = Float(e.w.stick); s.steuer.x = max(-1, min(1, f(v.width) * k)); s.steuer.y = max(-1, min(1, f(-v.height) * k * (e.w.umgekehrt ? -1 : 1))) }.frame(width: 360); Color.clear.allowsHitTesting(false) }
-            VStack {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        if e.w.werte || e.bearbeiten { VStack(alignment: .leading, spacing: 9) { Balken(bild: "bolt.heart", wert: h.energie, farbe: h.energie < 0.25 ? .red : .green); Balken(bild: "wind", wert: h.puste, farbe: .cyan)
-                        if a.nachtaktiv && h.licht > 0.25 { if h.lage == .ansitz { Balken(bild: "leaf.fill", wert: h.deckung, farbe: h.deckung > 0.6 ? .green : .orange) }; Balken(bild: "bird.fill", wert: h.hassen, farbe: h.gehasst ? .red : .yellow) } else if h.gehasst { Balken(bild: "bird.fill", wert: h.hassen, farbe: .red) }
-                        HStack(spacing: 14) { Text("\(h.tempo) km/h").foregroundStyle(h.tempo > 120 ? .orange : .white); Text("\(h.hoehe) m"); Text(String(format: "%+.1f m/s", h.steigen)).foregroundStyle(h.steigen > 0.4 ? .green : .white) }.font(.system(.subheadline, design: .monospaced).weight(.medium)) }.versetzbar("werte") }
-                        if e.w.karte || e.bearbeiten { Karte(ort: h.ort, kurs: h.kurs, partner: h.partnerOrt, horst: h.horstOrt).versetzbar("karte") }
-                    }.allowsHitTesting(e.bearbeiten)
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
-                        HStack(spacing: 12) {
-                            HStack(spacing: 6) { Image(systemName: h.licht > 0.6 ? "sun.max.fill" : h.licht > 0.02 ? "sun.horizon.fill" : "moon.stars.fill").foregroundStyle(h.licht > 0.02 ? .yellow : .white); Text(h.uhr).monospacedDigit().fontWeight(.semibold); Text(h.tageszeit).foregroundStyle(.secondary); if h.raffung > 1 { Image(systemName: "forward.fill").foregroundStyle(.orange) } }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.35), in: Capsule()).versetzbar("uhr").allowsHitTesting(e.bearbeiten)
-                            Button { pause = true; s.pause = true } label: { Image(systemName: "pause.fill").padding(12).background(.black.opacity(0.35), in: Circle()) }
-                        }
-                        if e.w.ziele || e.bearbeiten { VStack(alignment: .trailing, spacing: 4) { ForEach(Array(h.ziele.enumerated()), id: \.offset) { _, z in HStack(spacing: 6) { Text(z.titel); if !z.fertig { Text(z.stand).foregroundStyle(.secondary) }; Image(systemName: z.fertig ? "checkmark.circle.fill" : "circle").foregroundStyle(z.fertig ? .green : .white.opacity(0.5)) }.font(.caption) } }.padding(8).background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10)).versetzbar("ziele").allowsHitTesting(e.bearbeiten) }
-                    }
-                }.shadow(color: .black.opacity(0.7), radius: 3)
-                if !h.meldung.isEmpty { Text(h.meldung).font(.headline).multilineTextAlignment(.center).frame(maxWidth: 620).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.vertical, 9).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18)).allowsHitTesting(false) }
-                Spacer()
-                if let t = h.fokusText { HStack { Spacer(); HStack(spacing: 7) { Image(systemName: "scope").foregroundStyle(.yellow); Text(t).monospacedDigit() }.font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.45), in: Capsule()) }.allowsHitTesting(false) }
-                HStack(alignment: .bottom, spacing: 14) { Spacer(); if e.bearbeiten ? !e.sitzen : h.lage == .flug { flugKnoepfe(h) } else { sitzKnoepfe(h) } }
-            }.padding(.horizontal, 44).padding(.vertical, 22).foregroundStyle(.white)
-            if e.w.fps || e.bearbeiten { VStack { Text("\(h.bildrate) fps").font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(h.bildrate * 10 >= s.bilderZiel * 9 ? .green : .orange).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.45), in: Capsule()).versetzbar("fps").allowsHitTesting(e.bearbeiten); Spacer() }.padding(.top, 14) }
+            Stick { lenke($0) }
+            anzeigen(h).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 3)
+            if !h.meldung.isEmpty { VStack { Text(h.meldung).font(.headline).multilineTextAlignment(.center).frame(maxWidth: 620).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.vertical, 9).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18)); Spacer() }.padding(.top, 62).foregroundStyle(.white).allowsHitTesting(false) }
+            if sitzt { sitzKnoepfe(h) } else { flugKnoepfe(h) }
         }
     }
-    /// Nur Knoepfe, die zur Art passen: Ruetteln gibt es nur bei Ruettlern
+    @ViewBuilder private func anzeigen(_ h: Stand) -> some View {
+        if e.w.werte || e.bearbeiten { werte(h).allowsHitTesting(e.bearbeiten).anzeige("werte", .topLeading, 44, 22) }
+        if e.w.karte || e.bearbeiten { Karte(ort: h.ort, kurs: h.kurs, partner: h.partnerOrt, horst: h.horstOrt).allowsHitTesting(e.bearbeiten).anzeige("karte", .topLeading, 44, 158) }
+        uhr(h).allowsHitTesting(e.bearbeiten).anzeige("uhr", .topTrailing, -102, 26)
+        if e.w.ziele || e.bearbeiten { ziele(h).allowsHitTesting(e.bearbeiten).anzeige("ziele", .topTrailing, -44, 74) }
+        if e.w.fps || e.bearbeiten { Text("\(h.bildrate) fps").font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(h.bildrate * 10 >= s.bilderZiel * 9 ? .green : .orange).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.45), in: Capsule()).allowsHitTesting(e.bearbeiten).anzeige("fps", .top, 0, 14) }
+        if let t = h.fokusText ?? (e.bearbeiten ? "Feldmaus · 42 m" : nil) { HStack(spacing: 7) { Image(systemName: "scope").foregroundStyle(.yellow); Text(t).monospacedDigit() }.font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.45), in: Capsule()).allowsHitTesting(e.bearbeiten).anzeige("fokus", .bottomTrailing, -44, -(22 + 156 * e.knopfmass(sitzt) + 28)) }
+        VStack { HStack { Spacer(); Button { pause = true; s.pause = true } label: { Image(systemName: "pause.fill").padding(12).background(.black.opacity(0.35), in: Circle()) }.disabled(e.bearbeiten) }; Spacer() }.padding(.horizontal, 44).padding(.vertical, 22)
+    }
+    private func werte(_ h: Stand) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Balken(bild: "bolt.heart", wert: h.energie, farbe: h.energie < 0.25 ? .red : .green); Balken(bild: "wind", wert: h.puste, farbe: .cyan)
+            HStack(spacing: 14) { Text("\(h.tempo) km/h").foregroundStyle(h.tempo > 120 ? .orange : .white); Text("\(h.hoehe) m"); Text(String(format: "%+.1f m/s", h.steigen)).foregroundStyle(h.steigen > 0.4 ? .green : .white) }.font(.system(.subheadline, design: .monospaced).weight(.medium))
+            if a.nachtaktiv && h.licht > 0.25 { if h.lage == .ansitz { Balken(bild: "leaf.fill", wert: h.deckung, farbe: h.deckung > 0.6 ? .green : .orange) }; Balken(bild: "bird.fill", wert: h.hassen, farbe: h.gehasst ? .red : .yellow) } else if h.gehasst { Balken(bild: "bird.fill", wert: h.hassen, farbe: .red) }
+        }
+    }
+    private func uhr(_ h: Stand) -> some View {
+        HStack(spacing: 6) { Image(systemName: h.licht > 0.6 ? "sun.max.fill" : h.licht > 0.02 ? "sun.horizon.fill" : "moon.stars.fill").foregroundStyle(h.licht > 0.02 ? .yellow : .white); Text(h.uhr).monospacedDigit().fontWeight(.semibold); Text(h.tageszeit).foregroundStyle(.secondary); if h.raffung > 1 { Image(systemName: "forward.fill").foregroundStyle(.orange) } }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.35), in: Capsule())
+    }
+    private func ziele(_ h: Stand) -> some View {
+        VStack(alignment: .trailing, spacing: 4) { ForEach(Array(h.ziele.enumerated()), id: \.offset) { _, z in HStack(spacing: 6) { Text(z.titel); if !z.fertig { Text(z.stand).foregroundStyle(.secondary) }; Image(systemName: z.fertig ? "checkmark.circle.fill" : "circle").foregroundStyle(z.fertig ? .green : .white.opacity(0.5)) }.font(.caption) } }.padding(8).background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10))
+    }
+    /// Nur Knoepfe, die zur Art passen: Ruetteln gibt es nur bei Ruettlern. Jeder hat seinen festen Rasterplatz
     @ViewBuilder private func flugKnoepfe(_ h: Stand) -> some View {
-        if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
-        if h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false) { if $0 { s.spiel.fallenlassen() } } }
-        if e.bearbeiten || h.klatschen { Knopf(t: a.eule ? "Klatschen" : "Flattern", bild: "hands.clap", an: false, farbe: .yellow) { if $0 { s.spiel.balz.klatsche(s.spiel) } } }
-        VStack(spacing: 14) { Knopf(t: "Ruf", bild: "music.note", an: false) { if $0 { s.spiel.rufen() } }; if a.ruettelt { Knopf(t: "Rütteln", bild: "eye", an: h.ruettelt) { s.steuer.ruettel = $0 } } }
-        VStack(spacing: 14) { Knopf(t: "Landen", bild: "arrow.down.to.line", an: false, farbe: h.landbar ? .green : .white) { if $0 { s.landen() } }; Knopf(t: "Blick", bild: "scope", an: h.fokusText != nil, farbe: h.beuteDa ? .yellow : .white) { if $0 { s.spiel.fokusWechseln() } } }
-        VStack(spacing: 14) { Knopf(t: a.stossName, bild: a.stossart == .sprint ? "hare" : "arrow.down.right", an: h.stoss) { s.steuer.stoss = $0 }; Knopf(t: "Schlag", bild: "bird", an: false) { s.steuer.schlag = $0 } }
+        Knopf(t: "Schlag", bild: "bird", an: false, 0, 0) { s.steuer.schlag = $0 }
+        Knopf(t: a.stossName, bild: a.stossart == .sprint ? "hare" : "arrow.down.right", an: h.stoss, id: "stoss", 0, 1) { s.steuer.stoss = $0 }
+        Knopf(t: "Blick", bild: "scope", an: h.fokusText != nil, farbe: h.beuteDa ? .yellow : .white, 1, 0) { if $0 { s.spiel.fokusWechseln() } }
+        Knopf(t: "Landen", bild: "arrow.down.to.line", an: false, farbe: h.landbar ? .green : .white, 1, 1) { if $0 { s.landen() } }
+        Knopf(t: "Ruf", bild: "music.note", an: false, 2, a.ruettelt ? 1 : 0) { if $0 { s.spiel.rufen() } }
+        if a.ruettelt { Knopf(t: "Rütteln", bild: "eye", an: h.ruettelt, 2, 0) { s.steuer.ruettel = $0 } }
+        if e.bearbeiten || h.klatschen { Knopf(t: a.eule ? "Klatschen" : "Flattern", bild: "hands.clap", an: false, farbe: .yellow, id: "klatschen", 3, 0) { if $0 { s.spiel.balz.klatsche(s.spiel) } } }
+        if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow, 3, 1) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
+        if e.bearbeiten || h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false, 4, 0) { if $0 { s.spiel.fallenlassen() } } }
     }
     @ViewBuilder private func sitzKnoepfe(_ h: Stand) -> some View {
-        if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
-        if e.bearbeiten || !h.horstDa { Knopf(t: "Brutplatz", bild: "house", an: false, farbe: h.gepaart ? .yellow : .white) { if $0 { s.spiel.baueHorst() } } }
-        if e.bearbeiten || h.sammelt { Knopf(t: "Sammeln", bild: "leaf", an: false, farbe: .yellow) { if $0 { s.spiel.sammeln() } } }
-        if e.bearbeiten || h.scharrt { Knopf(t: "Scharren", bild: "hand.draw", an: false, farbe: .yellow) { if $0 { s.spiel.sammeln() } } }
-        if h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false) { if $0 { s.spiel.fallenlassen() } } }
-        if h.lage == .ansitz || e.bearbeiten { VStack(spacing: 14) { Knopf(t: a.nachtaktiv ? "Bis Abend" : "Bis Morgen", bild: "forward.end.fill", an: false) { if $0 { s.spiel.ueberspringen() } }; Knopf(t: "Zeit raffen", bild: "forward.fill", an: h.raffung > 1) { if $0 { s.spiel.raffen(h.raffung <= 1) } } } }
-        VStack(spacing: 14) { Knopf(t: "Ruf", bild: "music.note", an: false) { if $0 { s.spiel.rufen() } }; if h.lage == .ansitz || e.bearbeiten { Knopf(t: a.eule ? "Lauschen" : "Spähen", bild: a.eule ? "ear" : "binoculars", an: h.lauscht) { if $0 { s.spiel.lauschen.toggle() } } } }
-        VStack(spacing: 14) { Knopf(t: "Blick", bild: "scope", an: h.fokusText != nil, farbe: h.beuteDa ? .yellow : .white) { if $0 { s.spiel.fokusWechseln() } }; Knopf(t: "Abflug", bild: "arrow.up.right", an: false) { if $0 { s.steuer = Steuer(); s.spiel.starten() } } }
+        Knopf(t: "Abflug", bild: "arrow.up.right", an: false, 0, 0) { if $0 { s.steuer = Steuer(); s.spiel.starten() } }
+        Knopf(t: "Blick", bild: "scope", an: h.fokusText != nil, farbe: h.beuteDa ? .yellow : .white, 0, 1) { if $0 { s.spiel.fokusWechseln() } }
+        Knopf(t: "Ruf", bild: "music.note", an: false, 1, 1) { if $0 { s.spiel.rufen() } }
+        if h.lage == .ansitz || e.bearbeiten {
+            Knopf(t: a.eule ? "Lauschen" : "Spähen", bild: a.eule ? "ear" : "binoculars", an: h.lauscht, id: "spaehen", 1, 0) { if $0 { s.spiel.lauschen.toggle() } }
+            Knopf(t: "Zeit raffen", bild: "forward.fill", an: h.raffung > 1, id: "raffen", 2, 0) { if $0 { s.spiel.raffen(h.raffung <= 1) } }
+            Knopf(t: a.nachtaktiv ? "Bis Abend" : "Bis Morgen", bild: "forward.end.fill", an: false, id: "zeit", 2, 1) { if $0 { s.spiel.ueberspringen() } }
+        }
+        if e.bearbeiten || h.sammelt { Knopf(t: "Sammeln", bild: "leaf", an: false, farbe: .yellow, 3, 0) { if $0 { s.spiel.sammeln() } } }
+        if e.bearbeiten || h.scharrt { Knopf(t: "Scharren", bild: "hand.draw", an: false, farbe: .yellow, 3, 1) { if $0 { s.spiel.sammeln() } } }
+        if e.bearbeiten || !h.horstDa { Knopf(t: "Brutplatz", bild: "house", an: false, farbe: h.gepaart ? .yellow : .white, 4, 0) { if $0 { s.spiel.baueHorst() } } }
+        if e.bearbeiten || h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false, 4, 1) { if $0 { s.spiel.fallenlassen() } } }
+        if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow, 5, 0) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
     }
 }
 /// Rundkarte: 1,4 km Umkreis, Flugrichtung oben

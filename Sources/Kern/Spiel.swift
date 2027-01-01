@@ -112,6 +112,8 @@ final class Spiel {
         // Wer hoch darueber gleitet, will nicht zugreifen; erst wenn die Faenge wirklich hinkommen
         if zugSperre <= 0, flug.ruetteln < 0.6, let (_, i) = best { zugriff = i; zugZeit = 0; versuche += 1 }
     }
+    /// Nur fuer Kontrollbilder und Tests: als saesse der Vogel schon auf diesem Platz
+    func setzeAuf(_ q: Sitz) { sitzt = q.ort }
     /// Nur fuer Kontrollbilder und Tests: sofort zupacken
     func greife(_ i: Int) { getragen = i; natur.tiere[i].tun = .gefangen; fressZeit = 8; graben = 0 }
     private func entscheide(_ i: Int, _ L: Float) {

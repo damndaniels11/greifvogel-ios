@@ -18,7 +18,7 @@ final class Vogelform {
         tex = Grafik.puffer(zahl * 8); farb = Grafik.puffer(zahl * 16); let t = tex.contents().bindMemory(to: SIMD2<Float>.self, capacity: zahl), f = farb.contents().bindMemory(to: SIMD4<Float>.self, capacity: zahl)
         // Federtafel: oben die Federn, darunter die Haut des Leibs und der Fluegel
         for v in 0..<n { let u = g.uv[v]; t[v] = SIMD2(u.x, u.y); f[v] = SIMD4(g.farbe[v], 0) }
-        for v in 0..<k { let u = g.leibUV[v]; t[n + v] = SIMD2(u.x, u.y); let kn = Int(g.leibK[v].x); f[n + v] = SIMD4(g.leibF[v], kn >= 4 && kn < 25 && (kn - 3) % 11 > 0 ? 0.6 : 0) }
+        for v in 0..<k { let u = g.leibUV[v]; t[n + v] = SIMD2(u.x, u.y); let kn = Int(g.leibK[v].x); f[n + v] = SIMD4(g.leibF[v], u.x < 0.5 && u.y > 0.5 && u.y < 0.75 ? -1 : kn >= 4 && kn < 25 && (kn - 3) % 11 > 0 ? 0.6 : 0) }      // -1: weiches Kleingefieder
         let a = g.dreiecke + g.leibD.map { $0 + UInt32(n) }; folge = Grafik.folge(a); folgeZahl = a.count; tafel = Grafik.tafel("v_" + i, "a_" + i, halb: !fein)
         let (ir, ring) = Vogelform.irisfarbe[i] ?? (0x3A2414, nil); func c(_ h: UInt32) -> V3 { func l(_ x: UInt32) -> Float { pow(Float(x & 255) / 255, 2.2) }; return V3(l(h >> 16), l(h >> 8), l(h)) }; let q = c(ir), r = c(ring ?? 0); auge = AugeFarbe(iris: SIMD4(q, art.eule ? 0.36 : 0.34), ring: SIMD4(r, ring == nil ? 0 : 1))
     }
@@ -28,12 +28,12 @@ final class Vogelform {
 /// Ein Vogel in der Szene. Jede Feder wird je Bild im Spielkern gestellt und direkt in den Grafikspeicher geschrieben
 final class Vogel {
     let form: Vogelform; var bewegung: Bewegung, sichtbar = false, gross: Float = 1, wirftSchatten = true
-    private var puffer: [MTLBuffer] = [], stand = 0, kopfLage = matrix_identity_float4x4; private(set) var gestellt = false
+    private var puffer: [MTLBuffer] = [], stand = 0, kopfLage = matrix_identity_float4x4; private(set) var gestellt = false, fuesse = V3(0, 0, 0)
     init(_ f: Vogelform, sitzt: Bool, saat: UInt64 = 7) { form = f; bewegung = Bewegung(f.art, sitzt: sitzt, saat: saat); for _ in 0..<Zeichner.bilder { puffer.append(Grafik.puffer(f.zahl * 32)) } }
     /// Rechnet die Haltung aus; darf auf einem Nebenfaden laufen
     func rechne(_ h: Haltung) {
         gestellt = true; stand = (stand + 1) % puffer.count; let g = form.g, n = g.ecke.count, p = puffer[stand].contents().bindMemory(to: SIMD3<Float>.self, capacity: form.zahl * 2), q = p + form.zahl
-        g.stelle(h, p, q); let b = g.knochen(h); kopfLage = b[2]
+        g.stelle(h, p, q); let b = g.knochen(h); kopfLage = b[2]; let o = g.gelenkpunkte(), sohle = V3(0, -g.m.fuss * 0.10, 0), f1 = b[5] * SIMD4(o[5] + sohle, 1), f2 = b[16] * SIMD4(o[16] + sohle, 1), fm = (f1 + f2) * 0.5; fuesse = V3(fm.x, fm.y, fm.z)
         g.leib.withUnsafeBufferPointer { l in g.leibN.withUnsafeBufferPointer { ln in g.leibK.withUnsafeBufferPointer { k in g.leibG.withUnsafeBufferPointer { w in
             for i in 0..<l.count {
                 let a = b[Int(k[i].x)], v = SIMD4<Float>(l[i], 1), r = SIMD4<Float>(ln[i], 0), t = w[i]
@@ -44,6 +44,8 @@ final class Vogel {
     }
     /// Lage im Raum, bezogen auf die Kamera
     func matrix(_ kam: V3) -> simd_float4x4 { var m = simd_float4x4(bewegung.lage); m.columns.0 *= gross; m.columns.1 *= gross; m.columns.2 *= gross; let p = bewegung.ort - kam; m.columns.3 = SIMD4(p, 1); return m }
+    /// Wo die Faenge in der Welt zupacken, mitten zwischen beiden Fuessen
+    var fang: V3 { bewegung.ort + bewegung.lage.act(fuesse) * gross }
     func augen(_ m: simd_float4x4) -> [simd_float4x4] {
         [Float(1), -1].map { s in let q = form.g.m, p = kopfLage * SIMD4(q.auge * V3(s, 1, 1), 1), d = kopfLage * SIMD4(q.augeVorn * V3(s, 1, 1), 0), hoch = norm(V3(d.x, d.y, d.z)), x = norm(simd_cross(hoch, V3(0, 0.1, 1))), z = simd_cross(x, hoch), r = q.augeR; return m * simd_float4x4([SIMD4(x * r, 0), SIMD4(hoch * r, 0), SIMD4(z * r, 0), p]) }
     }

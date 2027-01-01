@@ -10,7 +10,7 @@ struct Bewegung {
     private(set) var sitz: Float
     /// Ort und Lage des Rumpfs in der Welt
     private(set) var ort = V3(0, 0, 0), lage = simd_quatf(angle: 0, axis: [0, 1, 0]), nick: Float = 0
-    private var zeit: Float, blickSoll = SIMD2<Float>(0, 0), blick = SIMD2<Float>(0, 0), blickZeit: Float = 0, ohr: Float = 0, beinVor: Float = 0, schuetteln: Float = 0, mantel: Float = 0, knicks: Float = 0, rollen: Float = 0
+    private var zeit: Float, blickSoll = SIMD2<Float>(0, 0), blick = SIMD2<Float>(0, 0), blickZeit: Float = 0, ohr: Float = 0, beinVor: Float = 0, schuetteln: Float = 0, mantel: Float = 0, trag: Float = 0, knicks: Float = 0, rollen: Float = 0
     private var z: Zufall
 
     init(_ a: Art, sitzt: Bool, saat: UInt64 = 7) { art = a; sitz = sitzt ? 1 : 0; z = Zufall(saat); zeit = Float(saat % 97) * 0.7 }
@@ -30,11 +30,11 @@ struct Bewegung {
         Haltung.Seite(ext: misch(a.ext, b.ext, t), flap: misch(a.flap, b.flap, t), hand: misch(a.hand, b.hand, t), inc: misch(a.inc, b.inc, t), dreh: misch(a.dreh, b.dreh, t), pfeil: misch(a.pfeil, b.pfeil, t), last: misch(a.last, b.last, t))
     }
 
-    /// `erregt` stellt die Federohren auf, `ziel` ist ein Punkt, den der Vogel ansieht, `mantelt`: schirmt Beute am Boden ab, `klatscht`: Fluegelklatschen der Eulen
-    mutating func schritt(_ f: Flug, _ dt: Float, erregt: Float = 0, ziel: V3? = nil, mantelt: Bool = false, ruft: Float = 0) -> Haltung {
+    /// `erregt` stellt die Federohren auf, `ziel` ist ein Punkt, den der Vogel ansieht, `mantelt`: schirmt Beute am Boden ab, `traegt`: 0 leere Faenge ... 1 schwere Beute
+    mutating func schritt(_ f: Flug, _ dt: Float, erregt: Float = 0, ziel: V3? = nil, mantelt: Bool = false, ruft: Float = 0, traegt: Float = 0) -> Haltung {
         zeit += dt; func k(_ r: Float) -> Float { 1 - exp(-dt * r) }
         let steht = f.lage != .flug; sitz += ((steht ? 1 : 0) - sitz) * k(9); if abs(sitz - (steht ? 1 : 0)) < 0.004 { sitz = steht ? 1 : 0 }
-        mantel += ((mantelt && steht ? 1 : 0) - mantel) * k(4); rollen += (f.rollen - rollen) * k(10)
+        mantel += ((mantelt && steht ? 1 : 0) - mantel) * k(4); rollen += (f.rollen - rollen) * k(10); trag += (traegt - trag) * k(7)
         let frei = 1 - sitz, kraft = min(1, f.schlagKraft) * (1 - f.angelegt * 0.9), brems = max(f.bremse, f.faenge * 0.7) * frei, rt = f.ruetteln * frei, langsam = weich(art.vReise * 0.9, art.vMin + 0.5, f.v), eil = weich(art.vReise * 1.02, art.vReise * 1.9, f.v)
 
         // Gleiten: langsam voll gestreckt mit gespreizten Fingern, schnell angewinkelt; kleine Ausgleichsbewegungen im Wind
@@ -73,8 +73,10 @@ struct Bewegung {
         // Beine: im Flug ganz im Bauchgefieder, beim Zugriff weit vorgestreckt, im Sitzen unter dem Koerper
         let greif = max(f.faenge, weich(0.25, 0.9, f.bremse)) * frei, aufrecht: Float = (art.eule ? 1.08 : 0.91) + 0.06 * sin(zeit * 0.31) - 0.34 * mantel, strecken = weich(0.5, 1, f.faenge)
         func bm(_ a: SIMD4<Float>, _ b: SIMD4<Float>, _ t: Float) -> SIMD4<Float> { a + (b - a) * t }
-        let ruhe = SIMD4<Float>(1.52, 0.02, 0.20, 1.0), vor = bm(SIMD4(0.10, 0.20, -0.25, 0.25), SIMD4(-0.75, -0.25, -0.30, 0), strecken), stand = SIMD4<Float>(aufrecht - 0.28, 0.30, -0.02, 0.10)
-        var bein = bm(ruhe, vor, weich(0, 1, greif)); bein = bm(bein, stand, sitz); h.bein = [bein, bein]; h.einzug = (1 - weich(0.05, 0.55, greif)) * (1 - weich(0, 0.5, sitz))
+        let ruhe = SIMD4<Float>(1.52, 0.02, 0.20, 1.0), vor = bm(SIMD4(0.10, 0.20, -0.25, 0.25), SIMD4(-0.75, -0.25, -0.30, 0), strecken), hocke: Float = art.eule ? 0.62 : art.stossart == .falten && art.vStoss > 55 ? 0.66 : 0.78, rueck: Float = art.eule ? 0.10 : 0.24, stand = SIMD4<Float>(aufrecht - hocke, hocke + rueck, -rueck, 0.10)
+        var bein = bm(ruhe, vor, weich(0, 1, greif))
+        // Mit Beute bleiben die Beine unten und halten sie unter dem Schwanz fest, je schwerer desto gestreckter
+        let last = weich(0.05, 0.6, trag) * (1 - weich(0.2, 0.8, greif)) * frei; bein = bm(bein, SIMD4(1.16 - 0.42 * trag, 0.34, 0.16, 0.80), last); bein = bm(bein, bm(stand, SIMD4(stand.x, stand.y, stand.z, 0.52), weich(0, 0.3, trag)), sitz); h.bein = [bein, bein]; h.einzug = (1 - weich(0.05, 0.55, greif)) * (1 - weich(0, 0.5, sitz)) * (1 - last * (0.45 + 0.55 * weich(0.2, 0.6, trag))); h.plus = weich(0.2, 1, sitz) * (1 - 0.35 * mantel)
 
         // Rumpf
         let hub = -0.026 * sin((f.schlagPhase - f.schlagPhase.rounded(.down)) * 6.283) * art.spannweite * 0.85 * kraft * frei
@@ -96,5 +98,20 @@ struct Bewegung {
         if sitz > 0.9 { let t = zeit.truncatingRemainder(dividingBy: 23); schuetteln = t < 0.7 ? sin(t * 50) * 0.05 * sin(t / 0.7 * .pi) : 0; h.l.flap += schuetteln; h.r.flap -= schuetteln }
         ohr += ((sitz > 0.5 ? klemme(erregt * 1.6, 0, 1) : 0) - ohr) * k(3.5); h.ohr = ohr
         return h
+    }
+    /// Ein erlegter Greif oder eine Eule: nichts haelt mehr Spannung. `griff`: wo ihn die Faenge am Ruecken halten; liegend der Boden unter ihm, dann zeigt der Bauch nach oben
+    mutating func erschlafft(_ griff: V3, kurs: Float, nick nk: Float, roll rk: Float, ruecken: Float, liegt: Bool, phase: Float) -> Haltung {
+        var h = Haltung(); let w = phase * 6.283; func x(_ a: Float) -> simd_quatf { simd_quatf(angle: a, axis: [1, 0, 0]) }
+        if liegt {
+            h.l = .init(ext: 0.62, flap: 0.10, hand: 0.05, inc: 0, dreh: 0, pfeil: 0.10, last: 0); h.r = .init(ext: 0.40, flap: 0.06, hand: 0.02, inc: 0, dreh: 0, pfeil: 0.22, last: 0); h.faecher = 0.22; h.sNick = -0.05
+            h.kopfQ = simd_quatf(angle: 0.75, axis: [0, 1, 0]) * x(0.25); h.bein = [SIMD4(0.95, 0.80, 0.75, 0.55), SIMD4(0.70, 1.05, 0.60, 0.62)]
+            lage = simd_quatf(angle: -kurs + 1.1, axis: [0, 1, 0]) * simd_quatf(angle: .pi, axis: [0, 0, 1])
+        } else {
+            h.l = .init(ext: 0.56 + 0.05 * sin(w), flap: -1.16 + 0.12 * sin(w), hand: -0.16 + 0.14 * sin(w - 1.2), inc: 0.10, dreh: 0.05 * sin(w - 0.8), pfeil: 0.16, last: 0.1)
+            h.r = .init(ext: 0.38 + 0.05 * sin(w + 0.9), flap: -1.30 + 0.12 * sin(w + 0.9), hand: -0.10 + 0.14 * sin(w - 0.3), inc: 0.08, dreh: 0.05 * sin(w), pfeil: 0.24, last: 0.1); h.faecher = 0.14; h.sNick = 0.48 + 0.10 * sin(w - 1)
+            h.kopfQ = simd_quatf(angle: 0.16 + 0.10 * sin(w + 0.5), axis: [0, 0, 1]) * x(-1.62 + 0.14 * sin(w + 1)); h.bein = [SIMD4(0.42, 0.42, 0.85, 0.48), SIMD4(0.58, 0.30, 0.95, 0.42)]
+            lage = simd_quatf(angle: -kurs, axis: [0, 1, 0]) * x(nk) * simd_quatf(angle: rk, axis: [0, 0, 1])
+        }
+        ort = griff - lage.act(V3(0, ruecken - (liegt ? 0 : 0.012), 0)); sitz = 0; return h
     }
 }

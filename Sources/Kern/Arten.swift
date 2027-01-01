@@ -80,7 +80,7 @@ struct Art {
     /// Falken und Habichtartige holen fliegende Voegel auch ohne Stoss ein (Verfolgungstempo nach Messungen an jagenden Falken, 60 bis 110 km/h)
     static let jagdtempo: [String: Float] = ["wanderfalke": 29, "baumfalke": 26, "merlin": 22, "turmfalke": 15.5, "habicht": 22, "sperber": 18, "sperlingskauz": 14.5]
     /// Koerpermitte ueber dem Sitzplatz, am Modell gemessen
-    static let stehhoehe: [String: Float] = ["wanderfalke": 0.192, "baumfalke": 0.125, "turmfalke": 0.131, "merlin": 0.124, "habicht": 0.242, "sperber": 0.15, "maeusebussard": 0.232, "wespenbussard": 0.192, "rotmilan": 0.202, "schwarzmilan": 0.193, "rohrweihe": 0.24, "kornweihe": 0.198, "wiesenweihe": 0.171, "fischadler": 0.225, "uhu": 0.25, "waldkauz": 0.146, "waldohreule": 0.127, "schleiereule": 0.163, "steinkauz": 0.105, "sumpfohreule": 0.137, "raufusskauz": 0.08, "sperlingskauz": 0.062, "habichtskauz": 0.183]
+    static let stehhoehe: [String: Float] = ["maeusebussard": 0.210, "wespenbussard": 0.174, "rotmilan": 0.183, "schwarzmilan": 0.174, "habicht": 0.219, "sperber": 0.136, "wanderfalke": 0.179, "baumfalke": 0.117, "turmfalke": 0.119, "merlin": 0.112, "rohrweihe": 0.217, "kornweihe": 0.179, "wiesenweihe": 0.155, "fischadler": 0.204, "uhu": 0.237, "waldkauz": 0.138, "waldohreule": 0.121, "schleiereule": 0.155, "steinkauz": 0.099, "sumpfohreule": 0.130, "raufusskauz": 0.076, "sperlingskauz": 0.059, "habichtskauz": 0.174]
     static func mit(_ id: String) -> Art { alle.first { $0.id == id } ?? alle[0] }
     static let bussard = mit("maeusebussard"), uhu = mit("uhu"), waldkauz = mit("waldkauz")
 }

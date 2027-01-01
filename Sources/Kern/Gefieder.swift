@@ -17,6 +17,8 @@ struct Haltung {
     var kopfQ: simd_quatf? = nil
     /// Beine je Seite: Schenkel, Lauf, Fuss (positiv nach hinten), Zehen 0 offen ... 1 geballt
     var bein = [SIMD4<Float>(1.20, 0.30, 0.10, 0.75), SIMD4<Float>(1.20, 0.30, 0.10, 0.75)]
+    /// Aufgeplustertes Gefieder: 0 glatt im Flug ... 1 im Sitzen
+    var plus: Float = 0
     /// Beine ins Bauchgefieder gezogen: 0...1
     var einzug: Float = 0
     /// Federohren: 0 angelegt ... 1 aufgestellt
@@ -74,9 +76,11 @@ struct Gefieder {
         for i in 1..<schnitt.count where z <= schnitt[i].x { let a = schnitt[i - 1], b = schnitt[i], t = (z - a.x) / (b.x - a.x); return [a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t] }
         let e = schnitt[schnitt.count - 1]; return [e.y, e.z, e.w]
     }
+    /// Hoehe des Rueckens zwischen den Schultern
+    var ruecken: Float { let q = rumpf(m.schulter.z + 0.03 * m.spann); return q.z + q.y }
     /// Punkt auf der Rumpfseite: u laeuft vom Ruecken zum Bauch, w nach hinten, n nach aussen
-    private func anliegend(_ u: Float, _ w: Float, _ n: Float, _ s: Float) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {
-        let z = m.schulter.z + w, q = rumpf(z), r = max(0.78 * m.rumpf, (q.x + q.y) * 0.5), t = klemme((w - 0.25 * m.spann * 0.5) / (0.35 * m.spann), 0, 1), p = m.phi0 + u / r - 0.28 * t * t * (3 - 2 * t), a = max(q.x, 0.16 * m.rumpf), b = max(q.y, 0.16 * m.rumpf), c = cos(p), e = sin(p)
+    private func anliegend(_ u: Float, _ w: Float, _ n: Float, _ s: Float, _ plus: Float) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {
+        let z = m.schulter.z + w, q0 = rumpf(z), q = SIMD3(q0.x * (1 + Gefieder.bausch.x * plus), q0.y * (1 + Gefieder.bausch.y * plus), q0.z), r = max(0.78 * m.rumpf, (q.x + q.y) * 0.5), t = klemme((w - 0.25 * m.spann * 0.5) / (0.35 * m.spann), 0, 1), p = m.phi0 + u / r - 0.28 * t * t * (3 - 2 * t), a = max(q.x, 0.16 * m.rumpf), b = max(q.y, 0.16 * m.rumpf), c = cos(p), e = sin(p)
         let nn = simd_normalize(SIMD3(s * e / a, c / b, 0)), tu = SIMD3(s * nn.y, -s * nn.x, 0) * 1
         return (SIMD3(s * a * e, q.z + b * c, z) + nn * n, tu, nn)
     }
@@ -118,7 +122,7 @@ struct Gefieder {
             let A = raum(pa, q.on, q.k), B = raum(pb, q.on2, q.k2), sd = SIMD2(-d2.y, d2.x); var ra = q.art > 0.5 ? A.2 : A.1 * sd.x + A.2 * sd.y, rb = q.art > 0.5 ? B.2 : B.1 * sd.x + B.2 * sd.y
             var a = A.0, b = B.0, na = A.3, nb = B.3
             if h.an > 0.001 {
-                let t = h.an, hoch = q.foN + 0.03 * m.rumpf, X = anliegend(pa.x, pa.y, q.on * 0.25 + (q.art > 0.5 ? hoch : hoch * q.r1), s), Y = anliegend(pb.x, pb.y, q.on2 * 0.35 + hoch, s), z = SIMD3<Float>(0, 0, 1)
+                let t = h.an, hoch = q.foN + 0.03 * m.rumpf, X = anliegend(pa.x, pa.y, q.on * 0.25 + (q.art > 0.5 ? hoch : hoch * q.r1), s, h.plus), Y = anliegend(pb.x, pb.y, q.on2 * 0.35 + hoch, s, h.plus), z = SIMD3<Float>(0, 0, 1)
                 a += (X.0 - a) * t; b += (Y.0 - b) * t; na = simd_normalize(na + (X.2 - na) * t); nb = simd_normalize(nb + (Y.2 - nb) * t)
                 let xa = q.art > 0.5 ? z : X.1 * sd.x + z * sd.y, xb = q.art > 0.5 ? z : Y.1 * sd.x + z * sd.y; ra += (xa - ra) * t; rb += (xb - rb) * t
             }
@@ -148,16 +152,21 @@ struct Gefieder {
     }
     /// Richtung der Zehen im Stand: innen, Mitte, aussen, hinten
     func zehe(_ i: Int, _ s: Float) -> SIMD3<Float> { let w: [Float] = [-0.62, 0.02, 0.66, .pi]; return [sin(w[i]) * s, 0, -cos(w[i])] }
+    /// Wie viel breiter und hoeher der Rumpf mit aufgeplustertem Gefieder wird
+    static let bausch = SIMD2<Float>(0.19, 0.15)
     /// Lage aller Gelenke als Matrizen im Modellraum
     func knochen(_ h: Haltung) -> [simd_float4x4] {
         let o = gelenkpunkte(); var r = [simd_float4x4](repeating: matrix_identity_float4x4, count: Gefieder.gelenke)
         func um(_ p: SIMD3<Float>, _ q: simd_quatf, _ gr: Float = 1) -> simd_float4x4 { var t = simd_float4x4(q); if gr != 1 { t.columns.0 *= gr; t.columns.1 *= gr; t.columns.2 *= gr }; let v = p - q.act(p) * gr; t.columns.3 = [v.x, v.y, v.z, 1]; return t }
         func kq(_ a: Float) -> simd_quatf { simd_quatf(angle: -h.kopf.x * a, axis: [0, 1, 0]) * simd_quatf(angle: h.kopf.y * a, axis: [1, 0, 0]) * simd_quatf(angle: -h.kopf.z * a, axis: [0, 0, 1]) }
-        if let q = h.kopfQ { let a = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), q, 0.45); r[1] = um(o[1], a); r[2] = r[1] * um(o[2], a.inverse * q) } else { r[1] = um(o[1], kq(0.45)); r[2] = r[1] * um(o[2], kq(0.55)) }
+        r[0].columns.0.x = 1 + Gefieder.bausch.x * h.plus; r[0].columns.1.y = 1 + Gefieder.bausch.y * h.plus; let gross = 1 + 0.07 * h.plus
+        if let q = h.kopfQ { let a = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), q, 0.45); r[1] = um(o[1], a, gross); r[2] = r[1] * um(o[2], a.inverse * q) } else { r[1] = um(o[1], kq(0.45), gross); r[2] = r[1] * um(o[2], kq(0.55)) }
         for i in 0..<2 { r[25 + i] = r[2] * um(o[25 + i], simd_quatf(angle: (1 - h.ohr) * 1.18, axis: [1, 0, 0]) * simd_quatf(angle: (1 - h.ohr) * (i == 0 ? 0.25 : -0.25), axis: [0, 0, 1])) }
         for i in 0..<2 {
             let b = 3 + i * 11, s: Float = i == 0 ? 1 : -1, p = h.bein[i], x = SIMD3<Float>(1, 0, 0)
             r[b] = um(o[b], simd_quatf(angle: -p.x, axis: x), 1 - 0.34 * h.einzug - 0.46 * weich(0.6, 1, h.einzug)); r[b].columns.3 += SIMD4(-s * 0.08, m.eule ? -0.06 : 0.06, -0.42, 0) * (h.einzug * m.rumpf); r[b + 1] = r[b] * um(o[b + 1], simd_quatf(angle: -p.y, axis: x)); r[b + 2] = r[b + 1] * um(o[b + 2], simd_quatf(angle: -p.z, axis: x))
+            // Hosen: im Sitzen dicker, ohne Lauf und Fuss mitzuvergroessern
+            if h.plus > 0.01 { var g = matrix_identity_float4x4; let k = 1 + 0.24 * h.plus; g.columns.0.x = k; g.columns.2.z = k; g.columns.3 = [o[b].x * (1 - k), 0, o[b].z * (1 - k), 1]; r[b] = r[b] * g }
             for z in 0..<4 { let d = zehe(z, s), ax = simd_normalize(simd_cross(d, [0, -1, 0])); r[b + 3 + z * 2] = r[b + 2] * um(o[b + 3 + z * 2], simd_quatf(angle: p.w * 0.95 - 0.10, axis: ax)); r[b + 4 + z * 2] = r[b + 3 + z * 2] * um(o[b + 4 + z * 2], simd_quatf(angle: p.w * 1.15, axis: ax)) }
         }
         return r

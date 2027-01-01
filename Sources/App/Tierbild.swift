@@ -6,6 +6,8 @@ import simd
 final class Tiergestalt {
     private struct TierEcke { var x: Int16, y: Int16, z: Int16, nx: Int8, nz: Int8 }
     let name: String; private(set) var clips: [(erstes: Int, zahl: Int)] = []; let ecken: MTLBuffer, uv: MTLBuffer, farbe: MTLBuffer, folge: MTLBuffer, zahl: Int, eckZahl: Int, massstab: Float, tafel: MTLTexture
+    /// Nummer der Folge mit den haengenden Lagen erlegter Beute; die naechste zeigt sie liegend
+    private(set) var schlaff: Int? = nil
     /// Vereinfachte Form fuer die Ferne: dieselben Ecken, nur wenige davon
     let folgeFern: MTLBuffer, zahlFern: Int, gross: Float
     private static func grob(_ p: [V3], _ i: [UInt32]) -> ([UInt32], Float) {
@@ -19,18 +21,28 @@ final class Tiergestalt {
     init(_ l: inout Leser) {
         func text(_ l: inout Leser) -> String { let n = l.u32(), b = l.feld(UInt8.self, 24); return String(decoding: b[0..<n], as: UTF8.self) }
         name = text(&l); let tex = text(&l), nv = l.u32(), ni = l.u32(), nc = l.u32(), sk = l.feld(Float.self, 1)[0], bilder = (0..<nc).map { _ in l.u32() }, idx = l.feld(UInt32.self, ni), weld = l.feld(UInt32.self, nv); var u = l.feld(Float.self, nv * 2); let col = l.feld(Float.self, nv * 3); for k in 0..<nv { u[k * 2 + 1] = 1 - u[k * 2 + 1] }
-        eckZahl = nv; zahl = ni; massstab = sk; uv = Tiergestalt.lege(u); farbe = Tiergestalt.lege(col); folge = Grafik.folge(idx); tafel = tex.isEmpty ? Tiergestalt.weiss : Grafik.bild("t_" + tex); let alle = bilder.reduce(0, +), nw = Int(weld.max() ?? 0) + 1; ecken = Grafik.puffer(alle * nv * 8); let e = ecken.contents().bindMemory(to: TierEcke.self, capacity: alle * nv); var b0 = 0
-        var fern: [UInt32] = idx, L: Float = 1
-        for n in bilder { clips.append((b0, n)); for _ in 0..<n {
-            let q = l.feld(Int16.self, nv * 3); if b0 == 0 { (fern, L) = Tiergestalt.grob((0..<nv).map { V3(Float(q[$0 * 3]), Float(q[$0 * 3 + 1]), Float(q[$0 * 3 + 2])) * sk }, idx) }; var nn = [V3](repeating: V3(0, 0, 0), count: nw), t = 0; func p(_ i: Int) -> V3 { V3(Float(q[i * 3]), Float(q[i * 3 + 1]), Float(q[i * 3 + 2])) * sk }
-            while t < ni { let a = Int(idx[t]), b = Int(idx[t + 1]), d = Int(idx[t + 2]), pa = p(a), m = simd_cross(p(b) - pa, p(d) - pa); nn[Int(weld[a])] += m; nn[Int(weld[b])] += m; nn[Int(weld[d])] += m; t += 3 }
-            for k in 0..<nv { let (x, z) = Tiergestalt.okta(norm(nn[Int(weld[k])])); e[b0 * nv + k] = TierEcke(x: q[k * 3], y: q[k * 3 + 1], z: q[k * 3 + 2], nx: x, nz: z) }; b0 += 1
-        } }
+        eckZahl = nv; zahl = ni; massstab = sk; uv = Tiergestalt.lege(u); farbe = Tiergestalt.lege(col); folge = Grafik.folge(idx); tafel = tex.isEmpty ? Tiergestalt.weiss : tex.hasSuffix("_flug") ? Grafik.bild("t_" + tex, "png") : Grafik.bild("t_" + tex); let alle = bilder.reduce(0, +), nw = Int(weld.max() ?? 0) + 1
+        var lagen: [[V3]] = (0..<alle).map { _ in let q = l.feld(Int16.self, nv * 3); return (0..<nv).map { V3(Float(q[$0 * 3]), Float(q[$0 * 3 + 1]), Float(q[$0 * 3 + 2])) * sk } }; var b0 = 0; for n in bilder { clips.append((b0, n)); b0 += n }
+        let cl = clips; if let tot = Schlaff.lagen(name, { c in lagen[cl[c < 0 ? cl.count - 1 : min(c, cl.count - 1)].erstes] }) { schlaff = clips.count; clips.append((b0, Schlaff.bilder)); clips.append((b0 + Schlaff.bilder, 1)); lagen += tot }
+        let (fern, L) = Tiergestalt.grob(lagen[0], idx); ecken = Grafik.puffer(lagen.count * nv * 8); Tiergestalt.schreibe(lagen, idx, weld, nw, sk, ecken)
         folgeFern = Grafik.folge(fern); zahlFern = fern.count; gross = L
+    }
+    /// Lagen mit Normalen in den Grafikspeicher; `weld` verbindet Ecken, die nur wegen der Textur doppelt sind
+    private static func schreibe(_ lagen: [[V3]], _ idx: [UInt32], _ weld: [UInt32], _ nw: Int, _ sk: Float, _ ziel: MTLBuffer) {
+        let nv = weld.count, e = ziel.contents().bindMemory(to: TierEcke.self, capacity: lagen.count * nv); func i16(_ x: Float) -> Int16 { Int16(klemme((x / sk).rounded(), -32767, 32767)) }
+        for (b, p) in lagen.enumerated() {
+            var nn = [V3](repeating: V3(0, 0, 0), count: nw), t = 0; while t < idx.count { let a = Int(idx[t]), c = Int(idx[t + 1]), d = Int(idx[t + 2]), pa = p[a], m = simd_cross(p[c] - pa, p[d] - pa); nn[Int(weld[a])] += m; nn[Int(weld[c])] += m; nn[Int(weld[d])] += m; t += 3 }
+            for k in 0..<nv { let (x, z) = okta(norm(nn[Int(weld[k])])); e[b * nv + k] = TierEcke(x: i16(p[k].x), y: i16(p[k].y), z: i16(p[k].z), nx: x, nz: z) }
+        }
     }
     /// Starre Gestalt aus einem Netz
     init(_ n: String, _ m: Netz, tafel t: MTLTexture? = nil) {
-        name = n; eckZahl = m.p.count; zahl = m.i.count; let r = m.p.map { max(abs($0.x), abs($0.y), abs($0.z)) }.max() ?? 1; massstab = r / 32000; clips = [(0, 1)]; ecken = Grafik.puffer(m.p.count * 8); let e = ecken.contents().bindMemory(to: TierEcke.self, capacity: m.p.count)
+        name = n; eckZahl = m.p.count; zahl = m.i.count; let r = m.p.map { max(abs($0.x), abs($0.y), abs($0.z)) }.max() ?? 1; massstab = r / 32000; clips = [(0, 1)]; let tot = Schlaff.lagen(n) { _ in m.p }; ecken = Grafik.puffer(m.p.count * 8 * (1 + (tot?.count ?? 0))); let e = ecken.contents().bindMemory(to: TierEcke.self, capacity: m.p.count)
+        if let q = tot {
+            // Gleiche Orte verbinden, damit die Normalen weich bleiben
+            var fach: [V3: UInt32] = [:], weld = [UInt32](repeating: 0, count: m.p.count); for (k, x) in m.p.enumerated() { let f = (x / (r * 0.0005)).rounded(.toNearestOrEven); if let a = fach[f] { weld[k] = a } else { fach[f] = UInt32(fach.count); weld[k] = UInt32(fach.count - 1) } }
+            Tiergestalt.schreibe([m.p] + q, m.i, weld, fach.count, massstab, ecken); schlaff = 1; clips += [(1, Schlaff.bilder), (1 + Schlaff.bilder, 1)]
+        }
         for k in m.p.indices { let p = m.p[k] / massstab, (x, z) = Tiergestalt.okta(norm(m.n[k])); e[k] = TierEcke(x: Int16(p.x), y: Int16(p.y), z: Int16(p.z), nx: x, nz: z) }
         uv = Tiergestalt.lege(m.uv.flatMap { [$0.x, $0.y] }); farbe = Tiergestalt.lege(m.f.flatMap { [$0.x, $0.y, $0.z] }); folge = Grafik.folge(m.i); tafel = t ?? Tiergestalt.weiss; let g = Tiergestalt.grob(m.p, m.i); folgeFern = Grafik.folge(g.0); zahlFern = g.0.count; gross = g.1
     }
@@ -78,27 +90,36 @@ final class Tierdarsteller: Zeichenbar {
     private static func wurm() -> Tiergestalt {
         var m = Netz(); rohr(&m, (0..<16).map { let t = Float($0) / 15; return V3(sin(t * 5) * 0.016, 0.0035, (t - 0.5) * 0.12) }, (0..<16).map { $0 == 0 || $0 == 15 ? 0.0010 : 0.0032 }) { i in let g: Float = i == 4 || i == 5 ? 1.35 : 0.9 + 0.1 * Float(i % 2); return SIMD4(0.36 * g, 0.17 * g, 0.14 * g, 1) }; return Tiergestalt("wurm", m)
     }
-    /// Gefangene Beute haengt an den Faengen `fang` des Vogels mit Kurs `kurs`
-    func stelle(_ tiere: [Tier], _ auge: V3, zeit: Float, dt: Float, fang: V3, kurs: Float, blick: V3) {
-        bild &+= 1; var arbeit: [(Vogel, Haltung)] = []; for k in liste.keys { liste[k]!.removeAll(keepingCapacity: true) }
+    private var pendel = Pendel()
+    /// Gefangene Beute haengt schlaff an den Faengen `fang` des Vogels mit Kurs `kurs`; frisst er am Boden, liegt sie `hub` tiefer unter seinen Fuessen (`haengt` falsch)
+    func stelle(_ tiere: [Tier], _ auge: V3, zeit: Float, dt: Float, fang: V3, kurs: Float, blick: V3, haengt: Bool = true, hub: Float = 0) {
+        bild &+= 1; pendel.schritt(fang, kurs: kurs, haengt: haengt, dt); var arbeit: [(Vogel, Haltung)] = []; for k in liste.keys { liste[k]!.removeAll(keepingCapacity: true) }
         for (i, t) in tiere.enumerated() {
-            if let v = greife[i] { greif(i, t, v, auge, dt, fang, kurs, blick, &arbeit); continue }; if !t.aktiv || t.tun == .imBau { continue }
-            let klein = t.art == .feldmaus || t.art == .waldmaus, d = laenge(t.ort - auge), weit: Float = klein ? 190 : Tierdarsteller.mass[t.art]?.2 ?? 1500, haengt = (t.tun == .gefangen || t.tun == .uebergeben) && t.art != .wespennest; if d > weit && !haengt { continue }
-            let eigen = Float(t.id % 89) / 89; var g: Tiergestalt? = nil, hub: Float = 0, b = (0, 0, Float(0)), ton = SIMD4<Float>(1, 1, 1, 0)
+            if let v = greife[i] { greif(i, t, v, auge, dt, fang, kurs, blick, haengt, hub, &arbeit); continue }; if !t.aktiv || t.tun == .imBau { continue }
+            let klein = t.art == .feldmaus || t.art == .waldmaus, d = laenge(t.ort - auge), weit: Float = klein ? 190 : Tierdarsteller.mass[t.art]?.2 ?? 1500, tot = (t.tun == .gefangen || t.tun == .uebergeben) && t.art != .wespennest, amFang = t.tun == .gefangen; if d > weit && !tot { continue }
+            let eigen = Float(t.id % 89) / 89; var g: Tiergestalt? = nil, huepf: Float = 0, b = (0, 0, Float(0)), ton = SIMD4<Float>(1, 1, 1, 0)
             func nimm(_ f: Tiergestalt, _ c: Int, _ z: Float) { g = f; b = f.lage(c, z) }
-            if let e = eigenbau[t.art] { nimm(e, 0, 0); if klein, !haengt { hub = t.tempo > 0 ? abs(sin(zeit * 17 + Float(i))) * 0.012 : 0 }; if t.art == .wespennest { let st = t.tun == .gefangen ? min(4, 1 + Int(t.schlag * 4)) : 0; nimm(Bauwerk.erdnest[st], 0, 0); schwarm(t, d, zeit, blick) } }
+            if let e = eigenbau[t.art] { nimm(e, 0, 0); if klein, !tot { huepf = t.tempo > 0 ? abs(sin(zeit * 17 + Float(i))) * 0.012 : 0 }; if t.art == .wespennest { let st = t.tun == .gefangen ? min(4, 1 + Int(t.schlag * 4)) : 0; nimm(Bauwerk.erdnest[st], 0, 0); schwarm(t, d, zeit, blick) } }
             else if t.tun == .fliegt || t.tun == .hasst || t.tun == .kreist || t.tun == .singt, let n = Tierdarsteller.flug[t.art], let f = gestalt[n] { if t.schlag > 0.45 || f.clips.count < 2 { nimm(f, 0, t.phase) } else { nimm(f, 1, 0) } }
             else if let n = Tierdarsteller.boden[t.art], let f = gestalt[n] {
                 let m = Tierdarsteller.mass[t.art]!, c = f.clips.count
-                if haengt || t.tun == .schlaeft || t.art == .aas { nimm(f, 1, 0) } else if t.art == .fisch { nimm(f, 0, zeit * (0.8 + t.tempo) + eigen) }
+                if tot || t.tun == .schlaeft || t.art == .aas { nimm(f, 1, 0) } else if t.art == .fisch { nimm(f, 0, zeit * (0.8 + t.tempo) + eigen) }
                 else if t.tempo > 0.08 { let rennt = c > 3 && t.tempo > max(t.art == .igel ? 0.6 : 2, Tierdaten.alle[t.art]!.gehen * 2.2); nimm(f, rennt ? 3 : min(2, c - 1), t.phase / (rennt ? m.1 : m.0) + eigen) }
                 else if t.tun == .erstarrt || t.tun == .sitzt { nimm(f, 1, zeit / 4.5 + eigen) }
                 else { let vogel = Tierdaten.alle[t.art]!.fliegt > 0, p = zeit / (vogel ? 1.5 + eigen : 3.4 + eigen) + eigen * 7, ruht = vogel && Int(p) % 3 == 2; nimm(f, ruht ? 1 : 0, p) }
             }
+            // Erlegt: Voegel zeigen die Fluggestalt mit offenen Fluegeln, alles haengt oder liegt schlaff
+            let liegt = amFang && !haengt; var schlaff = false
+            if tot { if let n = Tierdarsteller.flug[t.art], let f = gestalt[n] { g = f }; if let f = g, let c = f.schlaff { schlaff = true; nimm(f, liegt ? c + 1 : c, amFang ? pendel.phase : zeit * 0.7) } }
             switch t.art { case .kuh: if t.weide % 3 == 1 { ton.w = 2 } else if t.weide % 3 == 2 { ton = SIMD4(0.25, 0.125, 0.048, 1) }; case .pferd: ton = [SIMD4(1, 1, 1, 0), SIMD4(0.20, 0.15, 0.13, 0), SIMD4(1.75, 1.95, 2.15, 0), SIMD4(1.05, 0.62, 0.36, 0)][t.id % 4]; case .sperling: ton = SIMD4(0.34, 0.215, 0.12, 1); case .lerche: ton = SIMD4(0.40, 0.30, 0.18, 1); default: break }
             guard let f = g else { continue }; let gr: Float = t.art == .kaninchen ? 0.78 + 0.16 * eigen : t.art == .sperling ? 1.05 : t.art == .lerche ? 1.25 : t.art == .waldmaus ? 1.05 : t.art == .wespennest || t.art == .wabe ? 1 : t.art == .wespe ? 1.7 : Tierdaten.stoff.contains(t.art) ? stoffGross * (0.85 + 0.3 * eigen) : 0.93 + 0.14 * eigen
-            var e = Eintrag(ort: V3(t.x, t.y + hub + (klein ? 0.004 : t.art == .aas ? 0.085 : 0), -t.n), lage: simd_quatf(angle: -t.blick, axis: [0, 1, 0]) * simd_quatf(angle: t.neig, axis: [1, 0, 0]) * simd_quatf(angle: t.art == .aas ? 1.5 : -t.quer, axis: [0, 0, 1]), gross: gr, bild: b, ton: ton)
-            if haengt, Tierdaten.stoff.contains(t.art) || t.art == .wabe { e.ort = (t.tun == .gefangen ? fang : t.ort) + V3(0, t.art == .wabe ? -0.012 : 0.004, 0); e.lage = simd_quatf(angle: -kurs + 0.15, axis: [0, 1, 0]) } else if haengt { let p = t.tun == .gefangen ? fang : t.ort; e.ort = p + V3(0, klein ? -0.03 : t.art == .igel ? -0.05 : -0.06, 0); e.lage = simd_quatf(angle: -kurs + (t.art == .fisch ? 0 : 1.2), axis: [0, 1, 0]) * simd_quatf(angle: klein || t.art == .fisch ? 0.3 : 1.35, axis: [0, 0, 1]) }
+            var e = Eintrag(ort: V3(t.x, t.y + huepf + (klein ? 0.004 : t.art == .aas ? 0.085 : 0), -t.n), lage: simd_quatf(angle: -t.blick, axis: [0, 1, 0]) * simd_quatf(angle: t.neig, axis: [1, 0, 0]) * simd_quatf(angle: t.art == .aas ? 1.5 : -t.quer, axis: [0, 0, 1]), gross: gr, bild: b, ton: ton)
+            if tot {
+                let p = amFang ? fang : t.ort, schwung = simd_quatf(angle: -kurs, axis: [0, 1, 0]) * simd_quatf(angle: amFang ? pendel.nick : 0, axis: [1, 0, 0]) * simd_quatf(angle: amFang ? pendel.roll : 0, axis: [0, 0, 1])
+                if Tierdaten.stoff.contains(t.art) || t.art == .wabe { e.ort = p + V3(0, t.art == .wabe ? -0.012 : 0.004, 0); e.lage = simd_quatf(angle: -kurs + 0.15, axis: [0, 1, 0]) }
+                else if schlaff { e.ort = liegt ? V3(p.x, p.y - hub, p.z) : p; e.lage = liegt ? simd_quatf(angle: -kurs + 0.9 + 0.8 * eigen, axis: [0, 1, 0]) : schwung }
+                else { e.ort = p + V3(0, t.art == .igel ? -0.05 : -0.055, 0); e.lage = schwung * simd_quatf(angle: t.art == .fisch ? 0 : 1.2, axis: [0, 1, 0]) * simd_quatf(angle: t.art == .fisch ? 0.1 : 1.35, axis: [0, 0, 1]) }
+            }
             liste[f.name, default: []].append(e); if formenNach[f.name] == nil { formenNach[f.name] = f }
         }
         for f in fest where laenge(f.ort - auge) < 320 { liste[f.g.name, default: []].append(Eintrag(ort: f.ort, lage: simd_quatf(angle: f.kurs, axis: [0, 1, 0]), gross: f.gross, bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0))); if formenNach[f.g.name] == nil { formenNach[f.g.name] = f.g } }
@@ -113,12 +134,14 @@ final class Tierdarsteller: Zeichenbar {
             let p = m + V3(cos(w) * r + 0.06 * sin(zeit * 7 + a), (wild ? 0.05 : 0.10) + 0.26 * b + 0.12 * sin(w * 1.7 + a), sin(w * 1.13 + a) * r), y = max(p.y, t.y + 0.03); liste[g.name, default: []].append(Eintrag(ort: V3(p.x, y, p.z), lage: simd_quatf(angle: -w + 3.14, axis: [0, 1, 0]), gross: 1.6, bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0)))
         }
     }
-    private func greif(_ i: Int, _ t: Tier, _ v: Vogel, _ auge: V3, _ dt: Float, _ fang: V3, _ kurs: Float, _ blick: V3, _ arbeit: inout [(Vogel, Haltung)]) {
+    private func greif(_ i: Int, _ t: Tier, _ v: Vogel, _ auge: V3, _ dt: Float, _ fang: V3, _ kurs: Float, _ blick: V3, _ haengt: Bool, _ hub: Float, _ arbeit: inout [(Vogel, Haltung)]) {
         let d = laenge(t.ort - auge); v.sichtbar = t.aktiv && (d < 1500 || t.tun == .gefangen); if !v.sichtbar { return }; v.gross = t.tun == .gefangen ? 0.98 : 1
         var f = Flug(pos: t.ort, kurs: t.blick); f.steh = v.form.art.steh; f.v = t.tempo; f.quer = t.quer; f.gamma = t.neig; f.schlagPhase = t.phase; f.schlagKraft = t.tun == .kreist || t.tun == .fliegt ? t.schlag : 0; f.schlagWeite = 0.85
         switch t.tun {
         case .schlaeft: f.lage = .ansitz; f.pos.y += f.steh
-        case .gefangen, .uebergeben: f.lage = .ansitz; f.pos = t.tun == .gefangen ? fang - V3(0, 0.08, 0) : t.ort; f.kurs = kurs + 0.6
+        case .gefangen, .uebergeben:
+            let da = t.tun == .gefangen, liegt = da && !haengt, p = da ? V3(fang.x, fang.y - (liegt ? hub : 0), fang.z) : t.ort
+            arbeit.append((v, v.bewegung.erschlafft(p, kurs: kurs, nick: da ? pendel.nick : 0, roll: da ? pendel.roll : 0, ruecken: v.form.g.ruecken, liegt: liegt, phase: da ? pendel.phase : 0))); return
         default: f.lage = .flug }
         let takt = t.tun == .schlaeft ? (d < 40 ? 2 : 12) : d < 70 ? 1 : d < 250 ? 2 : 5, h = v.bewegung.schritt(f, dt, erregt: t.schlag > 0.2 && t.tun == .schlaeft ? 1 : 0, ziel: t.tun == .schlaeft && t.schlag > 0.2 ? blick : nil); if (bild + i) % takt == 0 { arbeit.append((v, h)) }
     }
