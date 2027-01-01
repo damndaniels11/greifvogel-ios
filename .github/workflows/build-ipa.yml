@@ -30,7 +30,11 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest Greifvogel-unsigned.ipa --title "Greifvogel (neuester Build)" --notes "Unsignierte IPA aus ${GITHUB_SHA::7}"
+          for v in 1 2 3 4; do
+            gh release create latest Greifvogel-unsigned.ipa --title "Greifvogel (neuester Build)" --notes "Unsignierte IPA aus ${GITHUB_SHA::7}" && exit 0
+            sleep 15; gh release delete latest --yes --cleanup-tag || true
+          done
+          exit 1
       - name: Bildschirmfotos im Simulator
         if: inputs.bilder
         run: |
