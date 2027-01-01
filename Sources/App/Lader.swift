@@ -1,10 +1,31 @@
-import SceneKit
 import UIKit
 import Metal
 
 enum Grafik {
     static let geraet: MTLDevice = MTLCreateSystemDefaultDevice()!
     static let reihe: MTLCommandQueue = geraet.makeCommandQueue()!
+    static func folge(_ i: [UInt32]) -> MTLBuffer { let b = puffer(i.count * 4); i.withUnsafeBytes { b.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }; return b }
+    /// Bilddatei als Textur mit allen Verkleinerungen
+    static func bild(_ name: String, _ typ: String = "jpg", srgb: Bool = true, schicht: (MTLTexture, Int)? = nil) -> MTLTexture {
+        let c = Lader.bild(name, typ).cgImage!, w = c.width, h = c.height; var d = [UInt8](repeating: 0, count: w * h * 4)
+        d.withUnsafeMutableBytes { p in let k = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; k.draw(c, in: CGRect(x: 0, y: 0, width: w, height: h)) }
+        // Farbe unter durchsichtigen Stellen zurueckrechnen, sonst entstehen dunkle Saeume
+        if typ == "png" { for i in stride(from: 0, to: d.count, by: 4) { let a = Int(d[i + 3]); if a > 0, a < 255 { for k in 0..<3 { d[i + k] = UInt8(min(255, Int(d[i + k]) * 255 / a)) } } } }
+        if let (t, s) = schicht { d.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, slice: s, withBytes: $0.baseAddress!, bytesPerRow: w * 4, bytesPerImage: 0) }; return t }
+        return d.withUnsafeBytes { textur($0.baseAddress!, w, h, srgb ? .rgba8Unorm_srgb : .rgba8Unorm, 4) }
+    }
+    /// Federtafel: Farbe als Foto, Umriss der Federn als eigene Graustufenkarte
+    static func tafel(_ farbe: String, _ umriss: String, halb: Bool) -> MTLTexture {
+        let c = Lader.bild(farbe).cgImage!, w = c.width / (halb ? 2 : 1), h = c.height / (halb ? 2 : 1); var d = [UInt8](repeating: 255, count: w * h * 4)
+        d.withUnsafeMutableBytes { p in let k = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!; k.draw(c, in: CGRect(x: 0, y: 0, width: w, height: h)) }
+        if let a = Lader.vielleicht(umriss, "png")?.cgImage { var g = [UInt8](repeating: 255, count: w * h); g.withUnsafeMutableBytes { p in let k = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!; k.draw(a, in: CGRect(x: 0, y: 0, width: w, height: h)) }; for i in 0..<(w * h) { d[i * 4 + 3] = g[i] } } else { for i in 0..<(w * h) { d[i * 4 + 3] = 255 } }
+        return d.withUnsafeBytes { textur($0.baseAddress!, w, h, .rgba8Unorm_srgb, 4) }
+    }
+    static func stapel(_ namen: [String], _ seite: Int) -> MTLTexture {
+        let t = MTLTextureDescriptor(); t.textureType = .type2DArray; t.pixelFormat = .rgba8Unorm_srgb; t.width = seite; t.height = seite; t.arrayLength = namen.count; t.mipmapLevelCount = Int(log2(Double(seite))) + 1; t.usage = .shaderRead; let x = geraet.makeTexture(descriptor: t)!
+        for (i, n) in namen.enumerated() { _ = bild(n, schicht: (x, i)) }; stufen(x); return x
+    }
+    static func stufen(_ x: MTLTexture) { if let c = reihe.makeCommandBuffer(), let e = c.makeBlitCommandEncoder() { e.generateMipmaps(for: x); e.endEncoding(); c.commit() } }
     static func puffer(_ bytes: Int) -> MTLBuffer { geraet.makeBuffer(length: max(16, bytes), options: .storageModeShared)! }
     /// Textur aus einer ASTC-Datei mit allen Mipstufen: Kopf Breite, Hoehe, Blockgroesse, Stufen
     static func astc(_ name: String) -> MTLTexture? {
@@ -24,8 +45,10 @@ enum Grafik {
     static func textur(_ d: UnsafeRawPointer, _ w: Int, _ h: Int, _ f: MTLPixelFormat, _ jePunkt: Int) -> MTLTexture {
         let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: true); t.usage = .shaderRead; let x = geraet.makeTexture(descriptor: t)!
         x.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: d, bytesPerRow: w * jePunkt)
-        if let c = reihe.makeCommandBuffer(), let e = c.makeBlitCommandEncoder() { e.generateMipmaps(for: x); e.endEncoding(); c.commit() }; return x
+        stufen(x); return x
     }
+    /// Ganzzahlige Karte ohne Verkleinerungen
+    static func karte(_ d: UnsafeRawPointer, _ w: Int, _ h: Int, _ f: MTLPixelFormat, _ jePunkt: Int) -> MTLTexture { let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false); t.usage = .shaderRead; let x = geraet.makeTexture(descriptor: t)!; x.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: d, bytesPerRow: w * jePunkt); return x }
     /// Rohdaten mit Kopf Breite, Hoehe
     static func rohtextur(_ d: Data, _ f: MTLPixelFormat, _ jePunkt: Int) -> MTLTexture { var l = Leser(d); let w = l.u32(), h = l.u32(); return d.withUnsafeBytes { textur($0.baseAddress! + 8, w, h, f, jePunkt) } }
 }
@@ -40,46 +63,27 @@ enum Lader {
         guard let p = Bundle.main.path(forResource: name, ofType: typ), let b = UIImage(contentsOfFile: p) else { fatalError("Bild fehlt: \(name)") }
         return b
     }
-    /// Verkleinerte Fassung fuer entfernte Voegel
-    static func halb(_ name: String) -> UIImage { let b = bild(name); return b.preparingThumbnail(of: CGSize(width: b.size.width * b.scale / 2, height: b.size.height * b.scale / 2)) ?? b }
+    static func vielleicht(_ name: String, _ typ: String) -> UIImage? { Bundle.main.path(forResource: name, ofType: typ).flatMap { UIImage(contentsOfFile: $0) } }
 }
 
-/// Eckpunkte im Grafikspeicher: Ort, Normale, Texturort, Farbe dicht gepackt (44 Byte). Kein Umkopieren beim ersten Zeichnen
-final class Ecken {
-    static let schritt = 44
-    let puffer: MTLBuffer, zahl: Int, f: UnsafeMutablePointer<Float>
-    init(_ n: Int) { zahl = n; puffer = Grafik.puffer(n * Ecken.schritt); f = puffer.contents().bindMemory(to: Float.self, capacity: max(4, n * 11)) }
-    @inline(__always) func setze(_ i: Int, _ p: V3, _ n: V3, _ u: SIMD2<Float>, _ c: V3) { let q = f + i * 11; q[0] = p.x; q[1] = p.y; q[2] = p.z; q[3] = n.x; q[4] = n.y; q[5] = n.z; q[6] = u.x; q[7] = u.y; q[8] = c.x; q[9] = c.y; q[10] = c.z }
-    lazy var quellen: [SCNGeometrySource] = {
-        func q(_ s: SCNGeometrySource.Semantic, _ f: MTLVertexFormat, _ o: Int) -> SCNGeometrySource { SCNGeometrySource(buffer: puffer, vertexFormat: f, semantic: s, vertexCount: zahl, dataOffset: o, dataStride: Ecken.schritt) }
-        return [q(.vertex, .float3, 0), q(.normal, .float3, 12), q(.texcoord, .float2, 24), q(.color, .float3, 32)]
-    }()
-    static func element(_ i: [UInt32]) -> SCNGeometryElement {
-        let b = Grafik.puffer(i.count * 4); i.withUnsafeBytes { if let q = $0.baseAddress { b.contents().copyMemory(from: q, byteCount: i.count * 4) } }
-        return SCNGeometryElement(buffer: b, primitiveType: .triangles, primitiveCount: i.count / 3, bytesPerIndex: 4)
-    }
-    /// Gemeinsame Reihenfolge fuer lauter Vierecke
-    static func vierecke(_ n: Int, takt: Int = 1, je: Int = 1) -> SCNGeometryElement {
-        var a: [UInt32] = []; a.reserveCapacity(n * 6 / takt); for k in 0..<n where (k / je) % takt == 0 { let e = UInt32(k * 4); a += [e, e + 1, e + 2, e, e + 2, e + 3] }; return element(a)
-    }
-    static func koerper(_ q: [SCNGeometrySource], _ e: [SCNGeometryElement], _ m: [SCNMaterial], _ lo: V3, _ hi: V3) -> SCNGeometry {
-        let g = SCNGeometry(sources: q, elements: e); g.materials = m; g.boundingBox = (min: SCNVector3(lo.x, lo.y, lo.z), max: SCNVector3(hi.x, hi.y, hi.z)); return g
-    }
-}
+/// Ecke fester Bauten und Baeume: Ort, Normale mit Flaechenart, Textur, Farbe (28 Byte, wie HausEcke und FormEcke in Programme.metal)
+struct Ecke { var x: Float, y: Float, z: Float, nx: Int8, ny: Int8, nz: Int8, art: Int8, u: Float, v: Float, r: UInt8, g: UInt8, b: UInt8, a: UInt8 }
 
-/// Sammelt Eckpunkte und baut daraus SceneKit-Geometrie
+/// Sammelt Vierecke und legt sie in den Grafikspeicher
 struct Netz {
-    var p: [SIMD3<Float>] = [], n: [SIMD3<Float>] = [], uv: [SIMD2<Float>] = [], f: [SIMD4<Float>] = [], i: [UInt32] = []
-    mutating func viereck(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, _ d: SIMD3<Float>, _ nn: SIMD3<Float>, _ u: [SIMD2<Float>] = [], _ farbe: SIMD4<Float>? = nil) {
-        let k = UInt32(p.count); p += [a, b, c, d]; n += [nn, nn, nn, nn]; uv += u
-        if let q = farbe { f += [q, q, q, q] }
-        i += [k, k + 1, k + 2, k, k + 2, k + 3]
+    var p: [V3] = [], n: [V3] = [], uv: [SIMD2<Float>] = [], f: [SIMD4<Float>] = [], i: [UInt32] = [], arten: [Int8] = []
+    /// Flaechenart der folgenden Ecken
+    var art: Int8 = 0
+    mutating func viereck(_ a: V3, _ b: V3, _ c: V3, _ d: V3, _ nn: V3, _ u: [SIMD2<Float>] = [], _ farbe: SIMD4<Float>? = nil) {
+        let k = UInt32(p.count); p += [a, b, c, d]; n += [nn, nn, nn, nn]; uv += u.isEmpty ? [SIMD2(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)] : u; let q = farbe ?? SIMD4(1, 1, 1, 1); f += [q, q, q, q]; arten += [art, art, art, art]; i += [k, k + 1, k + 2, k, k + 2, k + 3]
     }
-    func ecken() -> (Ecken, V3, V3) {
-        let e = Ecken(p.count); var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9); let hatU = uv.count == p.count, hatF = f.count == p.count
-        for k in p.indices { let c = hatF ? f[k] : SIMD4(1, 1, 1, 1); e.setze(k, p[k], n[k], hatU ? uv[k] : SIMD2(0, 0), V3(c.x, c.y, c.z)); lo = pointwiseMin(lo, p[k]); hi = pointwiseMax(hi, p[k]) }
-        return (e, lo, hi)
+    /// Farben liegen als Wurzel vor, damit dunkle Toene genug Stufen haben
+    func teil() -> Netzteil? {
+        guard !p.isEmpty, !i.isEmpty else { return nil }; let e = Grafik.puffer(p.count * 28), q = e.contents().bindMemory(to: Ecke.self, capacity: p.count); var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9)
+        for k in p.indices { let a = p[k], m = norm(n[k]) * 127, c = f[k]; func w(_ x: Float) -> UInt8 { UInt8(klemme(max(x, 0).squareRoot() * 255, 0, 255)) }; q[k] = Ecke(x: a.x, y: a.y, z: a.z, nx: Int8(klemme(m.x, -127, 127)), ny: Int8(klemme(m.y, -127, 127)), nz: Int8(klemme(m.z, -127, 127)), art: k < arten.count ? arten[k] : 0, u: uv[k].x, v: uv[k].y, r: w(c.x), g: w(c.y), b: w(c.z), a: w(c.w)); lo = pointwiseMin(lo, a); hi = pointwiseMax(hi, a) }
+        return Netzteil(ecken: e, folge: Grafik.folge(i), zahl: i.count, lo: lo, hi: hi)
     }
-    func geometrie(_ m: SCNMaterial, rand: Float = 0.2) -> SCNGeometry { let (e, lo, hi) = ecken(); return Ecken.koerper(e.quellen, [Ecken.element(i)], [m], lo - V3(repeating: rand), hi + V3(repeating: rand)) }
 }
+struct Netzteil { let ecken: MTLBuffer, folge: MTLBuffer, zahl: Int, lo: V3, hi: V3; var mitte: V3 { (lo + hi) * 0.5 } }
+
 func streu(_ a: Int, _ b: Int) -> Float { var h = UInt32(truncatingIfNeeded: a &* 374761393 &+ b &* 668265263); h = (h ^ (h >> 13)) &* 1274126177; return Float((h ^ (h >> 16)) & 0xFFFF) / 65535 }
