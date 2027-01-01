@@ -16,21 +16,21 @@ struct Tierdaten {
         .rehbock: Tierdaten(name: "Rehbock", zahl: 1, innen: 90, aussen: 520, gehen: 0.9, rennen: 11, flucht: 13, tag: 0.6, nacht: 1, raum: [.wiese, .acker, .wald, .sonst], kg: 22, auffall: 4),
         .fuchs: Tierdaten(name: "Rotfuchs", zahl: 2, innen: 90, aussen: 420, gehen: 1.5, rennen: 9, flucht: 9, tag: 0.3, nacht: 1, raum: [.wiese, .acker, .wald, .obst, .sonst, .gebuesch], kg: 6, auffall: 3),
         .iltis: Tierdaten(name: "Iltis", zahl: 1, innen: 60, aussen: 300, gehen: 1.1, rennen: 5, flucht: 8, tag: 0, nacht: 1, raum: [.wiese, .gebuesch, .obst, .sonst], kg: 1.1, auffall: 1.8),
-        .kraehe: Tierdaten(name: "Rabenkrähe", zahl: 3, gruppe: 4, innen: 50, aussen: 420, gehen: 0.45, rennen: 1, flucht: 11, fliegt: 12, nacht: 1, raum: [.acker, .wiese, .sonst], kg: 0.5, auffall: 2),
-        .taube: Tierdaten(name: "Ringeltaube", zahl: 2, gruppe: 5, innen: 50, aussen: 420, gehen: 0.35, rennen: 1, flucht: 24, fliegt: 16, nacht: 1, raum: [.acker, .wiese, .obst], kg: 0.5, auffall: 1.8),
-        .star: Tierdaten(name: "Star", zahl: 2, gruppe: 14, innen: 50, aussen: 380, gehen: 0.4, rennen: 1, flucht: 20, fliegt: 15, nacht: 0, raum: [.wiese, .obst], kg: 0.08, auffall: 1.3),
-        .fasan: Tierdaten(name: "Fasan", zahl: 2, innen: 50, aussen: 380, gehen: 0.6, rennen: 4, flucht: 10, fliegt: 13, nacht: 0, raum: [.acker, .wiese, .gebuesch, .sonst], kg: 1.2, auffall: 2.2),
+        .kraehe: Tierdaten(name: "Rabenkrähe", zahl: 3, gruppe: 4, innen: 50, aussen: 420, gehen: 0.45, rennen: 1, flucht: 11, fliegt: 10.5, nacht: 1, raum: [.acker, .wiese, .sonst], kg: 0.5, auffall: 2),
+        .taube: Tierdaten(name: "Ringeltaube", zahl: 2, gruppe: 5, innen: 50, aussen: 420, gehen: 0.35, rennen: 1, flucht: 24, fliegt: 14, nacht: 1, raum: [.acker, .wiese, .obst], kg: 0.5, auffall: 1.8),
+        .star: Tierdaten(name: "Star", zahl: 2, gruppe: 14, innen: 50, aussen: 380, gehen: 0.4, rennen: 1, flucht: 20, fliegt: 12, nacht: 0, raum: [.wiese, .obst], kg: 0.08, auffall: 1.3),
+        .fasan: Tierdaten(name: "Fasan", zahl: 2, innen: 50, aussen: 380, gehen: 0.6, rennen: 4, flucht: 10, fliegt: 11.5, nacht: 0, raum: [.acker, .wiese, .gebuesch, .sonst], kg: 1.2, auffall: 2.2),
         .kroete: Tierdaten(name: "Erdkröte", zahl: 9, innen: 15, aussen: 180, gehen: 0.12, rennen: 0.3, tag: 0, nacht: 1, raum: [.wald, .wiese, .obst, .gebuesch, .sonst], kg: 0.05, auffall: 0.9),
-        .ente: Tierdaten(name: "Stockente", zahl: 1, gruppe: 4, innen: 40, aussen: 600, gehen: 0.35, rennen: 1, flucht: 16, fliegt: 17, raum: [.wasser], kg: 1.05, auffall: 2),
-        .reiher: Tierdaten(name: "Graureiher", zahl: 1, innen: 70, aussen: 500, gehen: 0.3, rennen: 1, flucht: 26, fliegt: 11, nacht: 0.4, raum: [.wiese, .wasser], kg: 1.5, auffall: 3),
+        .ente: Tierdaten(name: "Stockente", zahl: 1, gruppe: 4, innen: 40, aussen: 600, gehen: 0.35, rennen: 1, flucht: 16, fliegt: 15, raum: [.wasser], kg: 1.05, auffall: 2),
+        .reiher: Tierdaten(name: "Graureiher", zahl: 1, innen: 70, aussen: 500, gehen: 0.3, rennen: 1, flucht: 26, fliegt: 10, nacht: 0.4, raum: [.wiese, .wasser], kg: 1.5, auffall: 3),
         .rotkehlchen: Tierdaten(name: "Rotkehlchen", zahl: 5, innen: 12, aussen: 160, gehen: 0.3, rennen: 1, flucht: 9, fliegt: 8, nacht: 0, raum: [.gebuesch, .obst, .wald, .siedlung], kg: 0.017, auffall: 0.9),
         .ratte: Tierdaten(name: "Wanderratte", zahl: 4, innen: 20, aussen: 260, gehen: 0.8, rennen: 3.2, flucht: 5, tag: 0.1, nacht: 1, raum: [.siedlung, .gebuesch, .sonst, .wiese, .acker], kg: 0.28, auffall: 1.3),
         .igel: Tierdaten(name: "Igel", zahl: 5, innen: 25, aussen: 300, gehen: 0.35, rennen: 0.9, tag: 0, nacht: 1, raum: [.wiese, .obst, .gebuesch, .siedlung, .sonst], kg: 0.8, auffall: 1.7),
         .hoernchen: Tierdaten(name: "Eichhörnchen", zahl: 3, innen: 25, aussen: 260, gehen: 1.2, rennen: 5, flucht: 9, nacht: 0, raum: [.wald, .obst, .gebuesch], kg: 0.33, auffall: 1.5),
-        .sperling: Tierdaten(name: "Feldsperling", zahl: 3, gruppe: 7, innen: 25, aussen: 260, gehen: 0.3, rennen: 1, flucht: 12, fliegt: 11, nacht: 0, raum: [.gebuesch, .siedlung, .obst, .acker], kg: 0.026, auffall: 1.1),
-        .lerche: Tierdaten(name: "Feldlerche", zahl: 6, innen: 40, aussen: 380, gehen: 0.35, rennen: 1, flucht: 13, fliegt: 11, nacht: 0, raum: [.acker, .wiese], kg: 0.036, auffall: 1.3),
-        .schwalbe: Tierdaten(name: "Rauchschwalbe", zahl: 1, gruppe: 9, innen: 50, aussen: 420, fliegt: 11, nacht: 0, raum: [.wiese, .acker, .siedlung, .wasser, .sonst, .obst], kg: 0.019, auffall: 1.5),
-        .libelle: Tierdaten(name: "Großlibelle", zahl: 5, innen: 20, aussen: 200, fliegt: 5, nacht: 0, raum: [.wiese, .wasser, .gebuesch, .sonst], kg: 0.006, auffall: 0.9),
+        .sperling: Tierdaten(name: "Feldsperling", zahl: 3, gruppe: 7, innen: 25, aussen: 260, gehen: 0.3, rennen: 1, flucht: 12, fliegt: 9, nacht: 0, raum: [.gebuesch, .siedlung, .obst, .acker], kg: 0.026, auffall: 1.1),
+        .lerche: Tierdaten(name: "Feldlerche", zahl: 6, innen: 40, aussen: 380, gehen: 0.35, rennen: 1, flucht: 13, fliegt: 9, nacht: 0, raum: [.acker, .wiese], kg: 0.036, auffall: 1.3),
+        .schwalbe: Tierdaten(name: "Rauchschwalbe", zahl: 1, gruppe: 9, innen: 50, aussen: 420, fliegt: 9.5, nacht: 0, raum: [.wiese, .acker, .siedlung, .wasser, .sonst, .obst], kg: 0.019, auffall: 1.5),
+        .libelle: Tierdaten(name: "Großlibelle", zahl: 5, innen: 20, aussen: 200, fliegt: 4.5, nacht: 0, raum: [.wiese, .wasser, .gebuesch, .sonst], kg: 0.006, auffall: 0.9),
         .fisch: Tierdaten(name: "Rotauge", zahl: 9, innen: 20, aussen: 620, gehen: 0.35, rennen: 1.4, raum: [.wasser], kg: 0.35, auffall: 1.6),
         .regenwurm: Tierdaten(name: "Regenwurm", zahl: 9, innen: 10, aussen: 120, gehen: 0.003, tag: 0.25, nacht: 1, raum: [.wiese, .acker, .obst], kg: 0.008, auffall: 0.45),
         .wespennest: Tierdaten(name: "Wespennest", zahl: 3, innen: 50, aussen: 420, gehen: 0, nacht: 0.5, raum: [.wiese, .obst, .gebuesch, .wald, .sonst], kg: 0.25, auffall: 1.3),
@@ -39,7 +39,7 @@ struct Tierdaten {
         .sturmfalke: Tierdaten(name: "Turmfalke am Schlafplatz", zahl: 2, innen: 70, aussen: 340, flucht: 9, fliegt: 9, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.2, auffall: 1.9),
         .swaldohreule: Tierdaten(name: "Waldohreule", zahl: 2, innen: 70, aussen: 340, flucht: 11, fliegt: 7.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.28, auffall: 1.9),
         .schaf: Tierdaten(name: "Schaf", zahl: 0, gehen: 0.5, kg: 70, auffall: 3), .kuh: Tierdaten(name: "Kuh", zahl: 0, gehen: 0.6, kg: 650, auffall: 5), .pferd: Tierdaten(name: "Pferd", zahl: 0, gehen: 1.0, rennen: 8, kg: 500, auffall: 5),
-        .bussard: Tierdaten(name: "Mäusebussard", zahl: 2, fliegt: 10.5, nacht: 0, kg: 0.9, auffall: 4), .milan: Tierdaten(name: "Rotmilan", zahl: 1, fliegt: 10, nacht: 0, kg: 1, auffall: 4), .turmfalke: Tierdaten(name: "Turmfalke", zahl: 1, fliegt: 9, nacht: 0, kg: 0.2, auffall: 3), .wanderfalke: Tierdaten(name: "Wanderfalke", zahl: 1, fliegt: 15, nacht: 0, kg: 0.8, auffall: 3),
+        .bussard: Tierdaten(name: "Mäusebussard", zahl: 1, fliegt: 10.5, nacht: 0, kg: 0.9, auffall: 4), .milan: Tierdaten(name: "Rotmilan", zahl: 1, fliegt: 10, nacht: 0, kg: 1, auffall: 4), .turmfalke: Tierdaten(name: "Turmfalke", zahl: 1, fliegt: 9, nacht: 0, kg: 0.2, auffall: 3), .wanderfalke: Tierdaten(name: "Wanderfalke", zahl: 1, fliegt: 15, nacht: 0, kg: 0.8, auffall: 3),
         .kauz: Tierdaten(name: "Waldkauz", zahl: 1, fliegt: 7.5, tag: 0, kg: 0.48, auffall: 3), .schleiereule: Tierdaten(name: "Schleiereule", zahl: 1, fliegt: 6.5, tag: 0, kg: 0.31, auffall: 3)
     ]
     /// Voegel, die nachts auf einem Schlafbaum sitzen
@@ -53,7 +53,7 @@ struct Tier {
     var art: TierArt, id: Int, gruppe = 0
     var x: Float = 0, n: Float = 0, y: Float = 0, blick: Float = 0, neig: Float = 0, quer: Float = 0
     var tun = Tun.frisst, zeit: Float = 0, bau: (Float, Float) = (0, 0), tempo: Float = 0, phase: Float = 0, schlag: Float = 0
-    var aktiv = false, gesehen: Float = 0, blind: Float = 0, ziel = V3(0, 0, 0), weide = -1
+    var aktiv = false, gesehen: Float = 0, blind: Float = 0, muede: Float = 0, ziel = V3(0, 0, 0), weide = -1
     var ort: V3 { V3(x, y, -n) }
 }
 
@@ -86,9 +86,10 @@ struct Weide {
 final class Tierwelt {
     let welt: Welt, weiden: [Weide]
     var tiere: [Tier] = [], gruppenZiel: [Int: V3] = [:], rufe: [(TierArt, V3)] = []
-    private var z = Zufall(4242), naechste = 1, zeit: Float = 0, weidePruef: Float = 0, aufbruch: [Int: Float] = [:], schlafOrt: [Int: [V3]] = [:]
+    private var z = Zufall(4242), naechste = 1, zeit: Float = 0, weidePruef: Float = 0, aufbruch: [Int: Float] = [:], schlafOrt: [Int: [Sitz]] = [:], belegt: [SIMD3<Int32>: Int] = [:]
+    private static func fach(_ p: V3) -> SIMD3<Int32> { SIMD3(Int32((p.x * 3).rounded()), Int32((p.y * 3).rounded()), Int32((p.z * 3).rounded())) }
     /// Sitzplaetze in Baeumen um einen Ort; danach richten sich die Schlafbaeume
-    var baumSitze: (V3, Float) -> [V3] = { _, _ in [] }
+    var baumSitze: (V3, Float) -> [Sitz] = { _, _ in [] }
     private(set) var licht: Float = 1
     init(welt: Welt, weiden: [Weide]) {
         self.welt = welt; self.weiden = weiden
@@ -107,9 +108,9 @@ final class Tierwelt {
         return nil
     }
     private func setze(_ t: inout Tier, _ um: V3, erst: Bool) {
-        let d = Tierdaten.alle[t.art]!; t.aktiv = false; t.gesehen = 0; t.blind = 0; t.zeit = z.f(0.5, 5); t.neig = 0; t.quer = 0; t.id = naechste; naechste += 1
+        if t.tun == .schlaeft { belegt[Tierwelt.fach(t.ort)] = nil }; let d = Tierdaten.alle[t.art]!; t.aktiv = false; t.gesehen = 0; t.blind = 0; t.muede = 0; t.zeit = z.f(0.5, 5); t.neig = 0; t.quer = 0; t.id = naechste; naechste += 1
         if t.art.rawValue >= TierArt.bussard.rawValue {                        // Greife und Eulen in der Luft
-            let w = z.f(0, 6.28), r = z.f(160, 420); t.x = um.x + sin(w) * r; t.n = -um.z + cos(w) * r; t.bau = (t.x, t.n); t.tun = .kreist; t.phase = z.f(0, 6.28); t.tempo = d.fliegt
+            let w = z.f(0, 6.28), r = z.f(320, 760); t.x = um.x + sin(w) * r; t.n = -um.z + cos(w) * r; t.bau = (t.x, t.n); t.tun = .kreist; t.phase = z.f(0, 6.28); t.tempo = d.fliegt
             t.y = welt.hoehe(t.x, t.n) + (t.art == .kauz || t.art == .schleiereule ? 5 : z.f(50, 130)); t.aktiv = true; t.gruppe = 0; return
         }
         if licht < 0.22, Tierdaten.schlaefer.contains(t.art), !(t.art == .kraehe && t.id % 4 == 0) { schlafplatz(&t, um); return }
@@ -124,17 +125,19 @@ final class Tierwelt {
     /// Schlafbaum: die Gruppe teilt sich benachbarte Aeste in einer Baumgruppe
     private func schlafplatz(_ t: inout Tier, _ um: V3) {
         let g = t.gruppe > 0 ? t.gruppe : 1000 + t.art.rawValue * 10 + t.id % 2
-        var liste = (schlafOrt[g] ?? []).filter { laenge($0 - um) < 420 }
+        var liste = (schlafOrt[g] ?? []).filter { laenge($0.p - um) < 420 }
         if liste.isEmpty {
             for _ in 0..<14 {
                 let w = z.f(0, 6.283), r = z.f(70, 290), x = klemme(um.x + sin(w) * r, 200, Welt.breite - 200), n = klemme(-um.z + cos(w) * r, 200, Welt.tiefe - 200), b = welt.boden(x, n); if b != .wald && b != .gebuesch && b != .obst { continue }
-                liste = baumSitze(V3(x, welt.hoehe(x, n) + 8, -n), 26).filter { $0.y > welt.hoehe($0.x, -$0.z) + 4 }; if liste.count >= 3 { break } else { liste = [] }
+                liste = baumSitze(V3(x, welt.hoehe(x, n) + 8, -n), 26).filter { $0.p.y > welt.hoehe($0.p.x, -$0.p.z) + 4 }; if liste.count >= 3 { break } else { liste = [] }
             }
             schlafOrt[g] = liste
         }
         guard !liste.isEmpty else { t.zeit = z.f(3, 8); return }
-        let k = Int(z.f(0, Float(liste.count) - 0.01)), p = liste[k], w = z.f(0, 6.283), v: Float = t.gruppe > 0 ? z.f(0.1, 0.9) : 0
-        t.x = p.x + sin(w) * v; t.n = -p.z + cos(w) * v; t.y = p.y; t.blick = w; t.tun = .schlaeft; t.tempo = 0; t.aktiv = true; t.bau = (t.x, t.n); t.zeit = z.f(20, 60)
+        // Jeder Vogel bekommt seinen eigenen echten Ast
+        let frei = liste.filter { belegt[Tierwelt.fach($0.p)] == nil }; guard !frei.isEmpty else { t.zeit = z.f(6, 14); return }
+        let q = frei[Int(z.f(0, Float(frei.count) - 0.01))], p = q.p; belegt[Tierwelt.fach(p)] = t.id
+        t.x = p.x; t.n = -p.z; t.y = p.y; t.blick = q.kurs ?? z.f(0, 6.283); t.tun = .schlaeft; t.tempo = 0; t.aktiv = true; t.bau = (t.x, t.n); t.zeit = z.f(20, 60)
     }
     /// Kuehe, Pferde und Schafe auf die naechsten Weiden verteilen
     private func beweiden(_ um: V3) {
@@ -163,14 +166,14 @@ final class Tierwelt {
         p.x = klemme(p.x, 200, Welt.breite - 200); p.z = klemme(p.z, -(Welt.tiefe - 200), -200)
         if t.gruppe > 0 { if let g = gruppenZiel[t.gruppe], laenge(V3(g.x - t.x, 0, g.z + t.n)) > 90 { p = g } else { gruppenZiel[t.gruppe] = p } }
         let s: Float = t.art == .star ? 7 : 11
-        if t.gruppe > 0 { aufbruch[t.gruppe] = zeit }; if t.tun == .schlaeft { let g = t.gruppe > 0 ? t.gruppe : 1000 + t.art.rawValue * 10 + t.id % 2; schlafOrt[g] = nil }
+        if t.gruppe > 0 { aufbruch[t.gruppe] = zeit }; if t.tun == .schlaeft { belegt[Tierwelt.fach(t.ort)] = nil; let g = t.gruppe > 0 ? t.gruppe : 1000 + t.art.rawValue * 10 + t.id % 2; schlafOrt[g] = nil }
         t.tun = .fliegt; t.ziel = V3(p.x + z.f(-s, s), 0, p.z + z.f(-s, s)); t.tempo = max(t.tempo, 3); t.zeit = z.f(0, 0.5); t.neig = 0.4; t.blick = atan2(t.ziel.x - t.x, -t.ziel.z - t.n) + z.f(-0.5, 0.5)
     }
     private func bewege(_ t: inout Tier, _ dt: Float, _ f: Flug, _ jaeger: Art, _ licht: Float, _ hassen: Bool) {
         if t.tun == .gefangen || t.tun == .uebergeben { return }
         let d = Tierdaten.alle[t.art]!, dx = t.x - f.pos.x, dn = t.n + f.pos.z, d2 = (dx * dx + dn * dn).squareRoot(); t.zeit -= dt
         if t.weide < 0 {
-            let wach = anteil(d, licht) > Float(t.id % 97) / 97, weg = d2 > max(d.aussen, 300) * 1.35
+            let wach = anteil(d, licht) > Float(t.id % 97) / 97, weg = d2 > (t.tun == .kreist ? 1100 : max(d.aussen, 300) * 1.35)
             if !t.aktiv { if t.art == .kuh || t.art == .pferd || t.art == .schaf { return }; if t.zeit < 0 { if wach { setze(&t, f.pos, erst: zeit < 1) } else { t.zeit = 4; t.id = naechste; naechste += 1 } }; return }
             if weg || (!wach && d2 > 70) { t.aktiv = false; t.gesehen = 0; t.zeit = z.f(0.2, 2); return }
         } else if !t.aktiv { return }
@@ -248,7 +251,9 @@ final class Tierwelt {
         let w = klemme(e * 1.6, -1.8, 1.8); t.blick += w * dt; t.quer += (w * 0.55 - t.quer) * min(1, dt * 5)
         // Ein Greif dicht dahinter: Haken schlagen und beschleunigen
         let hin = t.ort - f.pos, nah = f.lage == .flug ? laenge(hin) : 999; if nah < 17, L > 12 { t.blick += (t.id % 2 == 0 ? 1 : -1) * sin(zeit * 2.4 + Float(t.id)) * 2.1 * dt; t.y -= 1.6 * dt * weich(17, 6, nah) }
-        t.tempo += ((L < 9 ? max(2.5, L * 0.8) : d.fliegt * (nah < 30 ? 1.18 : 1)) - t.tempo) * min(1, dt * 1.8)
+        // Auf der Flucht kurz schneller, dann geht ihm die Kraft aus
+        t.muede = nah < 34 ? t.muede + dt : max(0, t.muede - dt * 0.5); let eile: Float = nah < 34 ? misch(1.12, 0.86, weich(3, 9, t.muede)) : 1
+        t.tempo += ((L < 9 ? max(2.5, L * 0.8) : d.fliegt * eile) - t.tempo) * min(1, dt * 1.8)
         let st = klemme((ziel - t.y) * 0.9, -4.5, 5); t.y = max(t.y + st * dt, g + 0.2); t.neig += (atan2(st, max(t.tempo, 3)) - t.neig) * min(1, dt * 4)
         t.x += sin(t.blick) * t.tempo * dt; t.n += cos(t.blick) * t.tempo * dt
         let gleit = st < -1.2 && L > 12; t.schlag += ((gleit ? 0 : 1) - t.schlag) * min(1, dt * 6); t.phase += dt * takt(t.art)
@@ -258,7 +263,7 @@ final class Tierwelt {
     private func schwirre(_ t: inout Tier, _ dt: Float, _ d: Tierdaten, _ f: Flug, _ ab: Float) {
         t.tun = .fliegt; let klein = t.art == .libelle, R: Float = klein ? 9 : 48
         if t.zeit < 0 { t.zeit = klein ? z.f(0.4, 1.6) : z.f(0.9, 2.6); let w = z.f(0, 6.283), r = z.f(0.2, 1) * R; t.ziel = V3(t.bau.0 + sin(w) * r, klein ? z.f(1.0, 4) : z.f(2, 19), -(t.bau.1 + cos(w) * r)); if !klein, z.f(0, 1) < 0.1 { t.bau = (klemme(t.bau.0 + z.f(-50, 50), 300, Welt.breite - 300), klemme(t.bau.1 + z.f(-50, 50), 300, Welt.tiefe - 300)) } }
-        let e = winkel(atan2(t.ziel.x - t.x, -t.ziel.z - t.n) - t.blick), flucht: Float = ab < 12 && f.lage == .flug ? 1.35 : 1, w = klemme(e * 2.6, klein ? -5 : -3, klein ? 5 : 3) * flucht
+        let e = winkel(atan2(t.ziel.x - t.x, -t.ziel.z - t.n) - t.blick), flucht: Float = ab < 12 && f.lage == .flug ? 1.18 : 1, w = klemme(e * 2.6, klein ? -5 : -3, klein ? 5 : 3) * flucht
         t.blick += w * dt; t.quer += (klemme(w * 0.45, -1.1, 1.1) - t.quer) * min(1, dt * 7); t.tempo += (d.fliegt * flucht - t.tempo) * min(1, dt * 2)
         let g = welt.hoehe(t.x, t.n), st = klemme((g + t.ziel.y - t.y) * 1.4, -5, 5); t.y = max(g + 0.5, t.y + st * dt); t.neig += (atan2(st, max(t.tempo, 3)) - t.neig) * min(1, dt * 5)
         t.x += sin(t.blick) * t.tempo * dt; t.n += cos(t.blick) * t.tempo * dt; t.schlag += ((st > -1 && Int(zeit * 1.3 + Float(t.id)) % 3 > 0 ? 1 : 0) - t.schlag) * min(1, dt * 8); t.phase += dt * takt(t.art)

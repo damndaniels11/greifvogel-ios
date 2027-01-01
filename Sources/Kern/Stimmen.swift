@@ -23,7 +23,6 @@ enum Stimme {
         case "sperlingskauz": return weib ? [Note(t: 0, d: 0.5, f0: 5200, f1: 6100, f2: 5600, a: 0.5, o2: 0.1, rau: 0.1)] : [Note(t: 0, d: 0.24, f0: 1380, f1: 1440, f2: 1400, o2: 0.05), Note(t: 1.9, d: 0.24, f0: 1380, f1: 1440, f2: 1400, o2: 0.05), Note(t: 3.8, d: 0.24, f0: 1380, f1: 1440, f2: 1400, o2: 0.05)]
         case "habichtskauz": let k: Float = weib ? 1.18 : 1, r: Float = weib ? 0.14 : 0; return [Note(t: 0, d: 0.16, f0: 300 * k, f1: 340 * k, f2: 330 * k, rau: r), Note(t: 0.20, d: 0.30, f0: 340 * k, f1: 350 * k, f2: 315 * k, rau: r), Note(t: 2.0, d: 0.15, f0: 320 * k, f1: 335 * k, f2: 330 * k, rau: r), Note(t: 2.25, d: 0.24, f0: 340 * k, f1: 350 * k, f2: 320 * k, rau: r), Note(t: 2.55, d: 0.13, f0: 330 * k, f1: 335 * k, f2: 330 * k, a: 0.7, rau: r), Note(t: 2.75, d: 0.30, f0: 340 * k, f1: 345 * k, f2: 300 * k, rau: r)]
         case "maeusebussard": let k: Float = weib ? 0.90 : 1; return [Note(t: 0, d: 0.85, f0: 2250 * k, f1: 2950 * k, f2: 1750 * k, a: 0.8, o2: 0.35, o3: 0.12, rau: 0.10)]
-        case "raufussbussard": let k: Float = weib ? 0.92 : 1; return [Note(t: 0, d: 1.25, f0: 1950 * k, f1: 2600 * k, f2: 1450 * k, a: 0.8, o2: 0.35, o3: 0.12, rau: 0.10)]
         case "wespenbussard": let k: Float = weib ? 0.90 : 1; return [Note(t: 0, d: 0.32, f0: 2500 * k, f1: 3350 * k, f2: 3100 * k, a: 0.7, o2: 0.2), Note(t: 0.34, d: 0.55, f0: 2950 * k, f1: 3300 * k, f2: 2350 * k, a: 0.7, o2: 0.2)]
         case "rotmilan": let k: Float = weib ? 0.94 : 1; return [Note(t: 0, d: 0.70, f0: 1900 * k, f1: 2550 * k, f2: 1950 * k, a: 0.7, o2: 0.25)] + (0..<5).map { Note(t: 0.78 + Float($0) * 0.19, d: 0.17, f0: 2050 * k, f1: 2500 * k, f2: 1950 * k, a: 0.6, o2: 0.25) }
         case "schwarzmilan": let k: Float = weib ? 0.94 : 1; return [Note(t: 0, d: 0.35, f0: 2300 * k, f1: 2850 * k, f2: 2700 * k, a: 0.7, o2: 0.2), Note(t: 0.35, d: 0.95, f0: 2700 * k, f1: 2650 * k, f2: 2300 * k, a: 0.7, o2: 0.2, trill: 15, tiefe: 0.8)]
@@ -36,9 +35,6 @@ enum Stimme {
         case "rohrweihe": return [Note(t: 0, d: 0.45, f0: 2200, f1: 2900, f2: 1800, a: 0.7, o2: 0.45, o3: 0.25, rau: 0.12), Note(t: 0.7, d: 0.45, f0: 2200, f1: 2900, f2: 1800, a: 0.7, o2: 0.45, o3: 0.25, rau: 0.12)]
         case "kornweihe": return weib ? [Note(t: 0, d: 0.5, f0: 2700, f1: 3300, f2: 2400, a: 0.7, o2: 0.3)] : reihe(12, 9, 0.07, 1700, 2100, 1600, o2: 0.6, o3: 0.4, rau: 0.35)
         case "wiesenweihe": return reihe(7, 6, 0.08, 2300, 2900, 2100, o2: 0.45, o3: 0.25, rau: 0.2)
-        case "seeadler": return reihe(11, weib ? 2.9 : 3.6, 0.15, weib ? 850 : 1100, weib ? 1150 : 1500, weib ? 780 : 1000, schwelle: 0.3, steigt: 0.18, o2: 0.5, o3: 0.35, rau: 0.25)
-        case "steinadler": return reihe(3, 1.7, 0.30, weib ? 1150 : 1300, weib ? 1650 : 1900, 1000, o2: 0.4, o3: 0.2, rau: 0.12)
-        case "schreiadler": return reihe(5, 2.8, 0.20, 1650, 2250, 1450, o2: 0.35, o3: 0.15, rau: 0.12)
         case "fischadler": return reihe(9, 4.2, 0.13, 1900, 2500, 2000, steigt: 0.16, o2: 0.15, o3: 0.05, rau: 0.02)
         case "kraehe": return reihe(3, 2.4, 0.28, 560, 600, 480, o2: 0.9, o3: 0.9, rau: 0.9)
         case "taube": return [0, 0.42, 1.05, 1.35, 1.75].enumerated().map { i, t in Note(t: t, d: i == 1 ? 0.52 : 0.24, f0: 440, f1: 490, f2: 445, a: 0.6, o2: 0.2, rau: 0.04) }

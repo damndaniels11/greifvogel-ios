@@ -19,9 +19,9 @@ do {
     for i in 0..<N { let b = Baum(x: Float(x[i]) / 5, n: Float(n[i]) / 5, h: [18, 20, 22, 7, 3, 20, 16, 12][Int(a[i]) % 8] * Float(s[i]) / 100); raster[Int(b.n / 32) * 1000 + Int(b.x / 32), default: []].append(b) }
     print("Baeume \(N), Dachflaechen \(w.gebaeude!.flaechen)")
 }
-func sitze(_ p: V3, _ r: Float) -> [V3] {
-    var a: [V3] = []; let n = -p.z
-    for j in Int(max(0, n - r) / 32)...Int((n + r) / 32) { for i in Int(max(0, p.x - r) / 32)...Int((p.x + r) / 32) { for b in raster[j * 1000 + i] ?? [] where (b.x - p.x) * (b.x - p.x) + (b.n - n) * (b.n - n) < r * r { a.append(V3(b.x, w.hoehe(b.x, b.n) + b.h * 0.85, -b.n)) } } }
+func sitze(_ p: V3, _ r: Float) -> [Sitz] {
+    var a: [Sitz] = []; let n = -p.z
+    for j in Int(max(0, n - r) / 32)...Int((n + r) / 32) { for i in Int(max(0, p.x - r) / 32)...Int((p.x + r) / 32) { for b in raster[j * 1000 + i] ?? [] where (b.x - p.x) * (b.x - p.x) + (b.n - n) * (b.n - n) < r * r { a.append(Sitz(p: V3(b.x + 1.2, w.hoehe(b.x, b.n) + b.h * 0.85, -b.n), kurs: 1.5)); a.append(Sitz(p: V3(b.x - 1.4, w.hoehe(b.x, b.n) + b.h * 0.6, -b.n), kurs: 4.6)) } } }
     return a
 }
 func spiel(_ a: Art, _ std: Float) -> Spiel { let g = Spiel(welt: w, art: a); g.sitze = sitze; g.natur.baumSitze = sitze; g.laub = { _ in 0.8 }; g.lauf.stunde = std; return g }
@@ -78,6 +78,18 @@ if teil == "alles" || teil == "jagd" {
     print("--- Jagd von Hand, 8 min")
     for a in Art.alle { let e = jage(a, a.nachtaktiv ? 23 : 10, 480); print(a.name.padding(toLength: 16, withPad: " ", startingAt: 0), "\(e.fang) Faenge / \(e.versuch) Zugriffe, \(e.arten.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " ")), Energie \(Int(e.energie * 100)) %, Bodenberuehrung \(e.runter)"); if e.fang < (a.masse > 3 ? 1 : 3) { pruefe(false, a.name + " faengt zu wenig") } }
 }
+if teil == "alles" || teil == "hatz" {
+    // Verfolgung in der Luft: 40 m hinter einem auffliegenden Vogel, nur mit Schlag und Lenken
+    print("--- Verfolgungsjagd")
+    for a in Art.alle where ["falke", "habicht", "sperber", "merlin"].contains(where: { a.id.contains($0) }) { var zeile = a.name + ":"
+        for b in a.beute where Tierdaten.alle[b]!.fliegt > 0 { var treffer = 0, zeit: Float = 0, n = 0
+            for lauf in 0..<12 { let g = spiel(a, 11); for _ in 0..<60 { g.steuer = Steuer(schlag: true); g.schritt(1 / 60) }; guard let i = g.natur.tiere.firstIndex(where: { $0.art == b }) else { continue }; n += 1
+                let f = g.flug, w0 = f.kurs + Float(lauf) * 0.1 - 0.5; var t = g.natur.tiere[i]; t.x = f.pos.x + sin(w0) * 40; t.n = -f.pos.z + cos(w0) * 40; t.y = f.pos.y; t.blick = w0; t.tun = .fliegt; t.aktiv = true; t.gruppe = 0; t.gesehen = 1; t.tempo = Tierdaten.alle[b]!.fliegt; t.schlag = 1; t.ziel = V3(t.x + sin(w0) * 600, 0, -(t.n + cos(w0) * 600)); t.bau = (t.x, t.n); t.zeit = 1; g.natur.tiere[i] = t; g.fokus = i; var s: Float = 0
+                while s < 25, g.gefangen == 0 { let q = g.natur.tiere[i], d = q.ort - g.flug.fang, e = winkel(atan2(d.x, -d.z) - g.flug.kurs), L = (d.x * d.x + d.z * d.z).squareRoot(); g.steuer = Steuer(x: klemme(e * 2.0, -1, 1), y: klemme(-(atan2(d.y, max(L, 1)) - 0.03) * 1.2, -1, 1), schlag: true); g.schritt(1 / 60); s += 1 / 60 }
+                if g.gefangen > 0 { treffer += 1; zeit += s } }
+            zeile += " \(b) \(treffer)/\(n) nach \(z1(zeit / Float(max(1, treffer)))) s"; if treffer * 10 < n * 6 { pruefe(false, "\(a.name) holt \(b) nicht ein") } }
+        print(zeile) }
+}
 if teil == "alles" || teil == "uhu" {
     // Schlafende Voegel bei Nacht: sitzen sie in Baeumen, und kann der Uhu sie greifen?
     let g = spiel(.uhu, 23); for _ in 0..<(60 * 60) { g.steuer = Steuer(x: 0.1, schlag: g.hoeheUeberGrund < 30); g.schritt(1 / 60) }
@@ -91,35 +103,39 @@ if teil == "alles" || teil == "uhu" {
         print(laut ? "laut" : "leise", "\(erfolg) von \(ges) gegriffen, \(auf) aufgeflogen") }
 }
 if teil == "alles" || teil == "balz" {
-    print("--- Balz aller Arten")
+    print("--- Balz aller Arten, drei Tage")
     for a in Art.alle {
-        let g = spiel(a, a.nachtaktiv ? 23 : 10); var t: Float = 0, schritte: [String] = [], alt = -1, warte: Float = 0
-        while t < 420, !g.balz.gepaart {
-            let b = g.balz, f = g.flug; var s = Steuer(); warte -= 1 / 60; if b.schritt != alt { alt = b.schritt; schritte.append("\(Int(t))s \(b.stand)") }
+        let g = spiel(a, a.nachtaktiv ? 23 : 10); var t: Float = 0, schritte: [String] = [], alt = -1, warte: Float = 0, naechste: Float = 999, start = laenge(g.balz.vogel.pos - g.flug.pos)
+        if start < 450 { pruefe(false, a.name + ": Partnerin anfangs nur \(start) m entfernt"); start = 0 }
+        while t < 900, !g.balz.gepaart {
+            let b = g.balz, f = g.flug; var s = Steuer(); warte -= 1 / 60; if b.tag * 10 + b.schritt != alt { alt = b.tag * 10 + b.schritt; schritte.append("\(Int(t))s \(b.stand)") }
+            if b.ruht { g.lauf.tage += 1 }; if t < 60 { naechste = min(naechste, laenge(b.vogel.pos - f.pos)) }
             func hin(_ p: V3, _ h: Float) { let d = p - f.pos; s.x = klemme(winkel(atan2(d.x, -d.z) - f.kurs) * 1.4, -1, 1); s.y = klemme((f.pos.y - p.y - h) * 0.05, -0.6, 0.5); s.schlag = f.pos.y < p.y + h + 4 }
-            if f.lage != .flug { if case .sitzen? = b.jetzt { if laenge(b.vogel.pos - f.pos) > 9 { g.starten() } } else if case .uebergabe(false)? = b.jetzt { if b.bereit(g) { b.uebergeben(g) } else if b.uebergabe == nil, g.getragen == nil || laenge(b.vogel.pos - f.pos) > 9 { g.starten() } } else { g.starten() } }
+            if f.lage != .flug { if case .sitzen? = b.jetzt { if laenge(b.vogel.pos - f.pos) > 14 { g.starten() } } else if case .uebergabe(false)? = b.jetzt { if b.bereit(g) { b.uebergeben(g) } else if b.uebergabe == nil, g.getragen == nil { g.starten() } } else { g.starten() } }
             else { switch b.jetzt {
-                case .ruf?: hin(b.vogel.pos, 0); if warte < 0 { g.rufen(); warte = 4 }
+                case .ruf?: hin(b.vogel.pos, 0); if warte < 0 { g.rufen(); warte = 10 }
                 case .kreisen?: hin(b.vogel.pos, 0)
                 case .wellen?: hin(b.vogel.pos, 10); let p = t.truncatingRemainder(dividingBy: 4.5); if p < 2 { s.y = 0.7; s.schlag = false } else { s.y = -0.8; s.schlag = true }
-                case .klatschen?: hin(b.vogel.pos, 0); if laenge(b.vogel.pos - f.pos) < 100, warte < 0 { b.klatsche(g); warte = 2 }
+                case .klatschen?: hin(b.vogel.pos, 0); if laenge(b.vogel.pos - f.pos) < 180, warte < 0 { b.klatsche(g); warte = 2 }
                 case .steil?: if warte < -12 { warte = 4 }; hin(b.vogel.pos, 60); if warte > 0 { s.stoss = true; s.y = 0.6; s.schlag = false }
-                case .sitzen?: if case .sitzt(let p) = b.modus, f.fuehrung == nil { g.landen(p + V3(1.5, -a.steh, 1.5)) } else { hin(b.vogel.pos, 10) }
+                case .sitzen?: if case .sitzt(let p) = b.modus, f.fuehrung == nil { g.landen(Sitz(p: p + V3(4, -a.steh, 4))) } else { hin(b.vogel.pos, 10) }
                 case .uebergabe(let luft)?:
                     if g.getragen == nil, b.uebergabe == nil { let i = g.natur.tiere.firstIndex { a.beute.contains($0.art) && $0.aktiv && Tierdaten.alle[$0.art]!.kg <= a.traglast && $0.art != .libelle } ?? 0; g.natur.tiere[i].tun = .gefangen; g.getragen = i }
-                    if luft { hin(b.vogel.pos, 2); if b.bereit(g) { b.uebergeben(g) } } else if case .sitzt(let p) = b.modus, f.fuehrung == nil { g.landen(p + V3(1, -a.steh, 1)) } else { hin(b.vogel.pos, 10) }
+                    if luft { hin(b.vogel.pos, 2); if b.bereit(g) { b.uebergeben(g) } } else if case .sitzt(let p) = b.modus, f.fuehrung == nil { g.landen(Sitz(p: p + V3(9, -a.steh, 6))) } else { hin(b.vogel.pos, 10) }
                 case nil: break } }
             g.steuer = s; g.schritt(1 / 60); t += 1 / 60
         }
-        print(a.name.padding(toLength: 16, withPad: " ", startingAt: 0), schritte.joined(separator: " | ")); if !g.balz.gepaart { pruefe(false, a.name + " findet keinen Partner, haengt bei \(g.balz.stand)") }
+        print(a.name.padding(toLength: 16, withPad: " ", startingAt: 0), "Start \(Int(start)) m, erste Minute mindestens \(Int(naechste)) m |", schritte.joined(separator: " | ")); if !g.balz.gepaart { pruefe(false, a.name + " findet keinen Partner, haengt bei \(g.balz.stand) Modus \(g.balz.modus)") }; if naechste < 30 { pruefe(false, a.name + " Partnerin kommt sofort zu nah: \(naechste)") }
     }
 }
 if teil == "alles" || teil == "tag" {
-    for art in [Art.raufuss, .waldkauz] { var tf = Flug(pos: V3(w.thermik.max { $0.w < $1.w }!.x + 20, 0, 0), kurs: 0); let th = w.thermik.max { $0.w < $1.w }!; tf.pos = V3(th.x + 20, w.hoehe(th.x, th.n) + 90, -th.n); let h0 = tf.pos.y; for _ in 0..<3600 { tf.schritt(1 / 60, Steuer(x: 0.30), art, w, tag: 1, kraft: 1) }; print("Thermik 60 s \(art.name): \(tf.pos.y - h0) m") }
+    for art in [Art.bussard, .waldkauz] { var tf = Flug(pos: V3(w.thermik.max { $0.w < $1.w }!.x + 20, 0, 0), kurs: 0); let th = w.thermik.max { $0.w < $1.w }!; tf.pos = V3(th.x + 20, w.hoehe(th.x, th.n) + 90, -th.n); let h0 = tf.pos.y; for _ in 0..<3600 { tf.schritt(1 / 60, Steuer(x: 0.30), art, w, tag: 1, kraft: 1) }; print("Thermik 60 s \(art.name): \(tf.pos.y - h0) m") }
     var tl = Tageslauf(); tl.stunde = Tageslauf.aufgang; pruefe(abs(tl.sonne.y) < 0.03, "Sonnenaufgang \(tl.uhr)"); tl.stunde = Tageslauf.untergang; pruefe(abs(tl.sonne.y) < 0.03, "Sonnenuntergang \(tl.uhr)")
-    let g = spiel(.waldkauz, 11); g.laub = { _ in 0.1 }; let p = sitze(g.flug.pos, 60).min { laenge($0 - g.flug.pos) < laenge($1 - g.flug.pos) }!; g.landen(p); for _ in 0..<(60 * 60) { g.schritt(1 / 60) }
+    let g = spiel(.waldkauz, 11); g.laub = { _ in 0.1 }; let p = sitze(g.flug.pos, 60).min { laenge($0.p - g.flug.pos) < laenge($1.p - g.flug.pos) }!; g.landen(p); for _ in 0..<(60 * 60) { g.schritt(1 / 60) }
     pruefe(g.flug.lage == .ansitz, "Eule landet im Baum"); pruefe(g.gehasst, "offen sitzende Eule wird gehasst"); g.ueberspringen(); pruefe(g.lauf.stunde < 14, "kein Zeitsprung ohne Versteck")
     g.laub = { _ in 0.9 }; g.deckung = 0.9; for _ in 0..<(60 * 20) { g.schritt(1 / 60) }; pruefe(!g.gehasst, "im dichten Laub geben die Kraehen auf"); g.raffen(true); for _ in 0..<(60 * 40) { g.schritt(1 / 60) }; pruefe(g.lauf.raffung == 1 && g.lauf.stunde > 20, "Zeitraffer endet um \(g.lauf.uhr)")
+    // Landen ueberall in der Sandgrube: der Vogel steht auf den Dreiecken des Gelaendes, auch am Steilhang
+    do { var schlimm: Float = 0, n = 0, z = Zufall(8); for _ in 0..<160 { let x = z.f(6230, 6860), no = z.f(3390, 3870), g = spiel(.mit("turmfalke"), 11); let ziel = V3(x, w.hoehe(x, no), -no); g.flug.pos = ziel + V3(z.f(-40, 40), 25, z.f(-40, 40)); g.landen(ziel); for _ in 0..<(60 * 10) { g.schritt(1 / 60); let f = g.flug.pos, u = f.y - g.art.steh - w.hoehe(f.x, -f.z); schlimm = min(schlimm, u); if g.flug.lage != .flug { break } }; if g.flug.lage == .boden { n += 1 } }; pruefe(schlimm > -0.05 && n > 150, "Sandgrube: \(n) von 160 Landungen, tiefster Stand \(schlimm) m") }
     // Landen auf einem Dach
     for (x, n) in [(Float(5480), Float(4020)), (5500, 4100), (7600, 4300)] { var q: V3? = nil; for i in 0..<400 { let a = x + Float(i % 20) * 4, b = n + Float(i / 20) * 4; if let d = w.gebaeude!.dach(a, b), d > w.hoehe(a, b) + 4 { q = V3(a, d, -b); break } }; guard let z = q else { continue }
         let g = spiel(.mit("turmfalke"), 11); g.flug.pos = z + V3(40, 15, 20); g.landen(z); for _ in 0..<(60 * 12) { g.schritt(1 / 60) }; pruefe(g.flug.lage == .ansitz && laenge(g.flug.pos - z) < 1, "Landung auf dem Dach in \(z.y - w.hoehe(z.x, -z.z)) m Hoehe"); let bq = g.brutGuete(g.flug.pos); pruefe(bq.wert > 0.45, "Brutplatz am Haus: " + bq.text); g.starten(); for _ in 0..<180 { g.schritt(1 / 60) }; pruefe(g.flug.lage == .flug, "Abflug vom Dach") }

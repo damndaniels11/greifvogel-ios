@@ -29,6 +29,12 @@ struct Leser {
     mutating func u32() -> Int { Int(feld(UInt32.self, 1)[0]) }
 }
 
+/// Ein Platz zum Aufsitzen: Oberkante eines Astes, Pfahls, Simses oder Balkens. `kurs`: Blickrichtung quer zum Ast, falls er eine vorgibt
+struct Sitz {
+    enum Ort { case ast, pfahl, dach, turm, scheune, kasten, boden }
+    var p: V3, kurs: Float? = nil, ort = Ort.ast
+}
+
 enum Boden: UInt8 { case sonst = 0, wald, wasser, obst, acker, wiese, gebuesch, siedlung, weg, haus, kahl }
 
 /// Reales Gelaende 11 x 8 km um Brenig. x = Ost, y = Hoehe, z = -Nord (SceneKit). Ursprung: Suedwestecke.
@@ -53,8 +59,10 @@ final class Welt {
     func hoehe(_ x: Float, _ n: Float) -> Float {
         let fx = klemme(x / 4, 0, Float(nx) - 1.001), fy = klemme(n / 4, 0, Float(ny) - 1.001)
         let i = Int(fx), j = Int(fy), u = fx - Float(i), v = fy - Float(j)
-        func q(_ i: Int, _ j: Int) -> Float { Float(h[j * nx + i]) / 256 }
-        return misch(misch(q(i, j), q(i + 1, j), u), misch(q(i, j + 1), q(i + 1, j + 1), u), v)
+        // Genau die Dreiecke des sichtbaren Gelaendes (Diagonale von Suedwest nach Nordost), sonst steht der Vogel an Steilhaengen im Boden
+        let a = Float(h[j * nx + i]) / 256, c = Float(h[(j + 1) * nx + i + 1]) / 256
+        if u > v { let b = Float(h[j * nx + i + 1]) / 256; return a + u * (b - a) + v * (c - b) }
+        let b = Float(h[(j + 1) * nx + i]) / 256; return a + v * (b - a) + u * (c - b)
     }
     /// Oberflaeche unter einem Vogel in Hoehe y: Dach, wenn er darueber ist, sonst Boden
     func grund(_ x: Float, _ n: Float, _ y: Float) -> Float { let h = hoehe(x, n); if let d = gebaeude?.dach(x, n), d < y + 1.3 { return max(h, d) }; return h }

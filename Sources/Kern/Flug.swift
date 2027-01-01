@@ -20,7 +20,7 @@ struct Flug {
     var steigen: Float = 0, last: Float = 1, leistung: Float = 0
     var start: Float = 0, startWinkel: Float = 0.4          // Abflug: der Vogel schlaegt von selbst und steigt weg
     var steh: Float = 0.177, fuehrung: Fuehrung? = nil, bremse: Float = 0, selbst = false
-    var abgefangen = false, jagdNah = false, klatsch: Float = 0, vMax: Float = 0        // Beute dicht voraus; Fluegelklatschen in der Balz; Spitzentempo im Stoss
+    var abgefangen = false, jagdNah = false, hatz: Float = 0, klatsch: Float = 0, vMax: Float = 0        // Beute dicht voraus; Fluegelklatschen in der Balz; Spitzentempo im Stoss
     static let g: Float = 9.81, rho: Float = 1.2
 
     init(pos: V3, kurs: Float) { self.pos = pos; self.kurs = kurs }
@@ -43,7 +43,7 @@ struct Flug {
         selbst = !s.schlag && !(s.stoss && !sprint) && !s.ruettel && (start > 0 || (kraft > 0.02 && (v < vMin + 1.5 || (agl < 3.5 && s.y < 0.3 && !jagdNah))))
         let schlag = ((s.schlag || sprint) && kraft > 0.01) || selbst
         // Reiseflug wie beim echten Bussard: Serien von 4 bis 6 Schlaegen, dazwischen kurzes Gleiten. Beim Steigen und Abheben durchgehend
-        let reise = s.schlag && schlag && !sprint && !s.ruettel && start <= 0 && abs(quer) < 0.5 && v > art.vReise * 0.88 && gamma < 0.10
+        let reise = s.schlag && schlag && !sprint && hatz < 0.3 && !s.ruettel && start <= 0 && abs(quer) < 0.5 && v > art.vReise * 0.88 && gamma < 0.10
         if !schlag { serie = 0; pausiert = false } else if reise {
             if pausiert { serie -= dt; if serie <= 0 { pausiert = false; serie = 0 } }
             else if serie >= 4 + Float(Int(schlagPhase) % 3) { pausiert = true; serie = 0.95 + 0.25 * Float(Int(schlagPhase) % 4) }
@@ -79,8 +79,9 @@ struct Flug {
         let L = q * S * ca, D = q * S * cw
         last = L / G
         // Schub: am staerksten im langsamen Flug, wie beim echten Schlagflug; im Kurvenkampf und beim Abflug voller Einsatz
-        let vT = art.vReise * (sprint ? 1.55 : 0.92)
-        let T = schlagKraft * art.masse * art.schub * (sprint ? 9.5 : reise ? 4.7 : 3.5 + 3.2 * ab + 3.0 * weich(0.6, 1.2, abs(quer))) * (1 - ruetteln) * (1 - weich(vT, vT * 1.30, v)) * (1 - angelegt)
+        // Verfolgungsflug: hinter fliegender Beute legt der Vogel mit vollem Kraftschlag zu
+        let vT = misch(art.vReise * (sprint ? 1.55 : 0.92), art.vJagd * 0.94, sprint ? 0 : hatz)
+        let T = schlagKraft * art.masse * art.schub * (sprint ? 9.5 : hatz > 0.3 ? 5 + 6 * hatz : reise ? 4.7 : 3.5 + 3.2 * ab + 3.0 * weich(0.6, 1.2, abs(quer))) * (1 - ruetteln) * (1 - weich(vT, vT * 1.30, v)) * (1 - angelegt)
         v += (-D / art.masse - Flug.g * sin(gamma) * misch(1, 0.45, ab) + T / art.masse) * dt
         gamma += (L * cos(quer) / art.masse - Flug.g * cos(gamma)) / max(v, 3) * dt
         if ab > 0.01 { gamma += (ziel - gamma) * k(5 * ab); v = max(v, vMin * ab) }
@@ -136,7 +137,7 @@ struct Flug {
         let boden = welt.grund(pos.x, -pos.z, pos.y) + steh - 0.02; if pos.y < boden { pos.y = boden; gamma = max(gamma, 0) }
     }
     /// Abflug: vom Boden mit kraeftigen Schlaegen steil weg, vom Ansitz nach vorn abgleiten
-    mutating func abheben(_ art: Art = .raufuss) {
+    mutating func abheben(_ art: Art = .bussard) {
         guard lage != .flug else { return }
         vMax = 0; let boden = lage == .boden; lage = .flug; v = art.vMin + (boden ? 0.4 : 0.8); gamma = boden ? 0.45 : 0.05; startWinkel = boden ? 0.46 : 0.14; start = boden ? 2.6 : 1.3
         pos.y += boden ? 0.25 : 0.12; schlagKraft = 1; angelegt = 0; trieb = 1; ruetteln = 0; fuehrung = nil; bremse = 0

@@ -12,6 +12,8 @@ struct Art {
     var masse, spannweite, flaeche: Float
     var vReise: Float = 11, vStoss: Float = 32, maxLast: Float = 4.6, wende: Float = 1, schub: Float = 1
     var takt: Float = 2.6
+    /// Hoechstes Tempo im waagerechten Verfolgungsflug mit vollem Kraftschlag
+    var vJagd: Float = 0
     var nachtaktiv = false, leise: Float = 1, steh: Float = 0.177
     var ruettelt = false, stossart = Stossart.falten, stossName = "Stoß", jagd = ""
     var beute: [TierArt] = [], beuteText = ""
@@ -26,12 +28,10 @@ struct Art {
     /// Groesste Beute, mit der die Art noch weiterfliegen kann (kg)
     var traglast: Float { masse * 0.45 }
 
-    static let alle: [Art] = liste.map { a in var b = a; b.steh = stehhoehe[a.id] ?? 0.2; return b }
+    static let alle: [Art] = liste.map { a in var b = a; b.steh = stehhoehe[a.id] ?? 0.2; b.vJagd = jagdtempo[a.id] ?? a.vReise * 1.30; return b }
     private static let liste: [Art] = [
         Art(id: "maeusebussard", name: "Mäusebussard", latein: "Buteo buteo", status: "Häufigster Greif, Brutvogel", masse: 0.885, spannweite: 1.24, flaeche: 0.269, vReise: 11.8, vStoss: 34, takt: 2.6 , ruettelt: true,
             jagd: "Ansitz auf Pfählen und Bäumen, Kreisen in der Thermik, gelegentlich Rütteln.", beute: [.feldmaus, .waldmaus, .ratte, .kaninchen, .kroete, .regenwurm, .aas], beuteText: "Mäuse, Jungkaninchen, Kröten, Regenwürmer", balz: [.ruf(2), .kreisen(14), .wellen(3), .uebergabe(luft: false)], vform: 0.13),
-        Art(id: "raufussbussard", name: "Raufußbussard", latein: "Buteo lagopus", status: "Seltener Wintergast", masse: 0.943, spannweite: 1.38, flaeche: 0.332, vReise: 10.8, vStoss: 32, takt: 2.35, ruettelt: true,
-            jagd: "Rüttelt viel und ausdauernd über offenen Feldern.", beute: [.feldmaus, .waldmaus, .kaninchen, .aas], beuteText: "Fast nur Mäuse", brut: .fels, brutText: "Felsband oder Abbruchkante", balz: [.ruf(2), .kreisen(14), .wellen(3), .uebergabe(luft: false)], vform: 0.10),
         Art(id: "wespenbussard", name: "Wespenbussard", latein: "Pernis apivorus", status: "Sommervogel, selten", masse: 0.778, spannweite: 1.28, flaeche: 0.247, vReise: 11.5, vStoss: 28, takt: 2.5,
             jagd: "Folgt Wespen zu ihrem Nest und gräbt es am Boden aus.", beute: [.wespennest, .kroete, .regenwurm], beuteText: "Wespenlarven, selten Lurche", balz: [.ruf(2), .kreisen(10), .klatschen(3), .uebergabe(luft: false)], vform: -0.02),
         Art(id: "rotmilan", name: "Rotmilan", latein: "Milvus milvus", status: "Brutvogel, Charakterart", masse: 1.01, spannweite: 1.66, flaeche: 0.325, vReise: 11.5, vStoss: 30, wende: 1.1, takt: 2.25,
@@ -56,12 +56,6 @@ struct Art {
             jagd: "Niedriger Suchflug, ortet Mäuse auch mit dem Gehör.", beute: [.feldmaus, .lerche, .sperling, .waldmaus], beuteText: "Feldmäuse, Kleinvögel", brut: .acker, brutText: "Getreide oder hohes Gras", balz: [.ruf(2), .wellen(4), .uebergabe(luft: true)], vform: 0.24),
         Art(id: "wiesenweihe", name: "Wiesenweihe", latein: "Circus pygargus", status: "Sehr seltener Durchzügler", masse: 0.265, spannweite: 1.11, flaeche: 0.135, vReise: 8.7, vStoss: 20, maxLast: 5, wende: 1.3, takt: 2.9, stossart: .kippen, stossName: "Kippen",
             jagd: "Seeschwalbenartig leichter Suchflug dicht über dem Getreide.", beute: [.feldmaus, .lerche, .libelle, .waldmaus], beuteText: "Mäuse, Lerchen, große Insekten", brut: .acker, brutText: "Im Getreide", balz: [.ruf(2), .wellen(4), .uebergabe(luft: true)], vform: 0.22),
-        Art(id: "seeadler", name: "Seeadler", latein: "Haliaeetus albicilla", status: "Sehr seltener Gast am Rhein", masse: 4.7, spannweite: 2.24, flaeche: 0.78, vReise: 13.5, vStoss: 38, maxLast: 3.6, wende: 0.72, schub: 0.9, takt: 1.95,
-            jagd: "Greift Fische von der Wasserfläche und überrascht Wasservögel. Nimmt Aas.", beute: [.fisch, .ente, .aas, .hase, .reiher, .kaninchen], beuteText: "Fische, Enten, Aas", brutText: "Mächtiger alter Baum", balz: [.ruf(3), .kreisen(16), .steil(1), .uebergabe(luft: false)], vform: 0.02),
-        Art(id: "steinadler", name: "Steinadler", latein: "Aquila chrysaetos", status: "Brutvogel der Alpen", masse: 4.1, spannweite: 2.10, flaeche: 0.60, vReise: 12.8, vStoss: 78, maxLast: 4.4, wende: 0.82, schub: 1.0, takt: 2.0,
-            jagd: "Nutzt Hangaufwind und Deckung, überrascht Hasen aus dem flachen Stoß.", beute: [.hase, .kaninchen, .fuchs, .kraehe, .aas, .fasan], beuteText: "Hasen, Füchse, Aas", brut: .fels, brutText: "Felswand", balz: [.ruf(2), .wellen(4), .uebergabe(luft: false)], vform: 0.14),
-        Art(id: "schreiadler", name: "Schreiadler", latein: "Clanga pomarina", status: "Brutvogel im Nordosten", masse: 1.40, spannweite: 1.54, flaeche: 0.37, vReise: 11.7, vStoss: 36, maxLast: 4, wende: 0.9, takt: 2.3,
-            jagd: "Jagt vom Ansitz und auch zu Fuß auf Wiesen.", beute: [.feldmaus, .kroete, .ratte, .kaninchen], beuteText: "Mäuse, Lurche", brutText: "Ruhiger Altwald", balz: [.ruf(3), .kreisen(12), .wellen(2), .uebergabe(luft: false)], vform: -0.03, knick: -0.06),
         Art(id: "fischadler", name: "Fischadler", latein: "Pandion haliaetus", status: "Durchzügler am Rhein", masse: 1.58, spannweite: 1.60, flaeche: 0.320, vReise: 12.4, vStoss: 30, maxLast: 4.4, wende: 0.95, takt: 2.35, ruettelt: true, stossName: "Tauchstoß",
             jagd: "Rüttelt über dem Wasser und stürzt mit den Fängen voran hinein.", beute: [.fisch], beuteText: "Nur Fische", brutText: "Freie Baumspitze", balz: [.ruf(3), .wellen(3), .uebergabe(luft: false)], vform: 0.10, knick: -0.22),
         Art(id: "uhu", name: "Uhu", latein: "Bubo bubo", status: "Brutvogel, auch in Gruben", masse: 2.5, spannweite: 1.68, flaeche: 0.42, vReise: 11, vStoss: 24, maxLast: 4.4, wende: 0.95, takt: 2.0, nachtaktiv: true, leise: 0.72, stossart: .kippen, stossName: "Abtauchen",
@@ -83,8 +77,10 @@ struct Art {
         Art(id: "habichtskauz", name: "Habichtskauz", latein: "Strix uralensis", status: "Wiederangesiedelt in Bayern", masse: 0.82, spannweite: 1.20, flaeche: 0.21, vReise: 9.8, vStoss: 21, maxLast: 4.6, wende: 1.05, takt: 2.4, nachtaktiv: true, leise: 0.66, stossart: .kippen, stossName: "Abtauchen",
             jagd: "Ansitzjäger an Waldlichtungen.", beute: [.waldmaus, .feldmaus, .ratte, .kroete, .hoernchen], beuteText: "Wühlmäuse, Ratten", brut: .hoehle, brutText: "Große Baumhöhle", balz: [.ruf(4), .sitzen, .uebergabe(luft: false)], vform: 0.0)
     ]
+    /// Falken und Habichtartige holen fliegende Voegel auch ohne Stoss ein (Verfolgungstempo nach Messungen an jagenden Falken, 60 bis 110 km/h)
+    static let jagdtempo: [String: Float] = ["wanderfalke": 29, "baumfalke": 26, "merlin": 22, "turmfalke": 15.5, "habicht": 22, "sperber": 18, "sperlingskauz": 14.5]
     /// Koerpermitte ueber dem Sitzplatz, am Modell gemessen
-    static let stehhoehe: [String: Float] = ["wanderfalke": 0.192, "baumfalke": 0.125, "turmfalke": 0.131, "merlin": 0.124, "habicht": 0.242, "sperber": 0.15, "maeusebussard": 0.232, "raufussbussard": 0.236, "wespenbussard": 0.192, "rotmilan": 0.202, "schwarzmilan": 0.193, "rohrweihe": 0.24, "kornweihe": 0.198, "wiesenweihe": 0.171, "seeadler": 0.353, "steinadler": 0.35, "schreiadler": 0.269, "fischadler": 0.225, "uhu": 0.25, "waldkauz": 0.146, "waldohreule": 0.127, "schleiereule": 0.163, "steinkauz": 0.105, "sumpfohreule": 0.137, "raufusskauz": 0.08, "sperlingskauz": 0.062, "habichtskauz": 0.183]
+    static let stehhoehe: [String: Float] = ["wanderfalke": 0.192, "baumfalke": 0.125, "turmfalke": 0.131, "merlin": 0.124, "habicht": 0.242, "sperber": 0.15, "maeusebussard": 0.232, "wespenbussard": 0.192, "rotmilan": 0.202, "schwarzmilan": 0.193, "rohrweihe": 0.24, "kornweihe": 0.198, "wiesenweihe": 0.171, "fischadler": 0.225, "uhu": 0.25, "waldkauz": 0.146, "waldohreule": 0.127, "schleiereule": 0.163, "steinkauz": 0.105, "sumpfohreule": 0.137, "raufusskauz": 0.08, "sperlingskauz": 0.062, "habichtskauz": 0.183]
     static func mit(_ id: String) -> Art { alle.first { $0.id == id } ?? alle[0] }
-    static let raufuss = mit("raufussbussard"), uhu = mit("uhu"), waldkauz = mit("waldkauz")
+    static let bussard = mit("maeusebussard"), uhu = mit("uhu"), waldkauz = mit("waldkauz")
 }

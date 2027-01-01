@@ -16,21 +16,21 @@ final class Spiel {
     var ziele: [Ziel] = []
     private var fressZeit: Float = 0, zeit: Float = 0, altSchlag = false, tragZeit: Float = 0, zugZeit: Float = 0, zugSperre: Float = 0, warnTag = -1, ruettelZeit: Float = 0, bestTempo: Float = 0, sprintFang = false, tiefWeg: Float = 0
     private var wuerfel = Zufall(91)
-    /// Landeplaetze im Umkreis: Wipfel, Zaunpfaehle, Masten
-    var sitze: (V3, Float) -> [V3] = { _, _ in [] }
+    /// Landeplaetze im Umkreis: echte Aeste, Zaunpfaehle, Masten, Simse, Balken in offenen Scheunen
+    var sitze: (V3, Float) -> [Sitz] = { _, _ in [] }
     /// Wie dicht die Deckung an einem Ort ist (0 offen, 1 dichte Krone)
     var laub: (V3) -> Float = { _ in 0 }
 
-    /// Blickrichtung weg vom Stamm, falls der Sitzplatz im Inneren einer Krone liegt
-    var auswaerts: (V3) -> Float? = { _ in nil }
-    private var sitzKurs: Float? = nil
+    private var sitzKurs: Float? = nil, sitzWahl: Sitz? = nil
+    /// Worauf der Vogel gerade sitzt
+    private(set) var sitzt: Sitz.Ort = .boden
 
     init(welt: Welt, art: Art = .alle[0], weiden: [Weide] = []) {
         self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden); beutearten = Set(art.beute)
         // Fischjaeger starten am Wasser, alle anderen ueber den Wiesen suedwestlich von Brenig
         let wasser = art.beute.first == .fisch, x: Float = wasser ? 9430 : 5150, n: Float = wasser ? 5760 : 3250
         flug = Flug(pos: V3(x, welt.hoehe(x, n) + (art.nachtaktiv ? 34 : 70), -n), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh
-        balz = Balz(welt: welt, art: art, mitte: V3(x + 160, welt.hoehe(x + 160, n + 220), -(n + 220)))
+        balz = Balz(welt: welt, art: art, mitte: Balz.revier(welt, art, V3(x, 0, -n)))
         ziele = [Ziel(titel: "3 Beutetiere fangen"), Ziel(titel: besonderesZiel), Ziel(titel: art.nachtaktiv ? "Einen ganzen Tag unentdeckt bleiben" : "Auf einem Dach oder Mast landen"), Ziel(titel: "Partner gewinnen"), Ziel(titel: "Brutplatz: " + art.brutText)]
         lauf.stunde = art.nachtaktiv ? 20.7 : 8.6; melde(art.jagd); meldungZeit = 7
     }
@@ -87,7 +87,10 @@ final class Spiel {
             zugZeit += dt; let t = natur.tiere[i]; guard t.aktiv, t.tun != .imBau, flug.lage == .flug else { zugriff = nil; flug.fuehrung = nil; return }
             let L = laenge(t.ort - flug.fang); if L < 0.42 || zugZeit > 0.75 { entscheide(i, L) } else { let vor = min(0.3, L / max(8, flug.v)) * t.tempo; flug.fuehrung = .beute(t.ort + V3(sin(t.blick) * vor, 0.02, -cos(t.blick) * vor)) }; return
         }
-        flug.jagdNah = false; guard getragen == nil, flug.lage == .flug, flug.fuehrung == nil else { return }
+        // Verfolgungsflug: fliegende Beute voraus und der Spieler schlaegt kraeftig
+        var hatz: Float = 0
+        if getragen == nil, flug.lage == .flug, steuer.schlag, art.vJagd > 0 { let r = flug.richtung; for i in natur.tiere.indices where beutearten.contains(natur.tiere[i].art) { let t = natur.tiere[i]; guard t.aktiv, t.tun == .fliegt || t.tun == .singt, t.gesehen > 0.5 || i == fokus else { continue }; let d = t.ort - flug.pos, L = laenge(d); if L < (i == fokus ? 160 : 90), (d * r).sum() > L * 0.6 { hatz = 1; break } } }
+        flug.hatz += (hatz - flug.hatz) * (1 - exp(-dt * 3)); flug.jagdNah = false; guard getragen == nil, flug.lage == .flug, flug.fuehrung == nil else { return }
         let r = flug.richtung, reich = reichweite; var best: (Float, Int)? = nil
         for i in natur.tiere.indices where beutearten.contains(natur.tiere[i].art) {
             let t = natur.tiere[i]; if !t.aktiv || t.tun == .imBau || t.tun == .gefangen || t.tun == .uebergeben || t.tun == .hasst { continue }
@@ -104,7 +107,7 @@ final class Spiel {
         var p: Float = L < 0.5 ? 0.97 : 0.55
         switch t.tun {
         case .flieht: p -= 0.26
-        case .fliegt: p = 0.50 + 0.22 * weich(2, 12, flug.v - t.tempo) + 0.16 * weich(-0.25, -0.7, flug.gamma) + (art.wende > 1.3 ? 0.12 : 0)
+        case .fliegt: p = 0.58 + 0.22 * weich(2, 12, flug.v - t.tempo) + 0.16 * weich(-0.25, -0.7, flug.gamma) + (art.wende > 1.3 ? 0.12 : 0)
         case .schlaeft: p = 0.95
         default: break
         }
@@ -133,11 +136,12 @@ final class Spiel {
         if laenge(z - flug.pos) < 0.12 { flug.pos = z; flug.fuehrung = nil; flug.lage = z.y - welt.hoehe(z.x, -z.z) < art.steh + 0.1 ? .boden : .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer(); gelandet() }
     }
     private func gelandet() {
-        if flug.lage == .ansitz { sitzKurs = auswaerts(flug.pos); deckung = laub(flug.pos); if welt.gebaeude?.dach(flug.pos.x, -flug.pos.z) != nil, !art.nachtaktiv { ziele[2].fertig = true } }
+        if flug.lage == .ansitz { if let w = sitzWahl, laenge(w.p + V3(0, art.steh, 0) - flug.pos) < 0.3 { sitzt = w.ort; if let k = w.kurs { let a = winkel(k - flug.kurs); sitzKurs = abs(a) < 1.75 ? k : k + .pi } } else { sitzt = .dach }; deckung = laub(flug.pos); if welt.gebaeude?.dach(flug.pos.x, -flug.pos.z) != nil, !art.nachtaktiv { ziele[2].fertig = true } }
         guard art.nachtaktiv, lauf.licht > 0.3 else { return }
         melde(flug.lage == .boden ? "Am Boden bist du leichte Beute – flieg in einen Baum" : deckung > 0.6 ? "Gutes Versteck – hier findet dich so schnell niemand" : deckung > 0.35 ? "Mäßige Deckung – such lieber dichteres Laub" : "Hier sitzt du offen, die Krähen werden dich finden")
     }
     /// Landet genau dort, wo der Spieler hinzeigt: Ast, Pfahl, Dach, Mast oder Boden
+    func landen(_ s: Sitz) { sitzWahl = s; landen(s.p); if case .landen? = flug.fuehrung {} else { sitzWahl = nil } }
     func landen(_ p: V3) {
         guard flug.lage == .flug else { return }; let b = welt.boden(p.x, -p.z)
         if b == .wasser, p.y < welt.hoehe(p.x, -p.z) + 0.5 { melde("Auf dem Wasser kannst du nicht landen"); return }
