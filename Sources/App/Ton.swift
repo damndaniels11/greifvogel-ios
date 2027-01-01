@@ -20,11 +20,13 @@ final class Rufe {
 final class Ton {
     fileprivate struct Spur { var noten: [Note] = [], t: Float = 0, ende: Float = 0, l: Float = 0, r: Float = 0, phase: Float = 0, tief: Float = 0; var an = false; var p: UnsafePointer<Float>? = nil, n = 0, i = 0, dumpf: Float = 1, eigen = false, blende: Float = 1 }
     private let maschine = AVAudioEngine(); private var spuren = [Spur](repeating: Spur(), count: 10), warte = [(Spur)](), riegel = NSLock()
-    private var laut: Float = 0, hell: Float = 0.1, schlag: Float = 0, phase: Float = 0, leise: Float = 1, naechster: Float = 5, kraehen: Float = 0, umgebung: Float = 3, grillen: Float = 1, summ: Float = 0, summIst: Float = 0, summSeite: Float = 0, still = false, sass = false
+    private var laut: Float = 0, hell: Float = 0.1, schlag: Float = 0, phase: Float = 0, leise: Float = 1, naechster: Float = 5, kraehen: Float = 0, umgebung: Float = 3, grillen: Float = 1, summ: Float = 0, summIst: Float = 0, summSeite: Float = 0, still = false, sass = false, rollen = SIMD2<Float>(0, 0), diesel = SIMD2<Float>(0, 0)
+    /// Reifenrauschen und Dieselmotoren in der Naehe: Staerke und Seite
+    func strasse(_ r: SIMD2<Float>, _ d: SIMD2<Float>) { rollen = r; diesel = d }
     func start() {
         try? AVAudioSession.sharedInstance().setCategory(.ambient); try? AVAudioSession.sharedInstance().setActive(true)
         let rate = maschine.outputNode.outputFormat(forBus: 0).sampleRate; guard rate > 0, let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { return }
-        Rufe.da.lade(rate); var a: Float = 0, b: Float = 0, saat: UInt32 = 1, l: Float = 0, w0: Float = 0, w1: Float = 0, w2: Float = 0, wz: Float = 0; let dt = 1 / Float(rate)
+        Rufe.da.lade(rate); var a: Float = 0, b: Float = 0, saat: UInt32 = 1, l: Float = 0, w0: Float = 0, w1: Float = 0, w2: Float = 0, wz: Float = 0, r1: Float = 0, r2: Float = 0, r3: Float = 0, ro = SIMD2<Float>(0, 0), di = SIMD2<Float>(0, 0), dp: Float = 0, dv: Float = 0; let dt = 1 / Float(rate)
         let q = AVAudioSourceNode(format: fmt) { [weak self] _, _, n, liste in
             guard let s = self else { return noErr }; let p = UnsafeMutableAudioBufferListPointer(liste), links = p[0].mData!.assumingMemoryBound(to: Float.self), rechts = p[p.count > 1 ? 1 : 0].mData!.assumingMemoryBound(to: Float.self)
             if s.riegel.try() { for w in s.warte { if let k = s.spuren.firstIndex(where: { !$0.an }) { s.spuren[k] = w } }; s.warte.removeAll(keepingCapacity: true); s.riegel.unlock() }
@@ -36,6 +38,12 @@ final class Ton {
                 // Wespen: mehrere leicht verstimmte Fluegelschlaege um 200 Hz
                 s.summIst += (s.summ - s.summIst) * 0.0004
                 if s.summIst > 0.0005 { wz += dt; w0 += 196 * dt; w1 += (227 + 9 * sin(wz * 5)) * dt; w2 += (243 + 14 * sin(wz * 3.1)) * dt; if w0 > 1 { w0 -= 1 }; if w1 > 1 { w1 -= 1 }; if w2 > 1 { w2 -= 1 }; let q = ((w0 - 0.5) * (0.6 + 0.4 * sin(wz * 7)) + (w1 - 0.5) * (0.6 + 0.4 * sin(wz * 4.3 + 1)) + (w2 - 0.5) * (0.5 + 0.5 * sin(wz * 2.7 + 2))) * s.summIst; x += q * (1 - max(0, s.summSeite) * 0.6); y += q * (1 + min(0, s.summSeite) * 0.6) }
+                // Autos rauschen vorbei, Trecker tuckern: Zuendungen um 42 Hz, jede ein kurzer, gedaempfter Schlag
+                ro += (s.rollen - ro) * 0.0003; di += (s.diesel - di) * 0.0003
+                if ro.x > 0.0008 || di.x > 0.0008 {
+                    r1 += (r - r1) * 0.11; r2 += (r1 - r2) * 0.07; r3 += (r2 - r3) * 0.006; let w = (r2 - r3) * ro.x * 1.5; dp += 42 * dt; if dp > 1 { dp -= 1; dv = 1 + 0.35 * r }; dv *= 1 - 95 * dt
+                    let m = (dv * sin(dp * 11) * 0.34 + r2 * dv * 1.4) * di.x; x += w * (1 - 0.6 * max(0, ro.y)) + m * (1 - 0.6 * max(0, di.y)); y += w * (1 - 0.6 * max(0, -ro.y)) + m * (1 - 0.6 * max(0, -di.y))
+                }
                 links[i] = tanh(x); rechts[i] = tanh(y)
             }
             return noErr

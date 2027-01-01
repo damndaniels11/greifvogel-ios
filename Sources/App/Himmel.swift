@@ -31,8 +31,8 @@ final class Himmel: Zeichenbar {
 /// Zeichen im Raum: Beute, Blickziel, Landeplatz
 final class Marken: Zeichenbar {
     struct Marke { var ort: V3, gross: Float, farbe: SIMD4<Float>, form: Float }
-    var liste: [Marke] = []; private var r: (b: MTLBuffer, o: Int)?, n = 0; var linien: Linien?
+    var liste: [Marke] = []; private var r: (b: MTLBuffer, o: Int)?, n = 0; var linien: Linien?; weak var verkehr: Verkehrsbild?
     func bereite(_ z: Zeichner, _ b: Blick) { n = liste.count; r = n == 0 ? nil : z.ring.lege(liste.flatMap { [SIMD4($0.ort - b.ort, $0.gross), $0.farbe, SIMD4($0.form, 0, 0, 0)] }) }
     func schatten(_ z: Zeichner, _ e: MTLRenderCommandEncoder, _ stufe: Int) {}
-    func male(_ z: Zeichner, _ e: MTLRenderCommandEncoder) { linien?.scheine(z, e); guard let r = r else { return }; z.nimm(e, "vs_marke", "fs_marke", .ueber); e.setVertexBuffer(r.b, offset: r.o, index: 1); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: n) }
+    func male(_ z: Zeichner, _ e: MTLRenderCommandEncoder) { linien?.scheine(z, e); verkehr?.scheine(z, e); guard let r = r else { return }; z.nimm(e, "vs_marke", "fs_marke", .ueber); e.setVertexBuffer(r.b, offset: r.o, index: 1); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: n) }
 }

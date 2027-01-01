@@ -220,4 +220,23 @@ if teil == "alles" || teil == "nest" {
             if let e = ende, let i = g.natur.nester.first(where: { laenge($0.1 - e) < 1 })?.0 { gut += 1; sek.append(t); hol(g, i); for _ in 0..<(60 * 15) { g.schritt(1 / 60) }; if let q = g.getragen, g.natur.tiere[q].art == .wabe { waben += 1 } } }
         pruefe(gut >= 10 && waben >= 9, "Wespenbussard: \(gut) von 12 Nestern durch Verfolgen gefunden (im Mittel \(z1(sek.reduce(0, +) / Float(max(1, sek.count)))) s), \(waben) ausgegraben") }
 }
+
+if teil == "alles" || teil == "verkehr" {
+    let t0 = Date(), netz = Strassennetz(datei("strassen")); print("Wege \(netz.kanten.count), Kreuzungen \(netz.knoten.count), Spuren fuer Autos \(netz.auto.count), fuer Trecker \(netz.trecker.count), \(z1(Float(Date().timeIntervalSince(t0)))) s")
+    pruefe(netz.auto.count > 2500, "Strassennetz haengt zusammen")
+    for (name, x, n, h) in [("Brenig", 5900, 4300, 16), ("Bornheim Ort", 7300, 4700, 10), ("Wald", 3600, 1700, 15), ("Brenig nachts", 5900, 4300, 2)] as [(String, Float, Float, Float)] {
+        let v = Verkehr(netz: netz, welt: w, saat: UInt64(x)); var auto = 0, leute = 0, trecker = 0, feld = 0, schluss = 0, stand: Float = 0, sprung = 0, weg: Float = 0, drift = 0, schlecht = 0, mess = 0, alt: [Int: V2] = [:], altK: [Int: Float] = [:], vsum: Float = 0, neu = Set<Int>(), zeit = 0.0, maxStand: Float = 0, ort = V2(x, n)
+        for s in 0..<(600 * 30) {
+            ort = V2(x + 150 * sin(Float(s) * 0.0005), n); let a = Date(); v.schritt(1 / 30, mitte: V3(ort.x, 150, -ort.y), stunde: h); zeit += Date().timeIntervalSince(a)
+            let F = v.fahrten.filter { $0.aktiv }; for f in F {
+                neu.insert(f.id); if let o = alt[f.id] { let d = laenge(f.vorn - o); if d > max(0.25, f.v / 30 * 2.2) { sprung += 1; if sprung < 6 { print("     Sprung", f.art, d, f.v, laenge(f.rest)) } }; weg += d; if let k = altK[f.id] { var q = abs(f.kurs - k); if q > .pi { q = 2 * .pi - q }; if q > 0.35, f.art != .mensch { drift += 1 } } }; alt[f.id] = f.vorn; altK[f.id] = f.kurs }
+            if s % 60 == 0 { mess += 1; for f in F { switch f.art { case .auto: auto += 1; vsum += f.v; case .mensch: leute += 1; case .trecker: if f.eigen == nil { trecker += 1 } else { feld += 1 } }; if f.wartet > 0 { stand += 1; maxStand = max(maxStand, f.wartet) } }
+                let A = F.filter { $0.art != .mensch }; for i in A.indices { for j in A.indices where j > i { let p = (A[i].vorn + A[i].hinten) * 0.5, q = (A[j].vorn + A[j].hinten) * 0.5; if laenge(p - q) < 1.6 { schluss += 1 } } }
+                for f in A where f.eigen == nil { if w.gebaeude!.dach(f.vorn.x, f.vorn.y) != nil { schlecht += 1 } } }
+        }
+        let m = Float(mess); print("   \(name) \(Int(h)) Uhr: Autos \(z1(Float(auto) / m)) (im Mittel \(z1(vsum / Float(max(1, auto)) * 3.6)) km/h), Leute \(z1(Float(leute) / m)), Trecker \(z1(Float(trecker) / m)) + im Feld \(z1(Float(feld) / m)), parkend \(v.parkt.count), stehen \(z1(stand / m)) laengstens \(z1(maxStand)) s, ineinander \(schluss), Spruenge \(sprung), Ruck \(drift), im Haus \(schlecht), \(z1(Float(zeit / 18000 * 1e6))) us je Bild")
+        pruefe(sprung == 0, "\(name): niemand springt (\(sprung))"); pruefe(schluss < mess / 20 + 2, "\(name): keine Autos ineinander (\(schluss) von \(mess) Blicken)"); pruefe(maxStand < 60, "\(name): kein Stau ohne Ende")
+        if h == 2 { pruefe(Float(auto) / m < 6 && leute < mess && trecker + feld == 0, "nachts ist es ruhig") } else if name == "Wald" { pruefe(Float(leute) / m < 8, "im Wald nur wenige Spaziergaenger") } else { pruefe(Float(auto) / m > 6 && Float(leute) / m > 3, "\(name): es ist etwas los") }
+    }
+}
 print(fehler == 0 ? "ALLES OK" : "\(fehler) FEHLER")

@@ -24,6 +24,8 @@ final class Tiergestalt {
         eckZahl = nv; zahl = ni; massstab = sk; uv = Tiergestalt.lege(u); farbe = Tiergestalt.lege(col); folge = Grafik.folge(idx); tafel = tex.isEmpty ? Tiergestalt.weiss : tex.hasSuffix("_flug") ? Grafik.bild("t_" + tex, "png") : Grafik.bild("t_" + tex); let alle = bilder.reduce(0, +), nw = Int(weld.max() ?? 0) + 1
         var lagen: [[V3]] = (0..<alle).map { _ in let q = l.feld(Int16.self, nv * 3); return (0..<nv).map { V3(Float(q[$0 * 3]), Float(q[$0 * 3 + 1]), Float(q[$0 * 3 + 2])) * sk } }; var b0 = 0; for n in bilder { clips.append((b0, n)); b0 += n }
         let cl = clips; if let tot = Schlaff.lagen(name, { c in lagen[cl[c < 0 ? cl.count - 1 : min(c, cl.count - 1)].erstes] }) { schlaff = clips.count; clips.append((b0, Schlaff.bilder)); clips.append((b0 + Schlaff.bilder, 1)); lagen += tot }
+        // Fahrzeuge bekommen eine zweite Folge mit rollenden Raedern
+        if let r = Fahrwerk.rollt(name, lagen[0]) { clips.append((lagen.count, r.count)); lagen += r }
         let (fern, L) = Tiergestalt.grob(lagen[0], idx); ecken = Grafik.puffer(lagen.count * nv * 8); Tiergestalt.schreibe(lagen, idx, weld, nw, sk, ecken)
         folgeFern = Grafik.folge(fern); zahlFern = fern.count; gross = L
     }

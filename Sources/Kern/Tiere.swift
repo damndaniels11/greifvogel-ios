@@ -223,7 +223,7 @@ final class Tierwelt {
         case .regenwurm, .wespennest, .aas: t.tempo = 0; t.tun = .frisst
         case .ast, .gruen, .halm, .fetzen: t.tempo = 0; t.tun = .frisst; if !stoffe.contains(t.art) { t.aktiv = false; t.zeit = 2 }
         case .wabe: t.tempo = 0
-        case .wespe: wespe(&t, dt, d)
+        case .wespe: wespe(&t, dt, d); t.y = max(t.y, welt.hoehe(t.x, t.n) + 0.05)
         case .schwalbe, .libelle: schwirre(&t, dt, d, f, ab)
         case .fisch:
             t.blick += sin(zeit * 0.7 + Float(t.id) * 2.1) * 0.5 * dt; let nah = ab < 7 && f.leistung > 0.2; t.tempo += ((nah ? d.rennen : d.gehen) - t.tempo) * min(1, dt * 2); t.phase += t.tempo * dt

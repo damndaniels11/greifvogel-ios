@@ -124,8 +124,8 @@ fragment float4 fs_boden(BodenAus e [[stage_in]], constant Rahmen& r [[buffer(0)
         // Wege mit sauberem Rand: Asphalt mit Strich, Schotter und Erde
         float2 bahn = tBahn.sample(klemm, uv).rg; float rand = bahn.r * 16.0 - 6.0, breit = 0.10 + dist * 0.0035, strasse = weich(-breit, breit, rand) * (1.0 - weich(350.0, 1100.0, dist)) * step(rand, 9.9);
         if (strasse > 0.005) {
-            float nah = 1.0 - weich(25.0, 190.0, dist), teer = weich(0.45, 0.55, bahn.g), lg = dot(luft, float3(0.3, 0.5, 0.2)), korn = 0.80 + 0.40 * rausch(p * 9.0) * nah + 0.20 * (1.0 - nah);
-            float3 asphalt = mix(float3(lg) * 1.1, float3(0.155, 0.155, 0.160), 0.60) * korn * (0.92 + 0.16 * rausch(p * 0.45)); float riss = weich(0.02, 0.0, abs(rausch(p * 1.3) - 0.5)) * nah; asphalt *= 1.0 - 0.35 * riss;
+            float nah = 1.0 - weich(25.0, 190.0, dist), teer = weich(0.45, 0.55, bahn.g), lg = dot(luft, float3(0.3, 0.5, 0.2)), fein = 1.0 - weich(8.0, 32.0, dist), korn = 0.88 + 0.24 * rausch(p * 9.0) * nah + 0.12 * (1.0 - nah); if (fein > 0.01) { korn *= 1.0 + fein * (0.42 * (rausch(p * 47.0) - 0.5) + 0.34 * (rausch(p * 118.0 + 5.0) - 0.5)); }
+            float3 asphalt = mix(float3(lg) * 1.1, float3(0.155, 0.155, 0.160), 0.60) * korn * (0.92 + 0.16 * rausch(p * 0.45)); float riss = weich(0.011, 0.002, abs(rausch(p * 1.1 + 0.25 * rausch(p * 7.0)) - 0.5)) * nah * weich(0.50, 0.62, rausch(p * 0.16 + 3.0)); asphalt *= 1.0 - 0.45 * riss;
             float strich = weich(0.10, 0.16, rand) * (1.0 - weich(0.26, 0.32, rand)) * step(0.88, bahn.g) * (1.0 - weich(60.0, 220.0, dist)); asphalt = mix(asphalt, float3(0.62), strich * 0.75);
             float3 schotter = mix(luft, float3(0.30, 0.245, 0.175), 0.45) * mix(float3(1.0), tWeg.sample(kachel, p / 2.5).rgb * 2.0, nah); farbe = mix(farbe, mix(schotter, asphalt, teer), strasse * 0.90); n = normalize(mix(n, float3(0.0, 1.0, 0.0), strasse * 0.4));
         }
@@ -317,9 +317,9 @@ fragment float4 fs_linie(HausAus e [[stage_in]], constant Rahmen& r [[buffer(0)]
     else if (e.uv.y > 50.0) { leucht = float3(1.0, 0.72, 0.40) * r.licht.w * 2.2; }
     if (a < 0.02) { discard_fragment(); } float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy); return ausgabe(r, dunst(r, c * (r.lichtFarbe.rgb * max(dot(n, r.licht.xyz), 0.0) * sch + umlicht(r, n)) + leucht, e.rel), a, e.pos.xy);
 }
-struct ScheinAus { float4 pos [[position]]; float2 uv; float3 rel; };
-vertex ScheinAus vs_schein(uint vid [[vertex_id]], constant Rahmen& r [[buffer(0)]], const device HausEcke* e [[buffer(1)]]) { ScheinAus a; a.rel = float3(e[vid].p) - r.kamera.xyz; a.pos = r.sicht * float4(a.rel, 1.0); a.pos.z *= 1.004; a.uv = float2(e[vid].uv); return a; }
-fragment float4 fs_schein(ScheinAus e [[stage_in]], constant Rahmen& r [[buffer(0)]]) { float s = pow(max(0.0, 1.0 - length(e.uv)), 2.2) * r.licht.w * exp(-length(e.rel) * 0.0006); return float4(float3(1.0, 0.66, 0.34) * s * 0.42, 0.0); }
+struct ScheinAus { float4 pos [[position]]; float2 uv; float3 rel; float3 f; };
+vertex ScheinAus vs_schein(uint vid [[vertex_id]], constant Rahmen& r [[buffer(0)]], const device HausEcke* e [[buffer(1)]]) { ScheinAus a; a.rel = float3(e[vid].p) - r.kamera.xyz; a.pos = r.sicht * float4(a.rel, 1.0); a.pos.z *= 1.004; a.uv = float2(e[vid].uv); uchar4 c = e[vid].f; float4 f = float4(float(c.x), float(c.y), float(c.z), float(c.w)) / 255.0; a.f = f.rgb * f.rgb * (1.0 + 8.0 * (1.0 - f.a)); return a; }
+fragment float4 fs_schein(ScheinAus e [[stage_in]], constant Rahmen& r [[buffer(0)]]) { float s = pow(max(0.0, 1.0 - length(e.uv)), 2.2) * r.licht.w * exp(-length(e.rel) * 0.0006); return float4(e.f * s * 0.42, 0.0); }
 
 // MARK: Voegel
 struct VogelAus { float4 pos [[position]]; float3 rel; float3 n; float2 uv; float3 f; float haut; };
@@ -368,6 +368,23 @@ fragment float4 fs_tier(TierAus e [[stage_in]], constant Rahmen& r [[buffer(0)]]
 }
 
 // MARK: Himmel, Markierungen
+/// Fahrzeuge und Leute. Die Zeile der Tafel sagt, was es ist: 0 Lack, 1 wie fotografiert, 2 Scheibe, Scheinwerfer und Ruecklicht, 3 Kleidung.
+/// ton.rgb: Farbe von Lack oder Oberteil; ton.w: Licht an 0 bis 0,9, +10 Bild ohne Felder (Lampen liegen dort bei u > 2), +100 je Hosenfarbe, +1000 bremst
+fragment float4 fs_fahrzeug(TierAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> t [[texture(0)]], depth2d_array<float> tSchatten [[texture(1)]]) {
+    float w = e.ton.w, bremst = floor((w + 0.01) / 1000.0); w -= bremst * 1000.0; float hose = floor((w + 0.01) / 100.0); w -= hose * 100.0; bool ganz = w > 9.5; float an = ganz ? w - 10.0 : w; bool lampe = ganz && e.uv.x > 1.5; float zeile = ganz ? (lampe ? 2.0 : 1.0) : floor(e.uv.y * 4.0), spalte = floor(fract(e.uv.x) * 4.0);
+    float3 q = t.sample(kachel, e.uv).rgb * e.f, n = normalize(e.n), v = -normalize(e.rel), l = r.licht.xyz; if (dot(n, v) < 0.0) { n = -n; } float g = hell(q), sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy), nl = clamp(dot(n, l), 0.0, 1.0), nv = clamp(dot(n, v), 0.0, 1.0);
+    // Gespiegelte Umgebung: unten Strasse, ringsum Haeuser und Baeume, oben Himmel
+    float3 R = reflect(-v, n), um = mix(r.umUnten.rgb * 0.45, mix(r.rand.rgb, r.zenit.rgb, sqrt(max(R.y, 0.0))) * mix(0.42, 1.0, weich(0.04, 0.34, R.y)), weich(-0.10, 0.05, R.y)); float glanz = pow(max(dot(R, l), 0.0), 700.0) * 14.0 * sch, kante5 = pow(1.0 - nv, 5.0), spiegel = 0.0; float3 c = q, licht = float3(0.0);
+    if (zeile < 0.5) { float bunt = max(q.r, max(q.g, q.b)) - min(q.r, min(q.g, q.b)), lack = weich(0.10, 0.28, g) * weich(0.22, 0.10, bunt); c = mix(q * 0.7, e.ton.rgb * clamp(g * 1.7, 0.35, 1.15), lack); spiegel = mix(0.02, 0.060 + 0.75 * kante5, lack); }
+    else if (zeile < 1.5) { spiegel = ganz ? 0.015 + 0.10 * kante5 : 0.0; if (ganz && q.b > q.r * 1.5 && q.b > 0.10) { c = float3(0.014, 0.017, 0.018); spiegel = 0.10 + 0.78 * kante5; } }
+    else if (zeile < 2.5) {
+        if (spalte < 0.5) { c = float3(0.012, 0.014, 0.015); spiegel = 0.09 + 0.80 * kante5; }
+        else if (spalte < 1.5) { c = float3(0.55, 0.56, 0.57); spiegel = 0.25; licht = float3(1.0, 0.92, 0.76) * 3.0 * step(0.1, an) * (0.3 + 0.7 * nv); }
+        else { c = float3(0.20, 0.008, 0.008); spiegel = 0.08; licht = float3(0.9, 0.02, 0.012) * (step(0.1, an) * 0.35 + bremst * (0.5 + 0.5 * nv)); }
+    } else { float3 farben[6] = {float3(0.035, 0.050, 0.095), float3(0.018, 0.019, 0.021), float3(0.14, 0.115, 0.08), float3(0.07, 0.09, 0.13), float3(0.05, 0.05, 0.045), float3(0.21, 0.19, 0.155)}; c = (spalte < 0.5 || spalte > 1.5 ? e.ton.rgb : farben[int(hose) % 6]) * clamp(g * 1.5, 0.35, 1.35); }
+    float3 d = r.lichtFarbe.rgb * (zeile > 2.5 || zeile > 0.5 && zeile < 1.5 ? clamp((dot(n, l) + 0.15) / 1.15, 0.0, 1.0) : nl) * sch + umlicht(r, n);
+    return ausgabe(r, dunst(r, c * d * (1.0 - spiegel) + um * spiegel + r.lichtFarbe.rgb * glanz * step(0.03, spiegel) + licht, e.rel), 1.0, e.pos.xy);
+}
 struct HimmelAus { float4 pos [[position]]; float2 q; };
 vertex HimmelAus vs_himmel(uint vid [[vertex_id]]) { HimmelAus a; a.q = float2(vid == 1 ? 3.0 : -1.0, vid == 2 ? 3.0 : -1.0); a.pos = float4(a.q, 0.0, 1.0); return a; }
 fragment float4 fs_himmel(HimmelAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> tWolken [[texture(0)]]) {

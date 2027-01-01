@@ -46,3 +46,17 @@ Alle Modelle wurden vereinfacht, auf echte Größe gebracht und mit eigenen Bewe
 | Wanderratte | [Mouse](https://sketchfab.com/3d-models/2943470a34b049a78e05898a920c1dd2) | Protec-KOGA | CC BY 4.0 |
 | Igel, Eichhörnchen, Rauchschwalbe, Libelle, Regenwurm, Wespennest | für dieses Spiel selbst modelliert | | |
 | Graureiher (umgefärbt) | [Blue Heron](https://sketchfab.com/3d-models/08041e944dae4359a5875968c3b7ece6) | jrshah | CC BY 4.0 |
+
+### Fahrzeuge und Leute
+Auf echte Größe gebracht, umgefärbt, Räder drehbar gemacht. Wege, Straßenarten und Tempo aus OpenStreetMap; wie viel los ist, ist geschätzt. Der Grubber ist selbst modelliert.
+
+| Was | Modell | Urheber | Lizenz |
+| --- | --- | --- | --- |
+| Autos (Kompaktwagen) | [Modern Hatchback - Low Poly model](https://sketchfab.com/3d-models/055ff8a21b8d4d279debca089e2fafcd) | DanielZhabotinsky | CC BY 4.0 |
+| Autos (Geländewagen) | [Generic SUV - Low poly model](https://sketchfab.com/3d-models/2866efdfa943484391ef8313768e074d) | DanielZhabotinsky | CC BY 4.0 |
+| Trecker, älteres Modell | [Low-poly tractor](https://sketchfab.com/3d-models/d5e9b5a1bc1046ce821ac13c942c14c1) | Juff22 | CC BY 4.0 |
+| Trecker, rot | [Tractor Zetor](https://sketchfab.com/3d-models/16d799890d6c499a8762677449b9e179) | Klooney | CC BY 4.0 |
+| Spaziergänger (Mann und Frau) | [Man Woman Walk](https://sketchfab.com/3d-models/bbaa566445074509a32ef5059a9d0bc2) | iko.gazette | CC BY 4.0 |
+| Spaziergängerin | [Free 018 Kana Walk](https://sketchfab.com/3d-models/f465652729944a66aed790cd88fa0b0f) | endonoriko | CC BY 4.0 |
+| Spaziergängerin | [Mia Walking](https://sketchfab.com/3d-models/2b6ec396e7fe4eaeb784e0e566d72cc0) | instideal2019 | CC BY 4.0 |
+| Anhänger | [Trailer LP](https://sketchfab.com/3d-models/a6e7b6557d7a4ebb9004cf5851427a15) | prochazkajoe | CC BY 4.0 |
