@@ -2,11 +2,18 @@ import Foundation
 
 /// Artdaten. Masse und Flaeche sind Richtwerte aus der Literatur.
 struct Art {
-    var name, latein, status: String
+    var id, name, latein, status: String
     var masse, spannweite, flaeche: Float
-    var maxLast: Float = 2.6
+    var vMin: Float = 6.2                    // langsamster sicherer Flug
+    var maxLast: Float = 4.6                 // groesste Kurvenlast in g
+    var takt: Float = 2.35, taktLangsam: Float = 2.9
+    var nachtaktiv = false
+    var leise: Float = 1                     // Wie frueh Beute den Vogel bemerkt (Eulen fliegen fast lautlos)
+    var steh: Float = 0.177                  // Koerpermitte ueber dem Ansitz
     var streckung: Float { spannweite * spannweite / flaeche }
-    static let raufuss = Art(name: "Raufußbussard", latein: "Buteo lagopus", status: "Wintergast", masse: 0.95, spannweite: 1.36, flaeche: 0.27)
+    static let raufuss = Art(id: "raufuss", name: "Raufußbussard", latein: "Buteo lagopus", status: "Wintergast im Rheinland", masse: 0.95, spannweite: 1.36, flaeche: 0.27)
+    static let waldkauz = Art(id: "waldkauz", name: "Waldkauz", latein: "Strix aluco", status: "Brutvogel, nachtaktiv", masse: 0.48, spannweite: 0.96, flaeche: 0.17, vMin: 5.0, maxLast: 4.8, takt: 3.4, taktLangsam: 4.2, nachtaktiv: true, leise: 0.6, steh: 0.16)
+    static let uhu = Art(id: "uhu", name: "Uhu", latein: "Bubo bubo", status: "Brutvogel, nachtaktiv", masse: 2.3, spannweite: 1.68, flaeche: 0.46, vMin: 6.4, maxLast: 4.0, takt: 2.1, taktLangsam: 2.6, nachtaktiv: true, leise: 0.65, steh: 0.24)
 }
 
 struct Steuer {
@@ -15,6 +22,10 @@ struct Steuer {
 }
 
 enum Lage { case flug, ansitz, boden }
+/// Der Vogel fliegt selbst ein Ziel an: Beute im Stoss oder einen Landeplatz
+enum Fuehrung { case beute(V3), landen(V3) }
+
+func winkel(_ a: Float) -> Float { var e = a.truncatingRemainder(dividingBy: 2 * .pi); if e > .pi { e -= 2 * .pi } else if e < -.pi { e += 2 * .pi }; return e }
 
 /// Punktmassen-Flugmodell mit echter Widerstandspolare: Hoehe laesst sich nur gegen Energie oder Aufwind tauschen
 struct Flug {
@@ -23,6 +34,8 @@ struct Flug {
     var schlagPhase: Float = 0, schlagKraft: Float = 0, angelegt: Float = 0, faenge: Float = 0, ruetteln: Float = 0
     var schlagWeite: Float = 1, rollen: Float = 0, serie: Float = 0, trieb: Float = 0, pausiert = false     // Schlagserie: einige Schlaege, dann Gleiten
     var steigen: Float = 0, last: Float = 1, leistung: Float = 0
+    var start: Float = 0, startWinkel: Float = 0.4          // Abflug: der Vogel schlaegt von selbst und steigt weg
+    var fuehrung: Fuehrung? = nil, bremse: Float = 0, selbst = false
     static let g: Float = 9.81, rho: Float = 1.2
 
     init(pos: V3, kurs: Float) { self.pos = pos; self.kurs = kurs }
@@ -30,67 +43,109 @@ struct Flug {
     var richtung: V3 { V3(sin(kurs) * cos(gamma), sin(gamma), -cos(kurs) * cos(gamma)) }
 
     mutating func schritt(_ dt: Float, _ s: Steuer, _ art: Art, _ welt: Welt, tag: Float, kraft: Float) {
-        guard lage == .flug else { v = 0; leistung = 0; schlagKraft = 0; quer *= 1 - min(1, dt * 4); steigen = 0; return }
+        guard lage == .flug else { v = 0; leistung = 0; schlagKraft = 0; quer *= 1 - min(1, dt * 4); steigen = 0; angelegt *= 1 - min(1, dt * 5); ruetteln *= 1 - min(1, dt * 6); faenge *= 1 - min(1, dt * 4); bremse *= 1 - min(1, dt * 5); start = 0; fuehrung = nil; return }
         let k = { (r: Float) in 1 - exp(-dt * r) }
-        let schlag = s.schlag && kraft > 0.01
+        let agl = pos.y - welt.hoehe(pos.x, -pos.z), vMin = art.vMin
+        start = max(0, start - dt)
+        if let f = fuehrung { gefuehrt(f, dt, art, welt); takten(dt, art, false); return }
+        bremse += (0 - bremse) * k(4)
+        // Ein Vogel laesst sich nicht fallen: wird er zu langsam oder kommt er dem Boden nahe, schlaegt er von selbst
+        selbst = !s.schlag && !s.stoss && !s.ruettel && (start > 0 || (kraft > 0.02 && (v < vMin + 1.5 || (agl < 3.5 && s.y < 0.3))))
+        let schlag = (s.schlag && kraft > 0.01) || selbst
         // Reiseflug wie beim echten Bussard: Serien von 4 bis 6 Schlaegen, dazwischen kurzes Gleiten. Beim Steigen und Abheben durchgehend
-        let reise = schlag && !s.ruettel && v > 10.2 && gamma < 0.10
+        let reise = s.schlag && schlag && !s.ruettel && start <= 0 && abs(quer) < 0.5 && v > vMin + 3.6 && gamma < 0.10
         if !schlag { serie = 0; pausiert = false } else if reise {
             if pausiert { serie -= dt; if serie <= 0 { pausiert = false; serie = 0 } }
             else if serie >= 4 + Float(Int(schlagPhase) % 3) { pausiert = true; serie = 0.95 + 0.25 * Float(Int(schlagPhase) % 4) }
         } else { pausiert = false }
-        let aktiv = (schlag && !pausiert) || s.ruettel
-        schlagKraft += ((aktiv ? 1 : 0) - schlagKraft) * k(aktiv ? 7 : 4.5)
-        schlagWeite += ((s.ruettel ? 0.86 : misch(1.08, 0.74, weich(8, 12, v))) - schlagWeite) * k(3)
-        angelegt += ((s.stoss ? 1 : 0) - angelegt) * k(4.5)
-        ruetteln += ((s.ruettel && kraft > 0.01 ? 1 : 0) - ruetteln) * k(2.2)
-        let agl = pos.y - welt.hoehe(pos.x, -pos.z)
+        let ruettelt = s.ruettel && kraft > 0.01, aktiv = (schlag && !pausiert) || ruettelt
+        schlagKraft += ((aktiv ? 1 : 0) - schlagKraft) * k(aktiv ? 9 : 4.5)
+        schlagWeite += ((ruettelt ? 0.86 : start > 0 ? 1.15 : misch(1.08, 0.74, weich(vMin + 1, vMin + 5, v))) - schlagWeite) * k(4)
+        angelegt += ((s.stoss ? 1 : 0) - angelegt) * k(6)
+        ruetteln += ((ruettelt ? 1 : 0) - ruetteln) * k(ruettelt ? 5.5 : 4)
         faenge += ((s.stoss && agl < 14 ? 1 : 0) - faenge) * k(7)
 
-        let zielQuer = klemme(s.x, -1, 1) * misch(0.98, 0.5, angelegt)
-        let altQuer = quer; quer += (zielQuer - quer) * k(3.4); rollen += (klemme((quer - altQuer) / max(dt, 0.001), -2.5, 2.5) - rollen) * k(9)
-        // Knueppel gibt den Bahnwinkel vor; ohne Eingabe gleitet der Vogel mit bestem Gleitwinkel
+        let S = art.flaeche * misch(1, 0.42, angelegt), q = 0.5 * Flug.rho * v * v, G = art.masse * Flug.g
+        // Schlagende Fluegel bringen kurzzeitig deutlich mehr Auftrieb: das macht enge Haken moeglich
+        let caMax: Float = 1.75 + 0.55 * schlagKraft, nFrei = min(art.maxLast, caMax * q * S / G)
+        let maxQuer = klemme(acos(klemme(1 / max(1.02, nFrei * 0.94), 0.2, 1)), 0.38, 1.36)
+        let zielQuer = klemme(s.x, -1, 1) * misch(maxQuer, 0.62, angelegt)
+        let altQuer = quer; quer += klemme((zielQuer - quer) * k(8.5), -7.5 * dt, 7.5 * dt); rollen += (klemme((quer - altQuer) / max(dt, 0.001), -4, 4) - rollen) * k(12)
+        // Stick gibt den Bahnwinkel vor; ohne Eingabe gleitet der Vogel mit bestem Gleitwinkel
         // Wer schlaegt, will Hoehe halten oder gewinnen: dann hebt sich die Ruhelage leicht ueber die Waagerechte
-        trieb += ((schlag ? 1 : 0) - trieb) * k(2)
+        trieb += ((schlag ? 1 : 0) - trieb) * k(3)
         let ruhe = misch(-0.075, 0.065, trieb)
-        var ziel: Float = s.y >= 0 ? ruhe - s.y * 0.75 : ruhe - s.y * (0.62 - 0.10 * trieb)
+        var ziel: Float = s.y >= 0 ? ruhe - s.y * 0.95 : ruhe - s.y * (0.80 - 0.10 * trieb)
         if angelegt > 0.3 { ziel = min(ziel, -0.55) - max(0, s.y) * 0.45 }
-        let vMin: Float = 6.6
-        ziel -= max(0, vMin + 1.6 - v) * 0.16                       // zu langsam: Nase sinkt von selbst
-        ziel = klemme(ziel, -1.35, 0.8)
+        let ab = weich(0, 0.5, start)
+        ziel -= max(0, vMin + 1.2 - v) * 0.16 * (1 - ab)            // zu langsam: Nase sinkt von selbst
+        ziel = misch(ziel, max(ziel, startWinkel - max(0, s.y) * 0.3), ab)
+        if selbst && agl < 3.5 { ziel = max(ziel, 0.05 + (3.5 - agl) * 0.05) }
+        ziel = klemme(ziel, -1.35, 0.9)
 
-        let S = art.flaeche * misch(1, 0.42, angelegt), q = 0.5 * Flug.rho * v * v
-        let n = klemme((v * 2.6 * (ziel - gamma) / Flug.g + cos(gamma)) / max(0.35, cos(quer)), -0.6, art.maxLast)
-        let G = art.masse * Flug.g
-        let ca = klemme(n * G / max(q * S, 0.01), -0.7, 1.55)
-        let cw = misch(0.036, 0.020, angelegt) + ca * ca / (.pi * 0.86 * art.streckung * misch(1, 0.45, angelegt)) + max(0, ca - 1.25) * 0.35 + faenge * 0.10
+        let n = klemme((v * 4.4 * (ziel - gamma) / Flug.g + cos(gamma)) / max(0.2, cos(quer)), -1.2, art.maxLast)
+        let ca = klemme(n * G / max(q * S, 0.01), -0.8, caMax)
+        let cw = misch(0.036, 0.020, angelegt) + ca * ca / (.pi * 0.90 * art.streckung * misch(1, 0.45, angelegt)) * (ca > 1.2 ? 0.72 : 1) + max(0, ca - 1.5) * 0.18 + faenge * 0.10
         let L = q * S * ca, D = q * S * cw
         last = L / G
-        // Schub: am staerksten im langsamen Flug, wie beim echten Schlagflug
-        let T = schlagKraft * (reise ? 1.35 : 1) * (1 - ruetteln) * 3.3 * (1 - weich(13, 22, v)) * (1 - angelegt)
-        v += (-D / art.masse - Flug.g * sin(gamma) + T / art.masse) * dt
+        // Schub: am staerksten im langsamen Flug, wie beim echten Schlagflug; im Kurvenkampf und beim Abflug voller Einsatz
+        let T = schlagKraft * art.masse * (reise ? 4.7 : 3.5 + 3.2 * ab + 3.0 * weich(0.6, 1.2, abs(quer))) * (1 - ruetteln) * (1 - weich(13, 22, v)) * (1 - angelegt)
+        v += (-D / art.masse - Flug.g * sin(gamma) * misch(1, 0.45, ab) + T / art.masse) * dt
         gamma += (L * cos(quer) / art.masse - Flug.g * cos(gamma)) / max(v, 3) * dt
+        if ab > 0.01 { gamma += (ziel - gamma) * k(5 * ab); v = max(v, vMin * ab) }
         kurs += L * sin(quer) / (art.masse * max(v * cos(gamma), 3)) * dt
-        if ruetteln > 0.02 {                                        // Ruettelflug: im Wind stehen, Blick nach unten
-            v += (max(1.0, abs(welt.wind.x)) - v) * k(1.6 * ruetteln); gamma += (-0.02 - s.y * 0.5 - gamma) * k(3 * ruetteln)
-            kurs += s.x * 1.1 * ruetteln * dt
+        if ruetteln > 0.02 {                                        // Ruettelflug: steht ueber dem Ort, der Stick dreht und senkt nur
+            if ruettelt { v += (0.05 - v) * k(6.5 * ruetteln) } else { v = max(v, misch(vMin + 1.2, 0.05, weich(0, 1, ruetteln))) }
+            gamma += (-0.02 - gamma) * k(6 * ruetteln); kurs += s.x * 1.9 * ruetteln * dt; quer *= 1 - k(3 * ruetteln)
         }
-        v = klemme(v, 1, 46); gamma = klemme(gamma, -1.45, 1.1)
-        leistung = schlagKraft * misch(1, 1.7, ruetteln)
-        let auf = welt.aufwind(pos, tag: tag)
-        var u = richtung * v + welt.wind * misch(1, 0.05, ruetteln) * weich(0, 12, agl); u.y += auf
-        u.y = misch(u.y, -s.y * 3.2, ruetteln)                      // Ruetteln traegt sich selbst
+        v = klemme(v, 0.05, 46); gamma = klemme(gamma, -1.45, 1.1)
+        leistung = schlagKraft * (selbst ? 0.55 : misch(1, 1.5, ruetteln))
+        var u = richtung * v * (ruettelt ? 1 - weich(0.55, 0.97, ruetteln) : 1) + welt.wind * (1 - weich(0.3, 0.97, ruetteln)) * weich(0, 12, agl)
+        u.y += welt.aufwind(pos, tag: tag)
+        u.y = misch(u.y, klemme(-s.y * 4.5, -4.5, agl > 90 ? 0 : 2.5), ruetteln)      // Ruetteln traegt sich selbst
         steigen += (u.y - steigen) * k(3)
-        pos += u * dt
-        pos.x = klemme(pos.x, 120, Welt.breite - 120); pos.z = klemme(pos.z, -(Welt.tiefe - 120), -120)
-        let takt: Float = misch(misch(2.9, 2.35, weich(8, 12, v)), 3.3, ruetteln)
-        if schlagKraft > 0.04 { schlagPhase += dt * takt; if schlag && !pausiert { serie += dt * takt } }
+        pos += u * dt; begrenze(); takten(dt, art, schlag)
         let boden = welt.hoehe(pos.x, -pos.z) + 0.19
         if pos.y < boden {
             pos.y = boden
-            if v < 9.5 || angelegt > 0.4 || gamma > -0.25 { lage = .boden; v = 0; gamma = 0 } else { gamma = 0.12; v *= 0.7 }
+            if start > 0 { gamma = max(gamma, 0.2) } else if v < vMin + 2.5 || angelegt > 0.4 || gamma > -0.25 { lage = .boden; v = 0; gamma = 0 } else { gamma = 0.12; v *= 0.7 }
         }
-        if pos.y > 1500 { pos.y = 1500 }
     }
-    mutating func abheben() { guard lage != .flug else { return }; lage = .flug; v = 7.2; gamma = 0.42; pos.y += 0.35; schlagKraft = 1; angelegt = 0 }
+    private mutating func begrenze() { pos.x = klemme(pos.x, 120, Welt.breite - 120); pos.z = klemme(pos.z, -(Welt.tiefe - 120), -120); if pos.y > 1500 { pos.y = 1500 } }
+    private mutating func takten(_ dt: Float, _ art: Art, _ schlag: Bool) {
+        let t: Float = misch(misch(art.taktLangsam, art.takt, weich(art.vMin + 1, art.vMin + 5, v)), art.taktLangsam * 1.14, max(ruetteln, bremse))
+        if schlagKraft > 0.04 { schlagPhase += dt * t; if schlag && !pausiert { serie += dt * t } }
+    }
+    /// Zielanflug: Koerper richtet sich auf das Ziel aus, Tempo folgt dem Gefaelle, vor dem Ziel bremst der Vogel
+    private mutating func gefuehrt(_ f: Fuehrung, _ dt: Float, _ art: Art, _ welt: Welt) {
+        let k = { (r: Float) in 1 - exp(-dt * r) }
+        var ziel: V3, beute = false
+        switch f { case .beute(let z): ziel = z + V3(-sin(kurs) * 0.17, 0.19, cos(kurs) * 0.17); beute = true; case .landen(let z): ziel = z }
+        let d = ziel - pos, L = laenge(d), flach = (d.x * d.x + d.z * d.z).squareRoot()
+        // Beim Landen von unten anfliegen und zuletzt hochziehen, wie es Greife wirklich machen
+        let tief: Float = beute ? 0 : min(1.6, max(0, flach - 2) * 0.10)
+        let e = winkel(atan2(d.x, -d.z) - kurs), g = atan2(d.y - tief, max(flach, 0.05)), nah = weich(3, 0.5, L)
+        let altQuer = quer
+        kurs += flach < 0.25 ? 0 : klemme(e * k(9 + 14 * nah), -5.5 * dt, 5.5 * dt); gamma += klemme((g - gamma) * k(9 + 16 * nah), -6 * dt, 6 * dt)
+        quer += (klemme(e * 1.6, -1.25, 1.25) * weich(0.2, 2, L) - quer) * k(8); rollen += (klemme((quer - altQuer) / max(dt, 0.001), -4, 4) - rollen) * k(12)
+        let steil = weich(-0.10, -0.45, gamma)
+        angelegt += ((beute ? steil * weich(2.5, 7, L) : 0) - angelegt) * k(7); faenge += ((L < (beute ? 9 : 4) ? 1 : 0) - faenge) * k(8)
+        bremse += ((beute ? weich(3.5, 1.2, L) * 0.6 : weich(9, 2.5, L)) - bremse) * k(8)
+        ruetteln += (0 - ruetteln) * k(6)
+        let schlagen = !beute || gamma > -0.16 || bremse > 0.4
+        schlagKraft += ((schlagen ? 1 : 0) - schlagKraft) * k(7); schlagWeite += (misch(0.9, 1.1, bremse) - schlagWeite) * k(5)
+        v += (-Flug.g * sin(gamma) * 0.92 - 0.012 * v * v * misch(1.4, 0.5, angelegt) + (schlagen ? 4.5 : 1.2)) * dt
+        v = klemme(v, art.vMin * 0.5, beute ? max(12, 12 + L * 1.3) : min(15, 2.6 + L * 0.85)); if !beute { v = max(v, 2.2) }
+        leistung = schlagKraft * 0.4; last = 1
+        let weg = min(v * dt, L); pos += (nah > 0.01 && L > 0.001 ? norm(richtung * (1 - nah) + d / L * nah) : richtung) * weg
+        steigen += (richtung.y * v - steigen) * k(3); begrenze()
+        let boden = welt.hoehe(pos.x, -pos.z) + 0.16; if pos.y < boden { pos.y = boden; gamma = max(gamma, 0) }
+    }
+    /// Abflug: vom Boden mit kraeftigen Schlaegen steil weg, vom Ansitz nach vorn abgleiten
+    mutating func abheben(_ art: Art = .raufuss) {
+        guard lage != .flug else { return }
+        let boden = lage == .boden; lage = .flug; v = art.vMin + (boden ? 0.4 : 0.8); gamma = boden ? 0.45 : 0.05; startWinkel = boden ? 0.46 : 0.14; start = boden ? 2.6 : 1.3
+        pos.y += boden ? 0.25 : 0.12; schlagKraft = 1; angelegt = 0; trieb = 1; ruetteln = 0; fuehrung = nil; bremse = 0
+    }
+    mutating func hochziehen() { fuehrung = nil; start = 1.5; startWinkel = 0.30; gamma = max(gamma, 0.05); v = klemme(v, 7.5, 13); schlagKraft = 1; trieb = 1 }
 }
