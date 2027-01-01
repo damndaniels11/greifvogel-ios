@@ -35,7 +35,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
 
     override init() {
         super.init()
-        let c = SCNCamera(); c.zNear = 0.25; c.zFar = 14000; c.fieldOfView = 60; c.wantsHDR = true; c.exposureOffset = 0.15; c.bloomIntensity = 0.12; c.bloomThreshold = 0.95; c.contrast = 0.06; c.saturation = 1.06; c.motionBlurIntensity = 0
+        let c = SCNCamera(); c.zNear = 0.12; c.zFar = 14000; c.fieldOfView = 60; c.wantsHDR = true; c.exposureOffset = 0.15; c.bloomIntensity = 0.12; c.bloomThreshold = 0.95; c.contrast = 0.06; c.saturation = 1.06; c.motionBlurIntensity = 0
         kamera.camera = c; szene.rootNode.addChildNode(kamera)
         let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .deferred; l.shadowMapSize = CGSize(width: 2048, height: 2048); l.shadowCascadeCount = 3; l.maximumShadowDistance = 220; l.shadowSampleCount = 8; l.shadowRadius = 2; l.shadowColor = UIColor(white: 0, alpha: 0.55); l.shadowBias = 2
         sonne.light = l; szene.rootNode.addChildNode(sonne)
@@ -51,7 +51,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
             DispatchQueue.main.async { [self] in
                 revier = r; spiel = s; vogel = v; partner = p; szene.rootNode.addChildNode(r.wurzel); szene.rootNode.addChildNode(v.knoten); szene.rootNode.addChildNode(p.knoten)
                 for _ in s.maeuse { let k = SCNNode(geometry: mg); k.isHidden = true; szene.rootNode.addChildNode(k); maeuse.append(k) }
-                stelleDemo(); let f = s.flug; kamPos = f.pos - f.richtung * 3.4 + [0, 1, 0]; kamBlick = f.pos; r.aktualisiere(f.pos, agl: s.hoeheUeberGrund); ziele = s.ziele; pause = demo == nil; bereit = true; ton.start()
+                stelleDemo(); let f = s.flug; kamPos = f.pos - f.richtung * 2.7 + [0, 0.8, 0]; kamBlick = f.pos; r.aktualisiere(f.pos, agl: s.hoeheUeberGrund); ziele = s.ziele; pause = demo == nil; bereit = true; ton.start()
             }
         }
     }
@@ -70,8 +70,11 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 1: spiel.flug.schlagKraft = 1; steuer.schlag = true
         case 2: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 5, w.hoehe(m.x, m.n) + 5, -(m.n - 6)); spiel.flug.kurs = atan2(5, 6); spiel.flug.gamma = -0.5; steuer.stoss = true; steuer.y = 0.1
         case 3: spiel.flug.pos = V3(5230, w.hoehe(5230, 2850) + 22, -2850); spiel.flug.kurs = -1.4
-        case 5: let p = V3(5230, w.hoehe(5230, 2850) + 20, -2850); if let b = revier.wipfel(p, 60) { spiel.flug.pos = b + V3(0, 0.24, 0); spiel.flug.lage = .ansitz; spiel.flug.v = 0; spiel.flug.kurs = 0.9 }
+        case 5: let p = V3(5230, w.hoehe(5230, 2850) + 20, -2850); if let b = revier.wipfel(p, 60) { spiel.flug.pos = b + V3(0, 0.17, 0); spiel.flug.lage = .ansitz; spiel.flug.v = 0; spiel.flug.kurs = 0.9 }
         case 4: licht(abend: true); spiel.flug.pos.y += 60
+        case 6, 7: spiel.flug.schlagKraft = 1; spiel.flug.schlagWeite = 0.95; spiel.flug.schlagPhase = d == 6 ? 0.98 : 0.66; spiel.flug.pos.y += 20
+        case 8: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 8, w.hoehe(m.x - 8, m.n - 9) + 2.2, -(m.n - 9)); spiel.flug.kurs = atan2(8, 9); spiel.flug.v = 12
+        case 9: spiel.flug.pos = V3(5300, w.hoehe(5300, 2960) + 9, -2960); spiel.flug.kurs = -1.2
         default: break
         }
     }
@@ -80,7 +83,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         guard let s = spiel, bereit else { letzteZeit = t; return }
         let dt = pause ? 0 : Float(min(0.05, max(0, t - letzteZeit))); letzteZeit = t
         zeit += dt; s.steuer = steuer
-        let halt = demo != nil && zeit > (demo == 2 ? 0.55 : 1.2)
+        let halt = demo != nil && zeit > (demo == 2 ? 0.55 : demo == 6 || demo == 7 ? 0.02 : 1.2)
         if !halt && dt > 0 { let n = max(1, Int((dt / 0.0125).rounded(.up))); for _ in 0..<n { s.schritt(dt / Float(n)) } }
         SCNTransaction.begin(); SCNTransaction.disableActions = true
         vogel.haltung(s.flug, zeit: zeit); partner.haltung(s.partner, zeit: zeit + 3)
@@ -98,15 +101,16 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         var ziel: V3, blick: V3, fov: Float
         switch f.lage {
         case .flug:
-            let r = f.richtung; let ab = misch(3.3, 2.7, f.angelegt)
-            ziel = f.pos - norm(vor * 0.75 + r * 0.45) * ab + V3(0, misch(1.05, 0.85, f.angelegt), 0); blick = f.pos + r * 5 + V3(0, 0.15, 0); fov = 60 + f.angelegt * 14
-            if f.ruetteln > 0.05 { let q = weich(0.2, 0.9, f.ruetteln); ziel = ziel * (1 - q) + (f.pos - vor * 2.3 + V3(0, 1.5, 0)) * q; blick = blick * (1 - q) + (f.pos + vor * 16 - V3(0, max(6, s.hoeheUeberGrund * 0.62), 0)) * q; fov = misch(fov, 40, q) }
-        default: ziel = f.pos - vor * 1.9 + V3(cos(f.kurs), 0, sin(f.kurs)) * 0.8 + V3(0, 0.55, 0); blick = f.pos + vor * 3 + V3(0, 0.05, 0); fov = 56
+            let r = f.richtung; let ab = misch(2.55, 2.15, f.angelegt)
+            ziel = f.pos - norm(vor * 0.75 + r * 0.45) * ab + V3(0, misch(0.80, 0.66, f.angelegt), 0); blick = f.pos + r * 5 + V3(0, 0.15, 0); fov = 60 + f.angelegt * 14
+            if f.ruetteln > 0.05 { let q = weich(0.2, 0.9, f.ruetteln); ziel = ziel * (1 - q) + (f.pos - vor * 1.8 + V3(0, 1.15, 0)) * q; blick = blick * (1 - q) + (f.pos + vor * 16 - V3(0, max(6, s.hoeheUeberGrund * 0.62), 0)) * q; fov = misch(fov, 40, q) }
+        default: ziel = f.pos - vor * 1.35 + V3(cos(f.kurs), 0, sin(f.kurs)) * 0.75 + V3(0, 0.36, 0); blick = f.pos + vor * 3 + V3(0, 0.05, 0); fov = 56
         }
         kamPos += (f.pos - letztePos) * (f.lage == .flug ? 1 : 0); letztePos = f.pos
         kamPos += (ziel - kamPos) * k; kamBlick += (blick - kamBlick) * (1 - exp(-dt * 10)); kamFov += (fov - kamFov) * k
         kamPos.y = max(kamPos.y, w.hoehe(kamPos.x, -kamPos.z) + 0.22)
         if demo == 2 { let q = f.pos + V3(cos(f.kurs), 0.05, sin(f.kurs)) * 2.1; kamPos = [q.x, max(q.y, w.hoehe(q.x, -q.z) + 0.3), q.z]; kamBlick = f.pos }
+        if demo == 6 || demo == 7 || demo == 5 { let q = f.pos + V3(cos(f.kurs), 0.10, sin(f.kurs)) * (demo == 6 ? 1.0 : 1.5) + vor * (demo == 6 ? -2.0 : 1.3); kamPos = q; kamBlick = f.pos }
         kamera.simdPosition = kamPos; kamera.simdLook(at: kamBlick, up: norm(V3(0, 1, 0) + V3(cos(f.kurs), 0, sin(f.kurs)) * f.quer * 0.22), localFront: [0, 0, -1]); kamera.camera!.fieldOfView = CGFloat(kamFov)
     }
     private var letztePos = V3(0, 0, 0)

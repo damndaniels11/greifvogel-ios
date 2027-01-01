@@ -21,6 +21,7 @@ struct Flug {
     var pos: V3, v: Float = 11, gamma: Float = 0, kurs: Float = 0, quer: Float = 0
     var lage = Lage.flug
     var schlagPhase: Float = 0, schlagKraft: Float = 0, angelegt: Float = 0, faenge: Float = 0, ruetteln: Float = 0
+    var schlagWeite: Float = 1, rollen: Float = 0, serie: Float = 0, pausiert = false     // Schlagserie: einige Schlaege, dann Gleiten
     var steigen: Float = 0, last: Float = 1, leistung: Float = 0
     static let g: Float = 9.81, rho: Float = 1.2
 
@@ -32,14 +33,22 @@ struct Flug {
         guard lage == .flug else { v = 0; leistung = 0; schlagKraft = 0; quer *= 1 - min(1, dt * 4); steigen = 0; return }
         let k = { (r: Float) in 1 - exp(-dt * r) }
         let schlag = s.schlag && kraft > 0.01
-        schlagKraft += ((schlag || s.ruettel ? 1 : 0) - schlagKraft) * k(5)
+        // Reiseflug wie beim echten Bussard: Serien von 4 bis 6 Schlaegen, dazwischen kurzes Gleiten. Beim Steigen und Abheben durchgehend
+        let reise = schlag && !s.ruettel && v > 10.2 && gamma < 0.10
+        if !schlag { serie = 0; pausiert = false } else if reise {
+            if pausiert { serie -= dt; if serie <= 0 { pausiert = false; serie = 0 } }
+            else if serie >= 4 + Float(Int(schlagPhase) % 3) { pausiert = true; serie = 0.95 + 0.25 * Float(Int(schlagPhase) % 4) }
+        } else { pausiert = false }
+        let aktiv = (schlag && !pausiert) || s.ruettel
+        schlagKraft += ((aktiv ? 1 : 0) - schlagKraft) * k(aktiv ? 7 : 4.5)
+        schlagWeite += ((s.ruettel ? 0.86 : misch(1.08, 0.74, weich(8, 12, v))) - schlagWeite) * k(3)
         angelegt += ((s.stoss ? 1 : 0) - angelegt) * k(4.5)
         ruetteln += ((s.ruettel && kraft > 0.01 ? 1 : 0) - ruetteln) * k(2.2)
         let agl = pos.y - welt.hoehe(pos.x, -pos.z)
         faenge += ((s.stoss && agl < 14 ? 1 : 0) - faenge) * k(7)
 
         let zielQuer = klemme(s.x, -1, 1) * misch(0.98, 0.5, angelegt)
-        quer += (zielQuer - quer) * k(3.4)
+        let altQuer = quer; quer += (zielQuer - quer) * k(3.4); rollen += (klemme((quer - altQuer) / max(dt, 0.001), -2.5, 2.5) - rollen) * k(9)
         // Knueppel gibt den Bahnwinkel vor; ohne Eingabe gleitet der Vogel mit bestem Gleitwinkel
         var ziel: Float = s.y >= 0 ? -0.075 - s.y * 0.75 : -0.075 - s.y * 0.62
         if angelegt > 0.3 { ziel = min(ziel, -0.55) - max(0, s.y) * 0.45 }
@@ -55,7 +64,7 @@ struct Flug {
         let L = q * S * ca, D = q * S * cw
         last = L / G
         // Schub: am staerksten im langsamen Flug, wie beim echten Schlagflug
-        let T = schlagKraft * (1 - ruetteln) * 3.3 * (1 - weich(13, 22, v)) * (1 - angelegt)
+        let T = schlagKraft * (reise ? 1.35 : 1) * (1 - ruetteln) * 3.3 * (1 - weich(13, 22, v)) * (1 - angelegt)
         v += (-D / art.masse - Flug.g * sin(gamma) + T / art.masse) * dt
         gamma += (L * cos(quer) / art.masse - Flug.g * cos(gamma)) / max(v, 3) * dt
         kurs += L * sin(quer) / (art.masse * max(v * cos(gamma), 3)) * dt
@@ -71,9 +80,9 @@ struct Flug {
         steigen += (u.y - steigen) * k(3)
         pos += u * dt
         pos.x = klemme(pos.x, 120, Welt.breite - 120); pos.z = klemme(pos.z, -(Welt.tiefe - 120), -120)
-        let takt: Float = misch(2.7, 3.9, ruetteln)
-        schlagPhase += dt * takt * (schlagKraft > 0.05 ? 1 : 0)
-        let boden = welt.hoehe(pos.x, -pos.z) + 0.24
+        let takt: Float = misch(misch(2.9, 2.35, weich(8, 12, v)), 3.3, ruetteln)
+        if schlagKraft > 0.04 { schlagPhase += dt * takt; if schlag && !pausiert { serie += dt * takt } }
+        let boden = welt.hoehe(pos.x, -pos.z) + 0.19
         if pos.y < boden {
             pos.y = boden
             if v < 9.5 || angelegt > 0.4 || gamma > -0.25 { lage = .boden; v = 0; gamma = 0 } else { gamma = 0.12; v *= 0.7 }

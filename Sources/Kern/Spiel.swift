@@ -76,7 +76,7 @@ final class Spiel {
         m.x += sin(m.blick) * m.tempo * dt; m.n += cos(m.blick) * m.tempo * dt; m.y = welt.hoehe(m.x, m.n)
     }
     /// Position der Faenge
-    var fang: V3 { let r = flug.richtung; return flug.pos + V3(r.x, 0, r.z) * 0.22 + V3(0, -0.24, 0) }
+    var fang: V3 { let r = flug.richtung; return flug.pos + V3(r.x, 0, r.z) * 0.17 + V3(0, -0.19, 0) }
     private var stossAktiv = false
     private func jagd() {
         guard getragen == nil else { return }
@@ -106,7 +106,7 @@ final class Spiel {
         let p = V3(ziel.x, max(welt.hoehe(ziel.x, -ziel.z) + 60, gepaart && horst == nil ? flug.pos.y + 6 : welt.hoehe(ziel.x, -ziel.z) + 120 + 25 * sin(zeit * 0.07)), ziel.z)
         let d = p - partner.pos; let s = min(1, dt * 0.8)
         partner.pos += d * s; partner.kurs = atan2(-sin(partnerWinkel), -cos(partnerWinkel)); partner.quer = 0.42
-        partner.schlagKraft = sin(zeit * 0.4) > 0.75 ? 1 : 0; partner.schlagPhase += dt * 2.7 * partner.schlagKraft
+        partner.schlagKraft += ((sin(zeit * 0.4) > 0.6 ? 1 : 0) - partner.schlagKraft) * (1 - exp(-dt * 5)); partner.schlagWeite = 0.78; if partner.schlagKraft > 0.04 { partner.schlagPhase += dt * 2.35 }
         if !gepaart, flug.lage == .flug, laenge(partner.pos - flug.pos) < 45 {
             balz = min(1, balz + dt / 22)
             if balz >= 1 { gepaart = true; ereignis += 1; melde("Ihr seid ein Paar. Sucht jetzt einen Horstplatz am Waldrand") }
@@ -131,7 +131,7 @@ final class Spiel {
     /// Kontexttaste: landen auf dem naechsten Wipfel, oder abheben
     func ansitzOderStart() {
         if flug.lage != .flug { flug.abheben(); return }
-        if let w = baumwipfel(flug.pos, 22) { flug.pos = w + V3(0, 0.24, 0); flug.lage = .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer() } else { melde("Kein Baum in Reichweite") }
+        if let w = baumwipfel(flug.pos, 22) { flug.pos = w + V3(0, 0.17, 0); flug.lage = .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer() } else { melde("Kein Baum in Reichweite") }
     }
     private func zielePruefen() {
         ziele[0].stand = "\(min(gefangen, 3))/3"; ziele[0].fertig = gefangen >= 3
