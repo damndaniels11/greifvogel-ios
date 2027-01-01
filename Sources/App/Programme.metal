@@ -241,8 +241,11 @@ struct LaubAus { float4 pos [[position]]; float2 uv; float3 licht; float4 nebel;
 vertex LaubAus vs_laub(uint vid [[vertex_id]], uint iid [[instance_id]], constant Rahmen& r [[buffer(0)]], const device FormEcke* e [[buffer(1)]], const device NahI* in [[buffer(2)]], depth2d_array<float> tSchatten [[texture(0)]]) {
     FormEcke q = e[vid]; NahI i = in[iid]; float c = cos(i.ton.w), s = sin(i.ton.w); float3 p = float3(q.p) * i.ort.w, n = float3(float(q.n.x), float(q.n.y), float(q.n.z)) / 127.0; p = float3(p.x * c + p.z * s, p.y, p.z * c - p.x * s); n = normalize(float3(n.x * c + n.z * s, n.y, n.z * c - n.x * s));
     float3 w = p + i.ort.xyz, rel = w - r.kamera.xyz + wiege(p, w, r.kamera.w, r.baum.z), l = r.licht.xyz; LaubAus a; a.pos = r.sicht * float4(rel, 1.0); a.uv = float2(q.uv); float d = length(rel); float3 v = rel / max(d, 0.01);
-    // Sicht auf den Vogel frei halten: Laub zwischen Kamera und Vogel loest sich auf
-    float dv = length(r.vogel.xyz), ab = length(cross(v, r.vogel.xyz)); a.sicht = weich(0.5, 1.6, d) * (1.0 - weich(r.baum.x - r.baum.y, r.baum.x, length(i.ort.xz - r.kamera.xz))); if (d < dv + 0.2) { a.sicht *= min(1.0, weich(0.16, 0.50, ab / max(0.4, dv) * 2.2) + weich(dv - 0.6, dv + 0.1, d)); }
+    // Sicht auf den Vogel frei halten: Laub zwischen Kamera und Vogel loest sich auf. Entschieden wird je Blatt an seiner Mitte; was ganz verschwindet, wird gar nicht erst gezeichnet,
+    // denn gerade die Blaetter dicht vor der Kamera fuellen das halbe Bild
+    uint b0 = vid & ~3u; float3 mi = (float3(e[b0].p) + float3(e[b0 + 1].p) + float3(e[b0 + 2].p) + float3(e[b0 + 3].p)) * 0.25 * i.ort.w; mi = float3(mi.x * c + mi.z * s, mi.y, mi.z * c - mi.x * s) + i.ort.xyz - r.kamera.xyz; float dm = length(mi); float3 vm = mi / max(dm, 0.01);
+    float dv = length(r.vogel.xyz), ab = length(cross(vm, r.vogel.xyz)); a.sicht = weich(1.0, 2.8, dm) * (1.0 - weich(r.baum.x - r.baum.y, r.baum.x, length(i.ort.xz - r.kamera.xz))); if (dm < dv + 0.4) { a.sicht *= min(1.0, weich(0.22, 0.62, ab / max(0.4, dv) * 2.2) + weich(dv - 0.5, dv + 0.3, dm)); }
+    if (a.sicht < 0.03) { a.pos = float4(9.0, 9.0, 9.0, 1.0); a.licht = float3(0.0); a.nebel = float4(0.0); return a; }
     float sch = schattenecke(r, tSchatten, rel, n), nl = dot(n, l), gegen = max(dot(v, l), 0.0); gegen *= gegen; float3 f = float3(float(q.f.x), float(q.f.y), float(q.f.z)) / 255.0 * 2.0 * i.ton.rgb;
     a.licht = f * (r.lichtFarbe.rgb * sch * (max(nl, 0.0) * 0.85 + 0.15) + umlicht(r, n) * 0.85 + float3(1.15, 1.25, 0.45) * r.lichtFarbe.rgb * sch * (0.22 * max(-nl, 0.0) + 0.35 * gegen)); a.nebel = dunstwert(r, rel); a.nebel.rgb += r.lichtFarbe.rgb * sch * pow(max(dot(n, normalize(l - v)), 0.0), 24.0) * 0.05; return a;
 }

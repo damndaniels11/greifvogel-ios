@@ -24,8 +24,12 @@ final class Landschaft: Zeichenbar {
     // Baeume
     private var baeume: [[Baum]] = Array(repeating: [], count: 44 * 32), baumPuffer: MTLBuffer!, baumAnfang: [Int] = [], baumHoehe: [SIMD2<Float>] = [], baumSicht: [(Int, Int, SIMD4<Float>)] = [], baumTex: MTLTexture!, zweigTex: MTLTexture!, rindeTex: MTLTexture!
     /// Drei Feinheiten je Baum: alle Blaetter und Zweige, halb so viele groessere Blaetter, ein Viertel
-    private struct Form { var ecken: MTLBuffer, blatt: [(MTLBuffer, Int)], holz: [(MTLBuffer, Int)], hoch: Float, breit: Float }
-    private var formen: [Form] = [], nah: [(art: Int, fein: Int, b: MTLBuffer, o: Int, n: Int)] = [], nahSchatten: [[(art: Int, b: MTLBuffer, o: Int, n: Int)]] = [[], [], []], nahOrt = V3(-9999, 0, 0), nahAlle: [(d: Float, art: Int, i: NahI)] = [], nahGrenze: Float = 60, plaetze: [[SIMD3<Float>]] = [], richtung: [[SIMD3<Float>]] = []
+    private struct Form { var ecken: MTLBuffer, blatt: [(MTLBuffer, Int)], holz: [(MTLBuffer, Int)], hoch: Float, breit: Float, sortiert: [[MTLBuffer]] = [] }
+    /// Eng anliegende Vierecke um die 16 Zweige der Blatttextur, als Anteile ihrer Kachel: drei Viertel jeder Blattflaeche waeren sonst leer und trotzdem zu rechnen
+    private static let zuschnitt: [[SIMD2<Float>]] = [[SIMD2(0.253, 1.015), SIMD2(0.261, 0.116), SIMD2(0.710, 0.064), SIMD2(0.856, 0.962)], [SIMD2(0.507, 1.006), SIMD2(0.080, 0.255), SIMD2(0.711, 0.021), SIMD2(0.811, 0.768)], [SIMD2(0.836, 0.961), SIMD2(0.246, 1.014), SIMD2(0.393, 0.135), SIMD2(0.884, 0.072)], [SIMD2(0.644, 1.016), SIMD2(0.186, 0.937), SIMD2(0.291, 0.076), SIMD2(0.905, 0.075)], [SIMD2(0.244, 0.982), SIMD2(0.166, 0.104), SIMD2(0.799, -0.015), SIMD2(0.805, 1.001)], [SIMD2(0.686, 1.014), SIMD2(0.200, 0.963), SIMD2(0.058, 0.027), SIMD2(0.790, 0.056)], [SIMD2(0.746, 1.016), SIMD2(0.102, 0.951), SIMD2(0.249, 0.003), SIMD2(0.901, 0.061)], [SIMD2(0.834, 1.013), SIMD2(0.135, 0.966), SIMD2(0.325, 0.131), SIMD2(0.875, -0.014)], [SIMD2(0.066, 0.964), SIMD2(0.303, 0.024), SIMD2(0.646, -0.014), SIMD2(0.908, 1.014)], [SIMD2(0.045, 0.975), SIMD2(0.431, 0.062), SIMD2(0.745, 0.037), SIMD2(0.927, 1.007)], [SIMD2(0.424, 1.015), SIMD2(0.032, 0.041), SIMD2(0.468, -0.016), SIMD2(0.651, 0.946)], [SIMD2(0.502, 1.015), SIMD2(0.213, 0.190), SIMD2(0.882, -0.016), SIMD2(0.886, 0.264)], [SIMD2(0.785, 0.644), SIMD2(0.486, 1.002), SIMD2(0.154, 0.190), SIMD2(0.801, 0.079)], [SIMD2(0.554, 1.014), SIMD2(0.090, 0.210), SIMD2(0.509, 0.094), SIMD2(0.875, 0.535)], [SIMD2(0.468, 1.000), SIMD2(0.019, 0.339), SIMD2(0.632, -0.016), SIMD2(0.782, 0.533)], [SIMD2(0.525, 1.015), SIMD2(0.267, 0.548), SIMD2(0.498, -0.006), SIMD2(0.938, 0.342)]]
+    /// Blickrichtungen, fuer die das Laub jedes Baums von vorn nach hinten geordnet bereitliegt: was vorn steht, erspart der Grafikkarte alles dahinter
+    private static let blickwinkel: [V3] = (0..<8).map { let w = Float($0) * .pi / 4; return V3(sin(w), 0, -cos(w)) } + [V3(0, -1, 0), V3(0, 1, 0)]
+    private var formen: [Form] = [], nah: [(art: Int, fein: Int, richt: Int, b: MTLBuffer, o: Int, n: Int)] = [], nahSchatten: [[(art: Int, b: MTLBuffer, o: Int, n: Int)]] = [[], [], []], nahOrt = V3(-9999, 0, 0), nahAlle: [(d: Float, art: Int, i: NahI)] = [], nahGrenze: Float = 60, plaetze: [[SIMD3<Float>]] = [], richtung: [[SIMD3<Float>]] = []
     // Gras
     private var grasTex: MTLTexture!, gras: [(ring: GrasRing, b: MTLBuffer, o: Int, kacheln: Int)] = []
     private static let ringe = [GrasRing(kachel: 6, weite: 32, zahl: 800, gross: 1, breit: 0.16, hoch: 48, saat: 11), GrasRing(kachel: 16, weite: 88, zahl: 1000, gross: 1.25, breit: 0.24, hoch: 110, saat: 5003), GrasRing(kachel: 42, weite: 190, zahl: 1150, gross: 1.6, breit: 0.44, hoch: 190, saat: 90001), GrasRing(kachel: 96, weite: 420, zahl: 1300, gross: 2.7, breit: 0.48, hoch: 300, saat: 700001)]
@@ -149,14 +153,29 @@ final class Landschaft: Zeichenbar {
             /// Viereck `v` der Rohdaten als Viereck `z` ablegen, um `g` vergroessert
             func lege(_ v: Int, _ z: Int, _ g: Float) -> [UInt32] {
                 let laub = v < nz; var m = V3(0, 0, 0); for w in 0..<4 { let o = (v * 4 + w) * 9; m += V3(a[o], a[o + 2], -a[o + 1]) * 0.25 }
-                for w in 0..<4 { let o = (v * 4 + w) * 9, roh = V3(a[o], a[o + 2], -a[o + 1]), p: V3 = m + (roh - m) * g, nn = norm(V3(a[o + 3], a[o + 5], -a[o + 4]) + V3(0, laub ? 0.45 : 0, 0)), f = laub ? ton * (1.7 * a[o + 8]) * (k == 5 || k == 6 ? V3(1.15, 1.26, 0.92) : V3(1.40, 1.36, 1.14)) : rinde[k]; q[z * 4 + w] = Ecke(x: p.x, y: p.y, z: p.z, nx: i8(nn.x), ny: i8(nn.y), nz: i8(nn.z), art: 0, u: a[o + 6], v: a[o + 7], r: b8(f.x), g: b8(f.y), b: b8(f.z), a: laub ? 255 : 0) }
+                // Lage jeder neuen Ecke aus den vier alten Ecken, gewichtet nach ihrer Stelle in der Texturkachel
+                var gew = [SIMD4<Float>(1, 0, 0, 0), SIMD4(0, 1, 0, 0), SIMD4(0, 0, 1, 0), SIMD4(0, 0, 0, 1)]
+                if laub {
+                    let us = (0..<4).map { a[(v * 4 + $0) * 9 + 6] }, vs = (0..<4).map { a[(v * 4 + $0) * 9 + 7] }, u0 = us.min()!, u1 = us.max()!, v0 = vs.min()!, v1 = vs.max()!, kachel = min(3, Int(v0 * 4 + 0.1)) * 4 + min(3, Int(u0 * 4 + 0.1)), ecken = (0..<4).map { SIMD2<Float>(us[$0] > (u0 + u1) * 0.5 ? 1 : 0, vs[$0] > (v0 + v1) * 0.5 ? 1 : 0) }
+                    gew = Landschaft.zuschnitt[kachel].map { z in var g = SIMD4<Float>(0, 0, 0, 0); for w in 0..<4 { g[w] = (ecken[w].x > 0.5 ? z.x : 1 - z.x) * (ecken[w].y > 0.5 ? z.y : 1 - z.y) }; return g }
+                }
+                for w in 0..<4 {
+                    var x = [Float](repeating: 0, count: 9); for j in 0..<4 { let o = (v * 4 + j) * 9, g = gew[w][j]; for n in 0..<9 { x[n] += a[o + n] * g } }
+                    let roh = V3(x[0], x[2], -x[1]), p: V3 = m + (roh - m) * g, nn = norm(V3(x[3], x[5], -x[4]) + V3(0, laub ? 0.45 : 0, 0)), f = laub ? ton * (1.7 * x[8]) * (k == 5 || k == 6 ? V3(1.15, 1.26, 0.92) : V3(1.40, 1.36, 1.14)) : rinde[k]
+                    q[z * 4 + w] = Ecke(x: p.x, y: p.y, z: p.z, nx: i8(nn.x), ny: i8(nn.y), nz: i8(nn.z), art: 0, u: x[6], v: x[7], r: b8(f.x), g: b8(f.y), b: b8(f.z), a: laub ? 255 : 0)
+                }
                 let e0 = UInt32(z * 4); return [e0, e0 + 1, e0 + 2, e0, e0 + 2, e0 + 3]
             }
             for v in 0..<(nz + nr) {
                 let f0 = lege(v, v, 1); if v < nz { bl[0] += f0 } else { ho[0] += f0; let o = v * 36, dick = laenge(V3(a[o] - a[o + 9], a[o + 1] - a[o + 10], a[o + 2] - a[o + 11])); if dick > 0.055 { ho[1] += f0 }; if dick > (k < 7 ? 0.10 : 0.05) { ho[2] += f0 } }
             }
             for v in 0..<n1 { bl[1] += lege(v * 2, nz + nr + v, 1.28) }; for v in 0..<n2 { bl[2] += lege(v * 4 + 1, nz + nr + n1 + v, 1.62) }
-            formen.append(Form(ecken: e, blatt: bl.map { (Grafik.folge($0), $0.count) }, holz: ho.map { (Grafik.folge($0.isEmpty ? [0, 0, 0] : $0), $0.count) }, hoch: Landschaft.mass[k].y * 1.05, breit: Landschaft.mass[k].x * 0.62))
+            var f = Form(ecken: e, blatt: bl.map { (Grafik.folge($0), $0.count) }, holz: ho.map { (Grafik.folge($0.isEmpty ? [0, 0, 0] : $0), $0.count) }, hoch: Landschaft.mass[k].y * 1.05, breit: Landschaft.mass[k].x * 0.62)
+            f.sortiert = bl.map { l in
+                let blaetter = stride(from: 0, to: l.count, by: 6).map { i -> (V3, Int) in let a = q[Int(l[i])], b = q[Int(l[i + 2])]; return (V3(a.x + b.x, a.y + b.y, a.z + b.z) * 0.5, i) }
+                return Landschaft.blickwinkel.map { d in Grafik.folge(blaetter.map { (($0.0 * d).sum(), $0.1) }.sorted { $0.0 < $1.0 }.flatMap { l[$0.1..<($0.1 + 6)] }) }
+            }
+            formen.append(f)
         }
         var s = Leser(Lader.roh("sitze")); let zahl = (0..<10).map { _ in s.u32() }; for n in zahl { let f = s.feld(Float.self, n * 6); plaetze.append((0..<n).map { V3(f[$0 * 6], f[$0 * 6 + 2], -f[$0 * 6 + 1]) }); richtung.append((0..<n).map { V3(f[$0 * 6 + 3], f[$0 * 6 + 5], -f[$0 * 6 + 4]) }) }      // richtung.y: Halbmesser des Astes
     }
@@ -199,13 +218,17 @@ final class Landschaft: Zeichenbar {
     }
     /// Je Bild: was im Blick steht, von vorn nach hinten in drei Feinheiten; fuer die Schatten auch, was hinter der Kamera steht
     private func baumListen(_ z: Zeichner, _ b: Blick) {
-        nah.removeAll(keepingCapacity: true); for k in 0..<3 { nahSchatten[k].removeAll(keepingCapacity: true) }; var l = [[NahI]](repeating: [], count: 30), sch = [[NahI]](repeating: [], count: 30); let fein = min(13, nahGrenze * 0.30), mittel = min(30, nahGrenze * 0.62), licht = V3(z.rahmen.licht.x, 0, z.rahmen.licht.z), flach = min(3, laenge(licht) / max(0.2, z.rahmen.licht.y))
+        nah.removeAll(keepingCapacity: true); for k in 0..<3 { nahSchatten[k].removeAll(keepingCapacity: true) }; var gruppen: [Int: (d: Float, l: [NahI])] = [:], sch = [[NahI]](repeating: [], count: 30); let fein = min(13, nahGrenze * 0.30), mittel = min(30, nahGrenze * 0.62), licht = V3(z.rahmen.licht.x, 0, z.rahmen.licht.z), flach = min(3, laenge(licht) / max(0.2, z.rahmen.licht.y))
         for (d, a, i) in nahAlle {
-            let f = formen[a], w = f.breit * i.ort.w, h = f.hoch * i.ort.w, lo = V3(i.ort.x - w, i.ort.y, i.ort.z - w), hi = V3(i.ort.x + w, i.ort.y + h, i.ort.z + w), hoch = abs(b.ort.y - i.ort.y - h * 0.5) - h * 0.5, weit = max(d - w * 0.5, hoch); if b.sieht(lo, hi) { l[(weit < fein ? 0 : weit < mittel ? 10 : 20) + a].append(i) }
+            let f = formen[a], w = f.breit * i.ort.w, h = f.hoch * i.ort.w, lo = V3(i.ort.x - w, i.ort.y, i.ort.z - w), hi = V3(i.ort.x + w, i.ort.y + h, i.ort.z + w), hoch = abs(b.ort.y - i.ort.y - h * 0.5) - h * 0.5, weit = max(d - w * 0.5, hoch); if b.sieht(lo, hi) {
+                // Blickrichtung zum Baum, in seine eigene Drehung umgerechnet; wer in der Krone steckt, schaut geradeaus
+                let hin = V3(i.ort.x, i.ort.y + h * 0.55, i.ort.z) - b.ort, v = norm(hin + b.vor * (w * 1.3)), c = cos(i.ton.w), s = sin(i.ton.w), o = V3(v.x * c - v.z * s, v.y, v.x * s + v.z * c); var r = 0, best: Float = -2; for (k, q) in Landschaft.blickwinkel.enumerated() { let m = (q * o).sum(); if m > best { best = m; r = k } }
+                let k = ((weit < fein ? 0 : weit < mittel ? 1 : 2) * 10 + a) * 10 + r; if gruppen[k] == nil { gruppen[k] = (weit, [i]) } else { gruppen[k]!.l.append(i) }
+            }
             // Schatten fallen vom Licht weg: nur Baeume, deren Schatten ins Blickfeld reicht
             let s = licht / max(0.01, laenge(licht)) * (h * flach), lo2 = pointwiseMin(lo, lo - s), hi2 = pointwiseMax(hi, hi - s); if b.sieht(lo2 - V3(0, 2, 0), hi2) { if d < 15 { sch[a].append(i) }; if d < z.rahmen.stufen.y + w { sch[10 + a].append(i) }; if d > z.rahmen.stufen.y * 0.5 { sch[20 + a].append(i) } }
         }
-        for k in 0..<30 where !l[k].isEmpty { let r = z.ring.lege(l[k]); nah.append((k % 10, k / 10, r.b, r.o, l[k].count)) }; for k in 0..<30 where !sch[k].isEmpty { let r = z.ring.lege(sch[k]); nahSchatten[k / 10].append((k % 10, r.b, r.o, sch[k].count)) }
+        for (k, g) in gruppen.sorted(by: { $0.value.d < $1.value.d }) { let r = z.ring.lege(g.l); nah.append((k / 10 % 10, k / 100, k % 10, r.b, r.o, g.l.count)) }; for k in 0..<30 where !sch[k].isEmpty { let r = z.ring.lege(sch[k]); nahSchatten[k / 10].append((k % 10, r.b, r.o, sch[k].count)) }
     }
 
     // MARK: Zeichnen
@@ -247,7 +270,7 @@ for blatt in [false, true] { z.nimmSchatten(e, "vs_nahbaum_s", blatt ? "fs_blatt
         z.nimm(e, "vs_haus", "fs_haus", .voll); e.setFragmentTexture(waende, index: 0); e.setFragmentTexture(fenster, index: 1); z.setzeSchatten(e, 2)
         for (c, s, fein) in hausSicht { let t = haus[c]!; var q = s; e.setVertexBytes(&q, length: 16, index: 2); e.setVertexBuffer(t.ecken, offset: 0, index: 1); e.drawIndexedPrimitives(type: .triangle, indexCount: t.stufen[fein], indexType: .uint32, indexBuffer: t.folge, indexBufferOffset: 0) }
         // Nahe Baeume von vorn nach hinten: erst alles Holz, dann das Laub
-        for blatt in [false, true] { z.nimm(e, blatt ? "vs_laub" : "vs_nahbaum", blatt ? "fs_blatt" : "fs_rinde", blatt ? .schnitt : .voll); e.setFragmentTexture(blatt ? zweigTex : rindeTex, index: 0); if blatt { z.setzeEckschatten(e, 0) } else { z.setzeSchatten(e, 1) }; for n in nah { let f = formen[n.art], q = blatt ? f.blatt[n.fein] : f.holz[n.fein]; if q.1 == 0 { continue }; e.setVertexBuffer(f.ecken, offset: 0, index: 1); e.setVertexBuffer(n.b, offset: n.o, index: 2); e.drawIndexedPrimitives(type: .triangle, indexCount: q.1, indexType: .uint32, indexBuffer: q.0, indexBufferOffset: 0, instanceCount: n.n) } }
+        for blatt in [false, true] { z.nimm(e, blatt ? "vs_laub" : "vs_nahbaum", blatt ? "fs_blatt" : "fs_rinde", blatt ? .schnitt : .voll); e.setFragmentTexture(blatt ? zweigTex : rindeTex, index: 0); if blatt { z.setzeEckschatten(e, 0) } else { z.setzeSchatten(e, 1) }; for n in nah { let f = formen[n.art], q = blatt ? (f.sortiert[n.fein][n.richt], f.blatt[n.fein].1) : f.holz[n.fein]; if q.1 == 0 { continue }; e.setVertexBuffer(f.ecken, offset: 0, index: 1); e.setVertexBuffer(n.b, offset: n.o, index: 2); e.drawIndexedPrimitives(type: .triangle, indexCount: q.1, indexType: .uint32, indexBuffer: q.0, indexBufferOffset: 0, instanceCount: n.n) } }
         linien.male(z, e)
         // Gras vor dem Boden: was es verdeckt, muss der Boden nicht mehr rechnen
         if !gras.isEmpty { z.nimm(e, "vs_gras", "fs_gras", .schnitt); for (i, t) in [hoeheTex!, artTex!, wuchsTex!, luft!, luftNah!, bahn!].enumerated() { e.setVertexTexture(t, index: i) }; e.setFragmentTexture(grasTex, index: 0); z.setzeEckschatten(e, 6); for g in gras { var r = g.ring; e.setVertexBytes(&r, length: 32, index: 1); e.setVertexBuffer(g.b, offset: g.o, index: 2); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: g.kacheln * Int(r.zahl)) } }
