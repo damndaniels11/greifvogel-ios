@@ -94,7 +94,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         for (i, m) in s.maeuse.enumerated() {
             let k = maeuse[i], d = laenge(V3(m.x, m.y, -m.n) - s.flug.pos)
             k.isHidden = !(m.aktiv && m.tun != .imBau && d < 170)
-            if m.tun == .gefangen { k.simdPosition = s.fang + V3(0, -0.03, 0); k.simdEulerAngles = [0.3, -s.flug.kurs + 1.2, 0] } else { let huepf = m.tempo > 0 ? abs(sin(zeit * 17 + Float(i))) * 0.012 : 0; k.simdPosition = [m.x, m.y + huepf, -m.n]; k.simdEulerAngles = [0, -m.blick, 0] }
+            if m.tun == .gefangen { k.simdPosition = s.fang + V3(0, -0.03, 0); k.simdEulerAngles = [0.3, -s.flug.kurs + 1.2, 0] } else { let huepf = m.tempo > 0 ? abs(sin(zeit * 17 + Float(i))) * 0.012 : 0; k.simdPosition = [m.x, m.y + 0.004 + huepf, -m.n]; k.simdEulerAngles = [0, -m.blick, 0] }
         }
         kameraFuehren(dt, s); SCNTransaction.commit()
         revier.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund); ton.mische(s.flug)
