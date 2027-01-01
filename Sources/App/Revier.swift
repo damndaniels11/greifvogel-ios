@@ -56,9 +56,10 @@ final class Revier {
         // Boden: amtliches Luftbild in 1 m, rund um Brenig in 50 cm; nah kommt die echte Oberflaeche dazu, Wege aus der Karte
         bodenStoff.diffuse.contents = UIColor.white
         let gross = Grafik.astc("luft"), klein = Grafik.astc("luftnah"); print("LUFTBILD", gross != nil, klein != nil); karte(bodenStoff, "tLuft", gross ?? bild); karte(bodenStoff, "tNah", klein ?? bild); bodenStoff.setValue(NSNumber(value: Float(klein != nil ? 1 : 0)), forKey: "fein")
-        karte(bodenStoff, "tLand", Grafik.rohtextur(land4, .rgba8Unorm, 4)); karte(bodenStoff, "tBahn", Grafik.rohtextur(Lader.roh("weg"), .rg8Unorm, 2))
-        let nass = [UInt8](unsafeUninitializedCapacity: welt.lx * welt.ly) { q, c in for j in 0..<welt.ly { for i in 0..<welt.lx { q[(welt.ly - 1 - j) * welt.lx + i] = welt.land[j * welt.lx + i] == Boden.wasser.rawValue ? 255 : 0 } }; c = welt.lx * welt.ly }
-        karte(bodenStoff, "tWasser", nass.withUnsafeBytes { Grafik.textur($0.baseAddress!, welt.lx, welt.ly, .r8Unorm, 1) }); bodenStoff.emission.contents = UIColor(white: 0.5, alpha: 1); for k in ["hOben", "hRand", "hSonne"] { bodenStoff.setValue(NSValue(scnVector3: SCNVector3(0.2, 0.4, 0.7)), forKey: k) }
+        // Hoechstens acht eigene Texturen je Material: die Wasserflaechen kommen in den freien vierten Kanal der Landkarte
+        var land = [UInt8](land4.dropFirst(8)); for j in 0..<welt.ly { for i in 0..<welt.lx { land[((welt.ly - 1 - j) * welt.lx + i) * 4 + 3] = welt.land[j * welt.lx + i] == Boden.wasser.rawValue ? 255 : 0 } }
+        karte(bodenStoff, "tLand", land.withUnsafeBytes { Grafik.textur($0.baseAddress!, welt.lx, welt.ly, .rgba8Unorm, 4) }); karte(bodenStoff, "tBahn", Grafik.rohtextur(Lader.roh("weg"), .rg8Unorm, 2))
+        bodenStoff.emission.contents = UIColor(white: 0.5, alpha: 1); for k in ["hOben", "hRand", "hSonne"] { bodenStoff.setValue(NSValue(scnVector3: SCNVector3(0.2, 0.4, 0.7)), forKey: k) }
         textur(bodenStoff, "tWiese", "d_wiese"); textur(bodenStoff, "tAcker", "d_acker"); textur(bodenStoff, "tWald", "d_wald"); textur(bodenStoff, "tWeg", "d_weg")
         bodenStoff.shaderModifiers = [.surface: """
         #pragma arguments
@@ -70,7 +71,6 @@ final class Revier {
         texture2d<float> tAcker;
         texture2d<float> tWald;
         texture2d<float> tWeg;
-        texture2d<float> tWasser;
         float fein;
         float3 hOben;
         float3 hRand;
@@ -115,7 +115,7 @@ final class Revier {
         """) + """
         """ + (Revier.bodenStufe > 0 ? "" : """
         _surface.emission = float4(0.0, 0.0, 0.0, 1.0);
-        float nass = smoothstep(0.35, 0.65, tWasser.sample(kc, uv).r);
+        float nass = smoothstep(0.35, 0.65, m.a);
         if (nass > 0.01) {
             // Wasser: Wellen kippen die Flaeche, flach gesehen spiegelt sich der Himmel
             float3 auge = normalize(scn_frame.inverseViewTransform[3].xyz - wp);
@@ -347,7 +347,7 @@ final class Revier {
         DispatchQueue.concurrentPerform(iterations: liste.count) { c in
             let b = liste[c]; if b.isEmpty { return }; let e = Ecken(b.count * 8), w: Float = 1 / 10, z: Float = 1 / 3, r0: Float = 0.0015; var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9)
             for (i, t) in b.enumerated() {
-                let mass = Revier.mass[t.art], s = max(mass.x, mass.y) * 1.02 * t.s, h = mass.y * t.s, d = streu(c, i) * 3.1416, u0 = Float(t.art) * w + r0, u1 = u0 + w - 2 * r0, ton = t.ton * ((t.art == 5 || t.art == 6 ? 1.75 : 1.10) + 0.26 * streu(i, c)); var k = i * 8
+                let mass = Revier.mass[t.art], s = max(mass.x, mass.y) * 1.02 * t.s, h = mass.y * t.s, d = streu(c, i) * 3.1416, u0 = Float(t.art) * w + r0, u1 = u0 + w - 2 * r0, nadel = t.art == 5 || t.art == 6, grau = (t.ton.x + t.ton.y + t.ton.z) / 3, ton = (nadel ? V3(1.02, 1.12, 0.80) * (grau * 1.95) : t.ton * 1.10) * (1 + 0.24 * streu(i, c)); var k = i * 8
                 // Ecke = Bezugspunkt + quer + hoch; die Abstaende stehen in der Normale und werden im Shader zum Betrachter gedreht
                 func karte(_ o: V3, _ q: [SIMD2<Float>], _ art: Float, _ reihe: Float) { let u = [SIMD2(u0, (reihe + 1) * z - r0), SIMD2(u1, (reihe + 1) * z - r0), SIMD2(u1, reihe * z + r0), SIMD2(u0, reihe * z + r0)]; for v in 0..<4 { e.setze(k, o + V3(q[v].x, q[v].y, 0), V3(q[v].x / 20, art, q[v].y / 20), u[v], ton); k += 1 } }
                 let x = s / 2, y = h / 2 - s / 2; karte(t.p, [SIMD2(-x, y), SIMD2(x, y), SIMD2(x, y + s), SIMD2(-x, y + s)], 0.5, Float(i % 2)); _ = d
@@ -374,7 +374,7 @@ final class Revier {
                     for v in 0..<4 {
                         let o = (q * 4 + v) * 9; var p = V3(a[o], a[o + 2], -a[o + 1]); if q < nz { p = mi + (p - mi) * gross }
                         m.p.append(p); m.n.append(norm(V3(a[o + 3], a[o + 5], -a[o + 4]) + V3(0, q < nz ? 0.45 : 0, 0))); m.uv.append(SIMD2(a[o + 6], a[o + 7]))
-                        let f = q < nz ? ton * (1.7 * a[o + 8]) : rinde[k]; m.f.append(SIMD4(f * (k == 5 || k == 6 ? V3(0.72, 0.74, 0.95) : V3(1.12, 1.10, 1.16)), 1))
+                        let f = q < nz ? ton * (1.7 * a[o + 8]) : rinde[k]; m.f.append(SIMD4(f * (k == 5 || k == 6 ? V3(1.20, 1.32, 0.94) : V3(1.12, 1.10, 1.16)), 1))
                     }
                     if q < nz { blatt += [e, e + 1, e + 2, e, e + 2, e + 3] } else { holz += [e, e + 1, e + 2, e, e + 2, e + 3] }
                 }
