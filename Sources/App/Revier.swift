@@ -21,7 +21,6 @@ final class Revier {
     typealias Baum = (p: V3, art: Int, s: Float, ton: V3)
     private var baumListe: [[Baum]] = Array(repeating: [], count: 44 * 32)
     private var nahKnoten: [SCNNode] = [], nahArt: [Int] = [], formen: [SCNGeometry] = [], sitz: [V3] = []
-    private var waldTeile: [(SCNNode, SIMD2<Float>)] = []
     private let hausDaten = Lader.roh("haus")
     var gebaeude: Gebaeude { Gebaeude(hausDaten) }
     private var fern: [(SCNNode, SIMD2<Float>, Float)] = []               // Teile, die ab einer Entfernung ruhen
@@ -41,6 +40,8 @@ final class Revier {
     float gv_noise(float2 p) { float2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gv_hash(i), gv_hash(i + float2(1, 0)), f.x), mix(gv_hash(i + float2(0, 1)), gv_hash(i + float2(1, 1)), f.x), f.y); }
 
     """
+    /// Nur fuer Kontrolllaeufe: laesst Teile des Bodenprogramms weg
+    static let bodenStufe: Int = { let a = ProcessInfo.processInfo.arguments; if let i = a.firstIndex(of: "-boden"), i + 1 < a.count { return Int(a[i + 1]) ?? 0 }; return 0 }()
     static let alphaSchnitt = "#pragma body\nif (_output.color.a < 0.42) { discard_fragment(); }\n_output.color.a = 1.0;"
 
     private func textur(_ m: SCNMaterial, _ name: String, _ bild: String, _ typ: String = "jpg") {
@@ -99,6 +100,7 @@ final class Revier {
         float mittel = 1.0 - smoothstep(150.0, 700.0, dist);
         float3 farbe = luft * 1.22 * mix(float3(1.0), a * 2.0, nah) * mix(float3(1.0), b * 2.0, mittel * 0.42);
         farbe *= 1.0 + mittel * 0.20 * (gv_noise(p / 23.0) - 0.5);
+        """ + (Revier.bodenStufe > 1 ? "" : """
         float rand = bahn.r * 16.0 - 6.0;
         float breit = 0.10 + dist * 0.0035;
         float strasse = smoothstep(-breit, breit, rand) * (1.0 - smoothstep(350.0, 1100.0, dist)) * step(rand, 9.9);
@@ -110,6 +112,8 @@ final class Revier {
         asphalt = mix(asphalt, float3(0.62), strich * 0.75);
         float3 schotter = mix(luft, float3(0.30, 0.245, 0.175), 0.45) * mix(float3(1.0), wegA * 2.0, nah);
         farbe = mix(farbe, mix(schotter, asphalt, teer), strasse * 0.90);
+        """) + """
+        """ + (Revier.bodenStufe > 0 ? "" : """
         _surface.emission = float4(0.0, 0.0, 0.0, 1.0);
         float nass = smoothstep(0.35, 0.65, tWasser.sample(kc, uv).r);
         if (nass > 0.01) {
@@ -128,6 +132,7 @@ final class Revier {
             farbe = mix(farbe, luft * 0.55, nass);
             _surface.emission.rgb = himmel * fres * nass;
         }
+        """) + """
         _surface.diffuse = float4(farbe, 1.0);
         """]
         // Ferne Baeume als gebackene Ansichten; rund um den Vogel verschwinden sie zugunsten der voll modellierten
@@ -139,19 +144,23 @@ final class Revier {
         float nahZ;
         float nahR;
         #pragma body
+        float gvArt = step(0.75, _geometry.normal.y);
         float2 gvAb = _geometry.normal.xz * 20.0;
-        float gvArt = _geometry.normal.y;
-        float2 gvMitte = _geometry.position.xz - gvAb;
-        float3 gvK = scn_frame.inverseViewTransform[3].xyz - float3(gvMitte.x, _geometry.position.y, gvMitte.y);
-        _geometry.normal = normalize(float3(0.14, 1.0, 0.14));
-        if (gvArt > 0.75) {
-            _geometry.normal = float3(0.0, 1.0, 0.0);
-            if (abs(gvK.y) < length(gvK) * 0.40) { _geometry.position.y = -900.0; }
-        } else {
-            float2 gvR = normalize(gvK.xz + float2(0.0001, 0.0));
-            _geometry.position.xz = gvMitte + float2(gvR.y, -gvR.x) * gvAb.x;
-        }
-        if (distance(gvMitte, float2(nahX, nahZ)) < nahR) { _geometry.position.y = -900.0; }
+        float3 gvFuss = float3(_geometry.position.x - gvAb.x, _geometry.position.y, _geometry.position.z);
+        float gvHoch = gvAb.y;
+        gvFuss.y -= gvHoch;
+        float3 gvK = scn_frame.inverseViewTransform[3].xyz - gvFuss - float3(0.0, 7.0, 0.0);
+        float3 gvD = normalize(gvK);
+        float3 gvR = normalize(float3(gvD.z + 0.0001, 0.0, -gvD.x));
+        float gvGrenze = 0.50 + 0.20 * fract(gvFuss.x * 0.731 + gvFuss.z * 0.377);
+        float gvOben = step(gvGrenze, gvD.y);
+        float3 gvU = cross(gvD, gvR);
+        float3 gvSteil = normalize(float3(0.0, 1.0, 0.0) - gvD * gvD.y * 0.75);
+        float3 gvP = gvArt > 0.5 ? gvFuss + gvR * gvAb.x + gvU * gvHoch : gvFuss + gvR * gvAb.x + gvSteil * gvHoch;
+        if (abs(gvArt - gvOben) > 0.5) { gvP.y = -900.0; }
+        if (distance(gvFuss.xz, float2(nahX, nahZ)) < nahR) { gvP.y = -900.0; }
+        _geometry.position.xyz = gvP;
+        _geometry.normal = float3(0.0, 1.0, 0.0);
         """, .fragment: Revier.alphaSchnitt]
         // Gras im Wind
         grasStoff.diffuse.contents = Lader.bild("gras", "png"); grasStoff.diffuse.wrapS = .repeat; grasStoff.diffuse.wrapT = .clamp; grasStoff.isDoubleSided = true; grasStoff.blendMode = .replace
@@ -302,7 +311,7 @@ final class Revier {
                     let d = q[1] - q[0], L = laenge(V3(d.x, 0, d.z)), e0 = norm(V3(d.x, 0, d.z)), ach = (L / 3.0).rounded(), st = max(1, ((y1 - y0 - 0.5) / 2.8).rounded())
                     for p in q { let t = ((p - q[0]) * e0).sum() / max(L, 0.01); m.uv.append(SIMD2(L < 1.7 ? -1 : klemme(t, 0, 1) * max(1, ach) * 0.9999, klemme((p.y - y0) / max(0.1, y1 - y0), 0, 1) * st * 0.9999)) }
                 } else if abs(nn.y) < 0.1 { for _ in q { m.uv.append(SIMD2(0, 600)) } } else if nn.y < 0.985 {
-                    let quer = norm(V3(nn.z, 0, -nn.x)), ab = kreuz(nn, quer); for p in q { m.uv.append(SIMD2((p * quer).sum() - (q[0] * quer).sum(), 200 + 40 + klemme(abs(((p - q[0]) * ab).sum()), 0, 50) * (y1 - p.y > 0.05 ? 1 : 0))) }
+                    let quer = norm(V3(nn.z, 0, -nn.x)), steil = max(0.05, (1 - nn.y * nn.y).squareRoot()); for p in q { m.uv.append(SIMD2((p * quer).sum() - (q[0] * quer).sum(), 200 + klemme((y1 - p.y) / steil, 0, 90))) }
                 } else { for _ in q { m.uv.append(SIMD2(0, 400)) } }
                 m.p += q; for _ in 0..<k { m.n.append(nn); m.f.append(f) }
                 m.i += k == 4 ? [e, e + 1, e + 2, e, e + 2, e + 3] : [e, e + 1, e + 2]
@@ -332,23 +341,23 @@ final class Revier {
         let meiste = baumListe.map { $0.count }.max() ?? 1, liste = baumListe, stoff = baumStoff; var teile = [SCNNode?](repeating: nil, count: liste.count); let riegel = NSLock()
         // Seiten- und Draufsicht jedes Baums liegen hintereinander; ferne Stufen lassen Draufsichten und dann Baeume weg
         func reihenfolge(_ n: Int, _ art: Int) -> SCNGeometryElement {
-            var i: [UInt32] = []; for k in 0..<n { let t = k; if art == 2 && t % 2 == 1 || art == 3 && t % 4 > 0 { continue }; for q in 0..<(art == 0 ? 2 : 1) { let e = UInt32(k * 8 + q * 4); i += [e, e + 1, e + 2, e, e + 2, e + 3] } }; return Ecken.element(i)
+            var i: [UInt32] = []; for k in 0..<n { let t = k; if art == 2 && t % 2 == 1 || art == 3 && t % 4 > 0 { continue }; for q in 0..<(art < 2 ? 2 : 1) { let e = UInt32(k * 8 + q * 4); i += [e, e + 1, e + 2, e, e + 2, e + 3] } }; return Ecken.element(i)
         }
         _ = meiste
         DispatchQueue.concurrentPerform(iterations: liste.count) { c in
             let b = liste[c]; if b.isEmpty { return }; let e = Ecken(b.count * 8), w: Float = 1 / 10, z: Float = 1 / 3, r0: Float = 0.0015; var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9)
             for (i, t) in b.enumerated() {
-                let mass = Revier.mass[t.art], s = max(mass.x, mass.y) * 1.02 * t.s, h = mass.y * t.s, d = streu(c, i) * 3.1416, u0 = Float(t.art) * w + r0, u1 = u0 + w - 2 * r0, ton = t.ton * (1.12 + 0.30 * streu(i, c)); var k = i * 8
-                func karte(_ q: [V3], _ art: Float, _ reihe: Float) { let u = [SIMD2(u0, (reihe + 1) * z - r0), SIMD2(u1, (reihe + 1) * z - r0), SIMD2(u1, reihe * z + r0), SIMD2(u0, reihe * z + r0)]; for v in 0..<4 { e.setze(k, t.p + q[v], V3(q[v].x / 20, art, q[v].z / 20), u[v], ton); k += 1 } }
-                let x = s / 2, y = h / 2 - s / 2; karte([V3(-x, y, 0), V3(x, y, 0), V3(x, y + s, 0), V3(-x, y + s, 0)], 0.5, Float(i % 2))
-                let r = mass.y > 3 ? mass.x * 0.51 * t.s : 0, v = V3(cos(d), 0, sin(d)) * r, g = V3(-sin(d), 0, cos(d)) * r, o = V3(0, h * (t.art == 5 ? 0.33 : t.art == 6 ? 0.78 : 0.70), 0)
-                karte([o - v - g, o + v - g, o + v + g, o - v + g], 1, 2); lo = pointwiseMin(lo, t.p - V3(x, 1, x)); hi = pointwiseMax(hi, t.p + V3(x, h + 1, x))
+                let mass = Revier.mass[t.art], s = max(mass.x, mass.y) * 1.02 * t.s, h = mass.y * t.s, d = streu(c, i) * 3.1416, u0 = Float(t.art) * w + r0, u1 = u0 + w - 2 * r0, ton = t.ton * ((t.art == 5 || t.art == 6 ? 1.75 : 1.10) + 0.26 * streu(i, c)); var k = i * 8
+                // Ecke = Bezugspunkt + quer + hoch; die Abstaende stehen in der Normale und werden im Shader zum Betrachter gedreht
+                func karte(_ o: V3, _ q: [SIMD2<Float>], _ art: Float, _ reihe: Float) { let u = [SIMD2(u0, (reihe + 1) * z - r0), SIMD2(u1, (reihe + 1) * z - r0), SIMD2(u1, reihe * z + r0), SIMD2(u0, reihe * z + r0)]; for v in 0..<4 { e.setze(k, o + V3(q[v].x, q[v].y, 0), V3(q[v].x / 20, art, q[v].y / 20), u[v], ton); k += 1 } }
+                let x = s / 2, y = h / 2 - s / 2; karte(t.p, [SIMD2(-x, y), SIMD2(x, y), SIMD2(x, y + s), SIMD2(-x, y + s)], 0.5, Float(i % 2)); _ = d
+                let r = mass.x * 0.53 * t.s; karte(t.p + V3(0, h * (t.art == 5 ? 0.45 : t.art == 6 ? 0.74 : mass.y > 3 ? 0.62 : 0.5), 0), [SIMD2(-r, -r), SIMD2(r, -r), SIMD2(r, r), SIMD2(-r, r)], 1, 2); lo = pointwiseMin(lo, t.p - V3(x, 1, x)); hi = pointwiseMax(hi, t.p + V3(x, h + 1, x))
             }
             let g = (0..<4).map { Ecken.koerper(e.quellen, [reihenfolge(b.count, $0)], [stoff], lo, hi) }
             g[0].levelsOfDetail = [SCNLevelOfDetail(geometry: g[1], worldSpaceDistance: 2200), SCNLevelOfDetail(geometry: g[2], worldSpaceDistance: 4000), SCNLevelOfDetail(geometry: g[3], worldSpaceDistance: 6800)]
-            let n = SCNNode(geometry: g[0]); riegel.lock(); teile[c] = n; riegel.unlock()
+            let n = SCNNode(geometry: g[0]); n.castsShadow = false; riegel.lock(); teile[c] = n; riegel.unlock()      // Ihre Schatten stehen schon im Luftbild
         }
-        for (c, n) in teile.enumerated() { if let n = n { wurzel.addChildNode(n); waldTeile.append((n, SIMD2(Float(c % 44) * 250 + 125, Float(c / 44) * 250 + 125))) } }
+        teile.compactMap { $0 }.forEach(wurzel.addChildNode)
     }
     /// Voll modellierte Baeume fuer die naechste Umgebung: Astwerk mit Rinde, Zweige nach Art
     private func nahbaeume() {
@@ -371,7 +380,7 @@ final class Revier {
                 }
                 let (e, lo, hi) = m.ecken(); return Ecken.koerper(e.quellen, [Ecken.element(blatt), Ecken.element(holz)], [nahStoff, rindeStoff], lo, hi)
             }
-            let g = netz(1, 1); g.levelsOfDetail = [SCNLevelOfDetail(geometry: netz(2, 1.36), worldSpaceDistance: 26), SCNLevelOfDetail(geometry: netz(4, 1.85), worldSpaceDistance: 52)]; formen.append(g)
+            let g = netz(1, 1); g.levelsOfDetail = [SCNLevelOfDetail(geometry: netz(2, 1.36), worldSpaceDistance: 34)]; formen.append(g)
         }
         for _ in 0..<64 { let n = SCNNode(); n.isHidden = true; wurzel.addChildNode(n); nahKnoten.append(n); nahArt.append(-1) }
     }
@@ -420,10 +429,9 @@ final class Revier {
         guard laenge(p - letzte) > 4 else { return }; letzte = p; linien.aktualisiere(p)
         let q = SIMD2(p.x, -p.z); func abstand(_ m: SIMD2<Float>) -> Float { let d = m - q; return (d * d).sum().squareRoot() }
         for (n, m, r) in fern { let aus = abstand(m) > r; if n.isHidden != aus { n.isHidden = aus } }
-        for (n, m) in waldTeile { let s = abstand(m) < 420; if n.castsShadow != s { n.castsShadow = s } }
         // Nahbaeume: die naechsten voll modelliert, genau diese fehlen in der Fernansicht
-        let sortiert = baeume(um: p, 95).map { t -> (Float, Baum) in let d = t.p - p; return ((d.x * d.x + d.z * d.z).squareRoot(), t) }.sorted { $0.0 < $1.0 }, nah = sortiert.prefix(min(nahZahl, nahKnoten.count))
-        let grenze = sortiert.count > nah.count ? (nah.last!.0 + sortiert[nah.count].0) / 2 : 95
+        let sortiert = baeume(um: p, 52).map { t -> (Float, Baum) in let d = t.p - p; return ((d.x * d.x + d.z * d.z).squareRoot(), t) }.sorted { $0.0 < $1.0 }, nah = sortiert.prefix(min(nahZahl, nahKnoten.count))
+        let grenze = sortiert.count > nah.count ? (nah.last!.0 + sortiert[nah.count].0) / 2 : 52
         for (w, k) in [(p.x, "nahX"), (p.z, "nahZ"), (grenze, "nahR")] { baumStoff.setValue(NSNumber(value: w), forKey: k) }
         for (k, n) in nahKnoten.enumerated() {
             if k < nah.count { let t = nah[k].1; if nahArt[k] != t.art { n.geometry = formen[t.art]; nahArt[k] = t.art }; n.simdPosition = t.p; n.simdScale = V3(repeating: t.s); n.simdEulerAngles = V3(0, drehung(t), 0); if n.isHidden { n.isHidden = false } } else if !n.isHidden { n.isHidden = true }
