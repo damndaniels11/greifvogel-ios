@@ -44,7 +44,7 @@ struct Ladebild: View {
     @ObservedObject var s: Szene
     var body: some View {
         ZStack { Color(red: 0.05, green: 0.07, blue: 0.07)
-            VStack(spacing: 18) { Text("Greifvogel").font(.system(size: 44, weight: .semibold, design: .serif)); Text("Revier Brenig · Bornheim").foregroundStyle(.secondary); ProgressView(value: min(1, Double(s.fortschritt))).frame(width: 300).tint(.white); Text(s.ladeText).font(.footnote).foregroundStyle(.secondary); Text("Die ganze Karte wird vorab geladen, danach stockt nichts mehr.").font(.caption2).foregroundStyle(.tertiary) }
+            VStack(spacing: 18) { Text("Greifvogel").font(.system(size: 44, weight: .semibold, design: .serif)); Text("Revier Brenig · Bornheim").foregroundStyle(.secondary); ProgressView(value: min(1, Double(s.fortschritt))).frame(width: 300).tint(.white); Text(s.ladeText).font(.footnote).foregroundStyle(.secondary); Text("Die ganze Karte wird vorab geladen, danach stockt nichts mehr.").font(.caption2).foregroundStyle(.tertiary); if let t = Startspur.voriger { Text("Der vorige Start endete bei: \(t)").font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 700) } }
         }
     }
 }

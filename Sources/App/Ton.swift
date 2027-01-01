@@ -9,7 +9,7 @@ final class Rufe {
             for u in Bundle.main.urls(forResourcesWithExtension: "m4a", subdirectory: nil) ?? [] {
                 guard let f = try? AVAudioFile(forReading: u), f.length > 0, let ein = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)), (try? f.read(into: ein)) != nil, let w = AVAudioConverter(from: f.processingFormat, to: ziel), let aus = AVAudioPCMBuffer(pcmFormat: ziel, frameCapacity: AVAudioFrameCount(Double(f.length) * rate / f.processingFormat.sampleRate) + 4096) else { continue }
                 var gegeben = false; w.convert(to: aus, error: nil) { _, st in if gegeben { st.pointee = .endOfStream; return nil }; gegeben = true; st.pointee = .haveData; return ein }; let n = Int(aus.frameLength); guard n > 0, let q = aus.floatChannelData else { continue }
-                print("TON", u.lastPathComponent, n); let p = UnsafeMutablePointer<Float>.allocate(capacity: n); p.update(from: q[0], count: n); schloss.lock(); lager[u.deletingPathExtension().lastPathComponent] = (p, n); schloss.unlock()
+                let p = UnsafeMutablePointer<Float>.allocate(capacity: n); p.update(from: q[0], count: n); schloss.lock(); lager[u.deletingPathExtension().lastPathComponent] = (p, n); schloss.unlock()
             }
         }
     }
@@ -23,7 +23,7 @@ final class Ton {
     private var laut: Float = 0, hell: Float = 0.1, schlag: Float = 0, phase: Float = 0, leise: Float = 1, naechster: Float = 5, kraehen: Float = 0, umgebung: Float = 3, grillen: Float = 1, summ: Float = 0, summIst: Float = 0, summSeite: Float = 0
     func start() {
         try? AVAudioSession.sharedInstance().setCategory(.ambient); try? AVAudioSession.sharedInstance().setActive(true)
-        let rate = maschine.outputNode.outputFormat(forBus: 0).sampleRate; print("RATE", rate); guard rate > 0, let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { return }
+        let rate = maschine.outputNode.outputFormat(forBus: 0).sampleRate; guard rate > 0, let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { return }
         Rufe.da.lade(rate); var a: Float = 0, b: Float = 0, saat: UInt32 = 1, l: Float = 0, w0: Float = 0, w1: Float = 0, w2: Float = 0, wz: Float = 0; let dt = 1 / Float(rate)
         let q = AVAudioSourceNode(format: fmt) { [weak self] _, _, n, liste in
             guard let s = self else { return noErr }; let p = UnsafeMutableAudioBufferListPointer(liste), links = p[0].mData!.assumingMemoryBound(to: Float.self), rechts = p[p.count > 1 ? 1 : 0].mData!.assumingMemoryBound(to: Float.self)

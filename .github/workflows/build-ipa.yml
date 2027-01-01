@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - run: python3 Tests/paare.py .
       - run: brew install xcodegen
       - run: xcodegen generate
       - name: App bauen (ohne Signierung)
@@ -50,9 +51,9 @@ jobs:
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPad Pro 11' in x['name'] or 'iPad Air 11' in x['name']][-1])")
           xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b >/dev/null; xcrun simctl install $ID sim/Build/Products/Release-iphonesimulator/Greifvogel.app; mkdir -p bilder
           warte() { for i in $(seq 1 $3); do grep -q "$1" $2 && return 0; kill -0 $P 2>/dev/null || { echo "beendet: $2"; return 0; }; sleep 2; done; echo "Zeit abgelaufen: $1"; return 0; }
-          for d in maeusebussard sumpfohreule uhu wespenbussard turmfalke; do xcrun simctl spawn $ID defaults write de.marcrox.greifvogel art $d; xcrun simctl launch --console-pty $ID de.marcrox.greifvogel > bilder/log_$d.txt 2>&1 & P=$!; sleep 3; warte BEREIT bilder/log_$d.txt 45; sleep 10; kill -0 $P 2>/dev/null && echo "LEBT $d" || echo "TOT $d"; xcrun simctl io $ID screenshot bilder/start_$d.png || true; xcrun simctl terminate $ID de.marcrox.greifvogel || true; done
-          for d in flug; do xcrun simctl launch --console-pty $ID de.marcrox.greifvogel -demo $d > bilder/log_$d.txt 2>&1 & P=$!; sleep 3; warte BEREIT bilder/log_$d.txt 45; sleep 40; kill -0 $P 2>/dev/null && echo "LEBT $d" || echo "TOT $d"; xcrun simctl io $ID screenshot bilder/demo_$d.png || true; xcrun simctl terminate $ID de.marcrox.greifvogel || true; done
-          sleep 5
+          xcrun simctl launch --console-pty $ID de.marcrox.greifvogel -demo alle > bilder/log_alle.txt 2>&1 & P=$!; sleep 3; warte "PROBEN FERTIG" bilder/log_alle.txt 170; cp "$(xcrun simctl get_app_container $ID de.marcrox.greifvogel data)"/Documents/*.jpg bilder/ || true; xcrun simctl terminate $ID de.marcrox.greifvogel || true
+          xcrun simctl spawn $ID log show --last 6m --style compact --predicate 'process == "Greifvogel" AND (subsystem CONTAINS "scenekit" OR eventMessage CONTAINS[c] "error" OR eventMessage CONTAINS[c] "shader" OR eventMessage CONTAINS[c] "compil")' 2>/dev/null | grep -vE "compiling shader|unknown type name|FSCache|CompilerService" | head -c 60000 > bilder/log_system.txt || true
+          for d in start flug; do xcrun simctl launch --console-pty $ID de.marcrox.greifvogel -demo $d > bilder/log_$d.txt 2>&1 & P=$!; sleep 3; warte BEREIT bilder/log_$d.txt 45; sleep 4; xcrun simctl io $ID screenshot bilder/demo_$d.png || true; xcrun simctl terminate $ID de.marcrox.greifvogel || true; done
           ls -la bilder; cp ~/Library/Logs/DiagnosticReports/Greifvogel* bilder/ 2>/dev/null || true; for f in bilder/log_*; do echo "== $f"; tail -c 5000 $f; done
       - uses: actions/upload-artifact@v4
         if: inputs.bilder && always()

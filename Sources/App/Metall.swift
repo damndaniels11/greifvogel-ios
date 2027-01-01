@@ -38,7 +38,7 @@ final class Ring {
     private let puffer: [MTLBuffer]; private var n = 0, o = 0; let groesse: Int
     init(_ bytes: Int) { groesse = bytes; puffer = (0..<Zeichner.bilder).map { _ in Grafik.puffer(bytes) } }
     func naechstes() { n = (n + 1) % puffer.count; o = 0 }
-    func leihe(_ bytes: Int) -> (b: MTLBuffer, o: Int, p: UnsafeMutableRawPointer) { let a = o; o = (o + bytes + 255) / 256 * 256; precondition(o <= groesse, "Ringspeicher voll"); return (puffer[n], a, puffer[n].contents() + a) }
+    func leihe(_ bytes: Int) -> (b: MTLBuffer, o: Int, p: UnsafeMutableRawPointer) { let a = o; if a + bytes > groesse { let zusatz = Grafik.puffer(bytes); return (b: zusatz, o: 0, p: zusatz.contents()) }; o = (o + bytes + 255) / 256 * 256; return (puffer[n], a, puffer[n].contents() + a) }
     func lege<T>(_ a: [T]) -> (b: MTLBuffer, o: Int) { let r = leihe(max(16, a.count * MemoryLayout<T>.stride)); a.withUnsafeBytes { q in if q.count > 0 { r.p.copyMemory(from: q.baseAddress!, byteCount: q.count) } }; return (r.b, r.o) }
 }
 
@@ -67,18 +67,22 @@ final class Zeichner {
         tiefSchreibt = tief(.greater, true); tiefHimmel = tief(.greaterEqual, false); tiefLiest = tief(.greater, false); tiefImmer = tief(.always, false); tiefSchatten = tief(.lessEqual, true)
         let t = MTLTextureDescriptor(); t.textureType = .type2DArray; t.pixelFormat = .depth32Float; t.width = Zeichner.schattenSeite; t.height = Zeichner.schattenSeite; t.arrayLength = 3; t.usage = [.renderTarget, .shaderRead]; t.storageMode = .private; schattenTex = g.makeTexture(descriptor: t)!
         // Alle Zeichenwege vorab uebersetzen, damit im Flug nichts stockt
-        for (v, f, a) in [("vs_boden", "fs_boden", Art.voll), ("vs_haus", "fs_haus", .voll), ("vs_fernbaum", "fs_fernbaum", .schnitt), ("vs_nahbaum", "fs_blatt", .schnitt), ("vs_nahbaum", "fs_rinde", .voll), ("vs_gras", "fs_gras", .schnitt), ("vs_linie", "fs_linie", .schnitt), ("vs_schein", "fs_schein", .glanz), ("vs_vogel", "fs_vogel", .schnitt), ("vs_auge", "fs_auge", .voll), ("vs_tier", "fs_tier", .voll), ("vs_himmel", "fs_himmel", .himmel), ("vs_marke", "fs_marke", .ueber)] { _ = weg(v, f, a) }
+        for (v, f, a) in [("vs_boden", "fs_boden", Art.voll), ("vs_haus", "fs_haus", .voll), ("vs_fernbaum", "fs_fernbaum", .schnitt), ("vs_laub", "fs_blatt", .schnitt), ("vs_nahbaum", "fs_rinde", .voll), ("vs_gras", "fs_gras", .schnitt), ("vs_linie", "fs_linie", .schnitt), ("vs_schein", "fs_schein", .glanz), ("vs_vogel", "fs_vogel", .schnitt), ("vs_auge", "fs_auge", .voll), ("vs_tier", "fs_tier", .voll), ("vs_himmel", "fs_himmel", .himmel), ("vs_marke", "fs_marke", .ueber)] { _ = weg(v, f, a) }
         for (v, f) in [("vs_haus_s", ""), ("vs_nahbaum_s", ""), ("vs_nahbaum_s", "fs_blatt_s"), ("vs_vogel_s", "fs_blatt_s"), ("vs_tier_s", "")] { _ = schattenweg(v, f) }
+    }
+    /// Uebersetzt einen Zeichenweg. Geht das nicht, steht der Grund im Startprotokoll, bevor die App endet
+    private func uebersetze(_ d: MTLRenderPipelineDescriptor) -> MTLRenderPipelineState {
+        do { return try Grafik.geraet.makeRenderPipelineState(descriptor: d) } catch { Startspur.setze("Zeichenweg \(d.label ?? "?"): \(error.localizedDescription)"); fatalError("Zeichenweg \(d.label ?? "?"): \(error)") }
     }
     private func weg(_ v: String, _ f: String, _ a: Art) -> MTLRenderPipelineState {
         if let w = wege[v + f] { return w }; let d = MTLRenderPipelineDescriptor(); d.label = v + f; d.vertexFunction = buch.makeFunction(name: v); d.fragmentFunction = buch.makeFunction(name: f); d.rasterSampleCount = 4; d.depthAttachmentPixelFormat = .depth32Float; d.isAlphaToCoverageEnabled = a == .schnitt
         let c = d.colorAttachments[0]!; c.pixelFormat = .bgra8Unorm_srgb
         if a == .ueber || a == .glanz { c.isBlendingEnabled = true; c.sourceRGBBlendFactor = a == .ueber ? .sourceAlpha : .one; c.destinationRGBBlendFactor = a == .ueber ? .oneMinusSourceAlpha : .one; c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one }
-        let w = try! Grafik.geraet.makeRenderPipelineState(descriptor: d); wege[v + f] = w; return w
+        let w = uebersetze(d); wege[v + f] = w; return w
     }
     private func schattenweg(_ v: String, _ f: String) -> MTLRenderPipelineState {
         if let w = wege[v + f] { return w }; let d = MTLRenderPipelineDescriptor(); d.label = v + f; d.vertexFunction = buch.makeFunction(name: v); if !f.isEmpty { d.fragmentFunction = buch.makeFunction(name: f) }; d.depthAttachmentPixelFormat = .depth32Float; d.rasterSampleCount = 1
-        let w = try! Grafik.geraet.makeRenderPipelineState(descriptor: d); wege[v + f] = w; return w
+        let w = uebersetze(d); wege[v + f] = w; return w
     }
     /// Zeichenweg fuer den Bildgang waehlen
     func nimm(_ e: MTLRenderCommandEncoder, _ v: String, _ f: String, _ a: Art) { e.setRenderPipelineState(weg(v, f, a)); e.setDepthStencilState(a == .himmel ? tiefHimmel : a == .glanz ? tiefLiest : a == .ueber ? tiefImmer : tiefSchreibt) }

@@ -35,10 +35,10 @@ final class Szene: NSObject, ObservableObject {
     private var gemerkteStufe: Int { get { let k = "guete3_\(bilderZiel)"; return UserDefaults.standard.object(forKey: k) == nil ? (bilderZiel == 120 ? 1 : 0) : UserDefaults.standard.integer(forKey: k) } set { UserDefaults.standard.set(newValue, forKey: "guete3_\(bilderZiel)") } }
 
     override init() {
-        super.init(); let gemerkt = UserDefaults.standard.string(forKey: "art") ?? "maeusebussard", wahl = Art.mit(demo != nil ? "maeusebussard" : gemerkt)
+        super.init(); Startspur.beginne(); let gemerkt = UserDefaults.standard.string(forKey: "art") ?? "maeusebussard", wahl = Art.mit(demo != nil ? "maeusebussard" : gemerkt)
         DispatchQueue.global(qos: .userInitiated).async { [self] in lade(wahl) }
     }
-    private func melde(_ p: Float, _ t: String) { DispatchQueue.main.async { self.fortschritt = p; self.ladeText = t } }
+    private func melde(_ p: Float, _ t: String) { Startspur.setze(t); DispatchQueue.main.async { self.fortschritt = p; self.ladeText = t } }
     private func lade(_ wahl: Art) {
         let t0 = Date(), w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), wd = Weide.lies(Lader.roh("zaun")), r = Landschaft(welt: w); weiden = wd; melde(0.03, "Zeichenwege werden übersetzt"); let z = Zeichner(); himmel.lade()
         print("LADE Zeichner", Date().timeIntervalSince(t0)); w.gebaeude = r.gebaeude; w.bauten = Bauten(Lader.roh("bau")); r.baue { p, t in print("LADE", t, Date().timeIntervalSince(t0)); self.melde(0.06 + p * 0.66, t) }; melde(0.74, "Tiere kommen ins Revier")
@@ -112,7 +112,7 @@ final class Szene: NSObject, ObservableObject {
     private func aufwaermen(_ s: Spiel, _ z: Zeichner, _ ziel: @escaping () -> CAMetalDrawable?) {
         warm += 1; let w = Float(warm) * 0.55, h: Float = warm % 3 == 0 ? 90 : warm % 3 == 1 ? 3 : 22, p = V3(s.flug.pos.x, s.welt.hoehe(s.flug.pos.x, -s.flug.pos.z) + h, s.flug.pos.z); var f = s.flug; f.lage = .flug; vogel.rechne(vogel.bewegung.schritt(f, 0.01)); partner.rechne(partner.bewegung.schritt(f, 0.01)); vogel.sichtbar = true; partner.sichtbar = true
         himmel.stelle(s.lauf, eule: s.art.eule); tiere.stelle(s.natur.tiere, p, zeit: 0, dt: 0.01, fang: p, kurs: 0, blick: p); blicke(p, p + V3(sin(w), -0.15, -cos(w)) * 10, V3(0, 1, 0), 60); male(z, ziel)
-        if warm == 24 { DispatchQueue.main.async { [self] in kameraSetzen(); bereit = true; print("BEREIT"); ruhe = 5; if demo == nil { stufe = gemerkteStufe; stufeSetzen(stufe) }; if demo != "alle" { print("TON"); ton.start(); print("TON AN") } } }
+        if warm == 24 { DispatchQueue.main.async { [self] in kameraSetzen(); bereit = true; print("BEREIT"); Startspur.setze("Ton startet"); ruhe = 5; if demo == nil { stufe = gemerkteStufe; stufeSetzen(stufe) }; if demo == nil || demo == "start" { ton.start() }; DispatchQueue.main.asyncAfter(deadline: .now() + 4) { Startspur.setze("fertig") } } }
     }
     private var rechenzeit: Float = 0
     /// Anteil der vollen Bildschirmaufloesung je Guetestufe
