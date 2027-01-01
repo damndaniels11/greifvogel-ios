@@ -82,7 +82,7 @@ struct Bewegung {
         let hub = -0.026 * sin((f.schlagPhase - f.schlagPhase.rounded(.down)) * 6.283) * art.spannweite * 0.85 * kraft * frei
         let flugNick = f.gamma * 0.9 + 0.05 + gr * 0.55 + rt * 0.36 + kraft * langsam * 0.24 * (1 - rt)
         if art.id == "steinkauz" || art.id == "sperlingskauz", erregt > 0.3, sitz > 0.9 { knicks += dt } else { knicks = 0 }
-        nick = misch(flugNick, aufrecht - 0.12 * ruft, sitz); let tiefer = knicks > 0 ? max(0, sin(knicks * 5)) * 0.022 : 0
+        nick = misch(flugNick, aufrecht - 0.12 * ruft, sitz); let tiefer = knicks > 0 ? max(0, sin(knicks * 5)) * 0.24 * art.steh : 0; h.knicks = tiefer; h.neigung = nick
         ort = f.pos + V3(0, hub - tiefer, 0)
         lage = simd_quatf(angle: -f.kurs, axis: [0, 1, 0]) * simd_quatf(angle: nick, axis: [1, 0, 0]) * simd_quatf(angle: -f.quer * 1.02, axis: [0, 0, 1])
 

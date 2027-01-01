@@ -55,6 +55,8 @@ struct Tierdaten {
     static let uhuBeute = ["habicht", "sperber", "rotmilan", "schwarzmilan", "wespenbussard", "wanderfalke", "baumfalke", "merlin", "waldkauz", "steinkauz", "raufusskauz", "sperlingskauz", "habichtskauz", "rohrweihe", "kornweihe", "wiesenweihe", "sumpfohreule"]
     static let still: Set<TierArt> = [.regenwurm, .wespennest, .aas]
     static let stoff: Set<TierArt> = [.ast, .gruen, .halm, .fetzen]
+    /// Diese Beute traegt Federn und wird vor dem Fressen gerupft
+    static let federn: Set<TierArt> = [.taube, .star, .rotkehlchen, .sperling, .lerche, .kraehe, .ente, .reiher, .fasan, .schwalbe, .bussard, .milan, .turmfalke, .wanderfalke, .kauz, .schleiereule, .sbussard, .sturmfalke, .swaldohreule, .sgreif]
     static let dauerflug: Set<TierArt> = [.schwalbe, .libelle]
 }
 

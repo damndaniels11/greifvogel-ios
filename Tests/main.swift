@@ -90,6 +90,14 @@ if teil == "alles" || teil == "hatz" {
             zeile += " \(b) \(treffer)/\(n) nach \(z1(zeit / Float(max(1, treffer)))) s"; if treffer * 10 < n * 6 { pruefe(false, "\(a.name) holt \(b) nicht ein") } }
         print(zeile) }
 }
+if teil == "alles" || teil == "hatz" {
+    // Im Sprint dicht ueber dem Boden darf der Vogel nicht von selbst nach oben abdrehen
+    let welt = spiel(Art.mit("habicht"), 11).welt; for id in ["habicht", "sperber", "merlin", "sperlingskauz"] { for y: Float in [0, 0.25, -0.25] {
+        let a = Art.mit(id); var f = Flug(pos: V3(5066, welt.hoehe(5066, 3000) + 2.4, -3000), kurs: 0.0), hoch: Float = 0, tief: Float = 99; f.v = a.vReise
+        for _ in 0..<420 { f.schritt(1 / 120, Steuer(y: y, schlag: false, stoss: true), a, welt, tag: 1, kraft: 1); let h = f.pos.y - welt.hoehe(f.pos.x, -f.pos.z); hoch = max(hoch, h); tief = min(tief, h) }
+        pruefe((y < 0 || hoch < 4.5) && tief > 0.3, "\(a.name) Sprint mit Stick \(y): \(Int(hoch * 10)) bis \(Int(tief * 10)) dm ueber Grund, \(Int(f.v * 3.6)) km/h")
+    } }
+}
 if teil == "alles" || teil == "uhu" {
     // Schlafende Voegel bei Nacht: sitzen sie in Baeumen, und kann der Uhu sie greifen?
     let g = spiel(.uhu, 23); for _ in 0..<(60 * 60) { g.steuer = Steuer(x: 0.1, schlag: g.hoeheUeberGrund < 30); g.schritt(1 / 60) }

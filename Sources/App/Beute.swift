@@ -96,3 +96,64 @@ struct Pendel {
         nick = klemme(nick, -1.1, 0.9); roll = klemme(roll, -0.9, 0.9); phase += dt * min(2.6, 0.20 * eil) * (haengt ? 1 : 0)
     }
 }
+
+/// Federn aus der Rupfung: Sie fliegen beim Zupfen auf, schaukeln mit dem Wind zu Boden und bleiben dort liegen
+final class Federflug {
+    private struct Feder { var g: Tiergestalt, p: V3, v: V3, lage: simd_quatf, kreisel: V3, sink: Float, gross: Float, ton: SIMD4<Float>, phase: Float, boden: Float, ruht = false }
+    /// Was liegen bleibt: Fluegel und Gerippe grosser Beute
+    struct Rest { var g: Tiergestalt, bild: (Int, Int, Float), ort: V3, lage: simd_quatf, gross: Float, ton: SIMD4<Float> }
+    private var federn: [Feder] = [], satz: [String: [(g: Tiergestalt, l: Float)]] = [:], z = Zufall(909); private(set) var reste: [Rest] = []
+    private static let daune: Tiergestalt = {
+        // Eine Dune: wirre, weiche Strahlen um einen kurzen Kiel
+        var m = Netz(); var q = Zufall(5); for k in 0..<34 { let w = Float(k) / 34 * 12.566 + q.f(-0.3, 0.3), hoch = q.f(0.1, 1.5), d = norm(V3(cos(w), hoch, sin(w))), s = norm(V3(-sin(w), 0.3, cos(w))) * 0.0008, L = q.f(0.007, 0.018), a = V3(0, 0, 0), b = d * L * 0.6 + V3(0, 0.002, 0), c = d * L + V3(0, -0.003, 0), f = SIMD4<Float>(0.50, 0.50, 0.51, 1); m.viereck(a - s * 0.4, a + s * 0.4, b + s, b - s, V3(0, 1, 0), [], f); m.viereck(b - s, b + s, c + s * 0.3, c - s * 0.3, V3(0, 1, 0), [], f) }
+        return Tiergestalt("daune", m)
+    }()
+    /// Vier Federn der Beute: aus dem Bauplan der Greife und Eulen, sonst aus der Flugtextur der Art. `l` ist die Laenge
+    private func schnitt(_ t: Tier, _ flug: Tiergestalt?) -> [(g: Tiergestalt, l: Float)] {
+        let id = t.vogel ?? Tierdarsteller.greifart[t.art], name = id ?? "\(t.art)"; if let s = satz[name] { return s }; var r: [(g: Tiergestalt, l: Float)] = []
+        if let id = id {
+            let form = Vogelform.fuer(id, fein: false), g = form.g; func suche(_ art: Float, _ anteil: Float) -> Int? { let l = g.federn.indices.filter { g.federn[$0].art == art && g.federn[$0].seite > 0 }.sorted { g.federn[$0].len > g.federn[$1].len }; return l.isEmpty ? nil : l[min(l.count - 1, Int(Float(l.count) * anteil))] }
+            for (k, w) in [suche(0, 0.02), suche(0, 0.16), suche(2, 0.3), suche(0, 0.55), suche(0, 0.8)].enumerated() {
+                guard let f = w else { continue }; let q = g.federn[f]; var nr: [UInt32: UInt32] = [:], m = Netz()
+                for e in stride(from: 0, to: g.dreiecke.count, by: 3) where Int(g.ecke[Int(g.dreiecke[e])]) == f { for d in 0..<3 { let a = g.dreiecke[e + d]; if nr[a] == nil { nr[a] = UInt32(m.p.count); let v = g.lage[Int(a)]; m.p.append(V3(v.y, v.z + 0.06 * q.len * v.x * (1 - v.x) * 4, (v.x - 0.5) * q.len)); m.n.append(V3(0, 1, 0)); m.uv.append(g.uv[Int(a)]); m.f.append(SIMD4(g.farbe[Int(a)], 1)) }; m.i.append(nr[a]!) } }
+                if m.p.count > 3 { r.append((Tiergestalt("feder_\(name)_\(k)", m, tafel: form.tafel), q.len)) }
+            }
+        } else if let f = flug {
+            // Im unteren Rand der Flugtextur liegen einzelne Federn, Kiel links
+            let laenge: Float = [.taube: 0.17, .star: 0.075, .rotkehlchen: 0.055, .sperling: 0.06, .lerche: 0.078, .kraehe: 0.24, .ente: 0.17, .reiher: 0.30, .fasan: 0.19, .schwalbe: 0.09][t.art] ?? 0.1
+            for (k, u) in [SIMD4<Float>(0.088, 0.908, 0.338, 0.962), SIMD4(0.378, 0.912, 0.632, 0.968), SIMD4(0.688, 0.905, 0.944, 0.964)].enumerated() {
+                var m = Netz(); let n = 6, L: Float = 1, B = L * (u.w - u.y) / (u.z - u.x); for j in 0...n { let t = Float(j) / Float(n); for s: Float in [-1, 1] { m.p.append(V3(s * B * 0.5, 0.055 * t * (1 - t) * 4 + (s * s) * -0.006, (t - 0.5) * L)); m.n.append(V3(0, 1, 0)); m.uv.append(SIMD2(u.x + (u.z - u.x) * t, s < 0 ? u.y : u.w)); m.f.append(SIMD4(1, 1, 1, 1)) } }
+                for j in 0..<n { let a = UInt32(j * 2); m.i += [a, a + 1, a + 3, a, a + 3, a + 2] }; r.append((Tiergestalt("feder_\(name)_\(k)", m, tafel: f.tafel), laenge))
+            }
+        }
+        satz[name] = r; return r
+    }
+    /// Der Schnabel reisst ein Bueschel aus: viel Kleingefieder und Dunen, ab und zu eine Schwungfeder
+    func zupfe(_ t: Tier, _ flug: Tiergestalt?, ort: V3, kurs: Float, ton: SIMD4<Float>, welt: Welt) {
+        let s = schnitt(t, flug), greif = t.vogel != nil || Tierdarsteller.greifart[t.art] != nil, koerper: Float = klemme(pow(t.kg / 0.5, 0.33), 0.35, 1.5), boden = welt.grund(ort.x, -ort.z, ort.y); var n = 3 + Int(z.f(0, 3.99)); if t.kg < 0.05 { n -= 1 }
+        for _ in 0..<n {
+            let w = kurs + z.f(-1, 1) * 2.2, was = z.f(0, 1), auf = z.f(0.25, 1.0), v = V3(sin(w) * z.f(0.3, 1.1), auf, -cos(w) * z.f(0.3, 1.1)), q = simd_quatf(angle: z.f(0, 6.28), axis: norm(V3(z.f(-1, 1), z.f(-1, 1), z.f(-1, 1) + 0.01)))
+            if was < 0.38 || s.isEmpty { federn.append(Feder(g: Federflug.daune, p: ort, v: v, lage: q, kreisel: V3(z.f(-3, 3), z.f(-3, 3), z.f(-3, 3)), sink: z.f(0.22, 0.36), gross: z.f(0.7, 1.3) * koerper, ton: SIMD4(1, 1, 1, 0), phase: z.f(0, 6), boden: boden)) }
+            else {
+                // Grosse Federn im Ganzen, Kleingefieder als kurze Federn derselben Zeichnung
+                let gr = was > 0.80, f = gr ? s[Int(z.f(0, Float(min(3, s.count)) - 0.01))] : s[s.count - 1 - Int(z.f(0, Float(min(2, s.count)) - 0.01))], klein: Float = greif ? 1 : f.l * z.f(0.24, 0.42); federn.append(Feder(g: f.g, p: ort, v: v, lage: q, kreisel: V3(z.f(-5, 5), z.f(-4, 4), z.f(-5, 5)), sink: gr ? z.f(0.65, 1.0) : z.f(0.35, 0.6), gross: gr ? (greif ? 1 : f.l * z.f(0.8, 1.05)) : klein, ton: ton, phase: z.f(0, 6), boden: boden))
+            }
+        }
+        if federn.count > 900 { federn.removeFirst(federn.count - 900) }
+    }
+    func lasse(_ r: Rest) { reste.append(r); if reste.count > 14 { reste.removeFirst() } }
+    func schritt(_ dt: Float, wind: V3, welt: Welt) {
+        guard dt > 0 else { return }
+        for i in federn.indices where !federn[i].ruht {
+            var f = federn[i]; f.phase += dt * 3.1; let h = max(0, f.p.y - f.boden), luft = wind * (0.18 + 0.5 * weich(0.2, 5, h)) + V3(sin(f.phase) * 0.35, 0, cos(f.phase * 0.8 + 1) * 0.35); let ziel = V3(luft.x, -f.sink * (1 + 0.35 * sin(f.phase * 1.7)), luft.z); f.v += (ziel - f.v) * min(1, dt * 3.4); f.p += f.v * dt
+            let w = laenge(f.kreisel); if w > 0.01 { f.lage = simd_quatf(angle: w * dt, axis: f.kreisel / w) * f.lage; let n = 1 / (f.lage.real * f.lage.real + (f.lage.imag * f.lage.imag).sum()).squareRoot(); f.lage = simd_quatf(ix: f.lage.imag.x * n, iy: f.lage.imag.y * n, iz: f.lage.imag.z * n, r: f.lage.real * n) }
+            if h < 0.6 || Int(f.phase * 8) % 4 == 0 { f.boden = welt.grund(f.p.x, -f.p.z, f.p.y + 0.3) }
+            if f.p.y < f.boden + 0.02 { f.p.y = f.boden + z.f(0.012, 0.05); let v = f.lage.act(V3(0, 0, 1)), dreh = atan2(v.x, v.z); f.lage = simd_quatf(angle: dreh, axis: [0, 1, 0]) * simd_quatf(angle: z.f(-0.16, 0.16), axis: [1, 0, 0]) * simd_quatf(angle: z.f(-0.2, 0.2) + (z.f(0, 1) < 0.3 ? .pi : 0), axis: [0, 0, 1]); f.ruht = true }
+            federn[i] = f
+        }
+    }
+    /// Alles, was in der Naehe zu sehen ist
+    func zeige(_ auge: V3, _ leg: (Tiergestalt, V3, simd_quatf, Float, (Int, Int, Float), SIMD4<Float>) -> Void) {
+        for f in federn where laenge(f.p - auge) < 70 { leg(f.g, f.p, f.lage, f.gross, (0, 0, 0), f.ton) }; for r in reste where laenge(r.ort - auge) < 250 { leg(r.g, r.ort, r.lage, r.gross, r.bild, r.ton) }
+    }
+}

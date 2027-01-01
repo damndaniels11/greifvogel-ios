@@ -15,6 +15,18 @@ final class Spiel {
     private(set) var zugriff: Int? = nil
     var balz: Balz, nest: Nest? = nil
     var horst: V3? { nest?.ort }
+    /// Eine Mahlzeit: Voegel werden erst gerupft, dann gefressen; Kleines schluckt der Vogel ganz
+    struct Mahl {
+        var i: Int, id: Int, dauer: Float, t: Float = 0, rupfbar: Bool, ganz: Bool, takt: Float = 0
+        /// Anteil gerupft und gefressen, 0...1
+        var rupf: Float { rupfbar ? min(1, t / (dauer * 0.58)) : 0 }
+        var frass: Float { let a = rupfbar ? dauer * 0.50 : 0; return max(0, min(1, (t - a) / (dauer - a))) }
+        /// Beim Schlucken wandert die Beute vom Fuss in den Schnabel
+        var schluck: Float { ganz ? max(0, min(1, (t / dauer - 0.25) / 0.75)) : 0 }
+    }
+    private(set) var mahl: Mahl? = nil
+    /// Zaehlt jedes Mal hoch, wenn der Schnabel Federn ausreisst, und wenn eine Beute verzehrt ist
+    private(set) var zupfer = 0, verzehrt: (nr: Int, tier: Tier)? = nil
     /// Laufende Arbeit: abbrechen, rupfen, scharren, einbauen, graben
     var arbeit: Float = 0, arbeitArt: TierArt? = nil, bauZeit: Float = 0, nestGemeldet = false
     private(set) var graben: Float = 0
@@ -23,7 +35,7 @@ final class Spiel {
     var meldung = "", meldungZeit: Float = 0, ereignis = 0
     var deckung: Float = 0, hassen: Float = 0, gehasst = false, versteckt = false, lauschen = false
     var ziele: [Ziel] = []
-    private var fressZeit: Float = 0, zeit: Float = 0, altSchlag = false, tragZeit: Float = 0, zugZeit: Float = 0, zugSperre: Float = 0, warnTag = -1, ruettelZeit: Float = 0, bestTempo: Float = 0, sprintFang = false, tiefWeg: Float = 0
+    private var zeit: Float = 0, altSchlag = false, tragZeit: Float = 0, zugZeit: Float = 0, zugSperre: Float = 0, warnTag = -1, ruettelZeit: Float = 0, bestTempo: Float = 0, sprintFang = false, tiefWeg: Float = 0
     private var wuerfel = Zufall(91)
     /// Landeplaetze im Umkreis: echte Aeste, Zaunpfaehle, Masten, Simse, Balken in offenen Scheunen
     var sitze: (V3, Float) -> [Sitz] = { _, _ in [] }
@@ -115,7 +127,7 @@ final class Spiel {
     /// Nur fuer Kontrollbilder und Tests: als saesse der Vogel schon auf diesem Platz
     func setzeAuf(_ q: Sitz) { sitzt = q.ort }
     /// Nur fuer Kontrollbilder und Tests: sofort zupacken
-    func greife(_ i: Int) { getragen = i; natur.tiere[i].tun = .gefangen; fressZeit = 8; graben = 0 }
+    func greife(_ i: Int) { getragen = i; natur.tiere[i].tun = .gefangen; graben = 0; mahl = nil }
     private func entscheide(_ i: Int, _ L: Float) {
         let t = natur.tiere[i], d = Tierdaten.alle[t.art]!; zugriff = nil; flug.fuehrung = nil
         // Erfolg haengt davon ab, ob die Beute ahnungslos war, wie schnell und aus welchem Winkel der Vogel kommt
@@ -127,10 +139,12 @@ final class Spiel {
         default: break
         }
         if abs(flug.quer) > 1.0 { p -= 0.08 }
-        if wuerfel.f(0, 1) > p { zugSperre = 1.1; flug.hochziehen(); melde("Knapp daneben"); if d.fliegt > 0 { natur.scheuche(i, flug.pos) } else if t.tun != .flieht, !Tierdaten.still.contains(t.art) { natur.tiere[i].tun = .flieht; natur.tiere[i].zeit = 4 }; return }
+        if wuerfel.f(0, 1) > p {
+            // Hinter fliegender Beute bleibt der Vogel dran und kann gleich noch einmal zugreifen, statt nach oben abzudrehen
+            if t.tun == .fliegt || t.tun == .singt { zugSperre = 0.5; flug.fuehrung = nil } else { zugSperre = 1.1; flug.hochziehen() }; melde("Knapp daneben"); if d.fliegt > 0 { natur.scheuche(i, flug.pos) } else if t.tun != .flieht, !Tierdaten.still.contains(t.art) { natur.tiere[i].tun = .flieht; natur.tiere[i].zeit = 4 }; return }
         if Tierdaten.stoff.contains(t.art) { fokus = nil; natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; ereignis += 1; flug.hochziehen(); melde("\(t.name) gegriffen – bring ihn zum Nest".replacingOccurrences(of: "ihn", with: t.art == .halm || t.art == .fetzen ? "sie" : "ihn")); return }
         gefangen += 1; ereignis += 1; fokus = nil; if art.stossart == .sprint, steuer.stoss || flug.v > art.vReise * 1.1 { sprintFang = true }
-        natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; fressZeit = 2.4 + min(5, t.kg * 5)
+        natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; mahl = nil
         let boden = t.y < welt.hoehe(t.x, t.n) + 0.6, leicht = t.kg <= art.traglast && !Tierdaten.still.contains(t.art)
         if t.kg < 0.007 { energie = min(1, energie + 0.04); getragen = nil; natur.neu(i, flug.pos); melde("\(t.name) im Flug gefressen"); flug.hochziehen(); return }
         if leicht { flug.hochziehen(); melde("\(t.name) gefangen! " + (gefangen == 1 ? "Lande, um zu fressen, oder bring sie dem Partner" : "")) }
@@ -143,10 +157,16 @@ final class Spiel {
         if flug.lage == .flug, natur.tiere[i].art == .wespennest { getragen = nil; natur.tiere[i].tun = .frisst; return }      // Abgeflogen, bevor die Waben frei lagen
         if flug.lage == .flug { tragZeit += dt; if tragZeit > 9, meldungZeit <= 0 { tragZeit = -20; melde("Lande, um zu fressen") }; return }
         // Wespennest: erst scharrt der Vogel die Erde weg, dann liegen die Waben frei
-        if natur.tiere[i].art == .wespennest { graben += dt / 13; natur.tiere[i].schlag = graben; if graben >= 1 { graben = 0; energie = min(1, energie + 0.22); natur.tiere[i].art = .wabe; natur.tiere[i].schlag = 0; fressZeit = 9; ereignis += 1; melde("Waben voller Larven! Friss hier oder flieg mit der Wabe zu deinem Partner") }; return }
+        if natur.tiere[i].art == .wespennest { graben += dt / 13; natur.tiere[i].schlag = graben; if graben >= 1 { graben = 0; energie = min(1, energie + 0.22); natur.tiere[i].art = .wabe; natur.tiere[i].schlag = 0; ereignis += 1; melde("Waben voller Larven! Friss hier oder flieg mit der Wabe zu deinem Partner") }; return }
         if balz.wartetAufBeute(self) { return }
-        fressZeit -= dt
-        if fressZeit < 0 { let d = natur.tiere[i]; energie = min(1, energie + max(0.05, min(0.85, d.kg / (0.19 * pow(art.masse, 0.7))))); getragen = nil; natur.neu(i, flug.pos); melde(energie > 0.95 ? "Satt" : "Gefressen – Energie aufgefüllt") }
+        var t = natur.tiere[i]
+        if mahl?.id != t.id || mahl?.i != i {
+            let rupfbar = t.vogel != nil || Tierdaten.federn.contains(t.art), ganz = !rupfbar && t.art != .wabe && t.art != .aas && t.kg < max(0.012, art.masse * (art.eule ? 0.16 : 0.05)), dauer: Float = ganz ? 3.2 : rupfbar ? 6 + min(11, t.kg * 14) : t.art == .wabe ? 9 : 4.5 + min(8, t.kg * 6)
+            mahl = Mahl(i: i, id: t.id, dauer: dauer, rupfbar: rupfbar, ganz: ganz); melde(rupfbar ? "Du rupfst: \(t.name)" : ganz ? "\(t.name) wird am Stück geschluckt" : "Du frisst: \(t.name)")
+        }
+        var m = mahl!; let vorher = m.frass; m.t += dt; m.takt += dt * (m.rupf < 1 && m.rupfbar ? 1.9 : 1.15); if m.takt >= 1 { m.takt -= 1; if m.rupfbar, m.rupf < 1 { zupfer += 1 } }; mahl = m
+        energie = min(1, energie + (m.frass - vorher) * max(0.05, min(0.85, t.kg / (0.19 * pow(art.masse, 0.7)))))
+        if m.t >= m.dauer { t.x = flug.pos.x; t.n = -flug.pos.z; t.y = flug.pos.y - art.steh; verzehrt = ((verzehrt?.nr ?? 0) + 1, t); mahl = nil; getragen = nil; natur.neu(i, flug.pos); melde(energie > 0.95 ? "Satt" : "Gefressen – Energie aufgefüllt") }
     }
 
     // MARK: Landen und Abheben

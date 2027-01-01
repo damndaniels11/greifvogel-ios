@@ -34,7 +34,9 @@ struct Flug {
         start = max(0, start - dt); var s = roh
         // Aus dem freien Stoss faengt sich der Vogel rechtzeitig ab, ausser man drueckt ihn bewusst nach unten
         let fang = 3 + v * v * (1 - cos(min(0, gamma))) / (max(3, art.maxLast) * 0.60 * Flug.g) + v * max(0, -sin(gamma)) * 0.42
-        if !s.stoss || agl > fang + 26 { abgefangen = false } else if s.y < 0.5, !jagdNah, agl < fang { abgefangen = true }
+        // Der Sprint jagt dicht ueber dem Boden hinter der Beute her: dort wird nur die Nase gerade gehalten, nie hochgezogen
+        if art.stossart == .sprint { abgefangen = false; let knapp = 1.0 + v * max(0, -sin(gamma)) * 0.5; if s.stoss, !jagdNah, agl < knapp { s.y = min(s.y, -0.04 - (knapp - agl) * 0.12) } }
+        else if !s.stoss || agl > fang + 26 { abgefangen = false } else if s.y < 0.5, !jagdNah, agl < fang { abgefangen = true }
         if abgefangen { s.stoss = false; if v > art.vReise || agl < fang { s.y = min(s.y, v > art.vMin + 3 ? -0.55 : -0.1) } }      // Schwung in Hoehe umsetzen
         klatsch = max(0, klatsch - dt); let sprint = s.stoss && art.stossart == .sprint, falt: Float = art.stossart == .falten ? 1 : art.stossart == .kippen ? 0.55 : 0
         if let f = fuehrung { gefuehrt(f, dt, art, welt); takten(dt, art, false); return }
@@ -64,13 +66,13 @@ struct Flug {
         // Stick gibt den Bahnwinkel vor; ohne Eingabe gleitet der Vogel mit bestem Gleitwinkel
         // Wer schlaegt, will Hoehe halten oder gewinnen: dann hebt sich die Ruhelage leicht ueber die Waagerechte
         trieb += ((schlag ? 1 : 0) - trieb) * k(3)
-        let vGleit = max(vMin + 1.6, art.vReise * 0.84), ruhe = misch(-0.085 + klemme((v - vGleit) * 0.022, -0.07, 0.06), 0.045, trieb)
+        let vGleit = max(vMin + 1.6, art.vReise * 0.84), ruhe = misch(-0.085 + klemme((v - vGleit) * 0.022, -0.07, 0.06), sprint ? 0 : 0.045, trieb)
         var ziel: Float = s.y >= 0 ? ruhe - s.y * 0.95 : ruhe - s.y * (0.80 - 0.10 * trieb)
         if angelegt > 0.3, s.stoss, art.stossart == .falten { ziel = min(ziel, art.vStoss > 55 ? -0.85 : -0.55) - max(0, s.y) * 0.5 } else if angelegt > 0.2, s.stoss { ziel = min(ziel, -0.45) - max(0, s.y) * 0.4 }
         let ab = weich(0, 0.5, start)
         ziel -= max(0, vMin + 1.2 - v) * 0.16 * (1 - ab)            // zu langsam: Nase sinkt von selbst
         ziel = misch(ziel, max(ziel, startWinkel - max(0, s.y) * 0.3), ab)
-        if selbst && agl < 3.5 { ziel = max(ziel, 0.05 + (3.5 - agl) * 0.05) }
+        if selbst && agl < 3.5 && !sprint { ziel = max(ziel, 0.05 + (3.5 - agl) * 0.05) }
         ziel = klemme(ziel, -1.35, 0.9)
 
         let n = klemme((v * 4.4 * (ziel - gamma) / Flug.g + cos(gamma)) / max(0.2, cos(quer)), -1.2, art.maxLast)

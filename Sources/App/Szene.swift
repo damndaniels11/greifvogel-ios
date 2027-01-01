@@ -43,7 +43,7 @@ final class Szene: NSObject, ObservableObject {
         let t0 = Date(), w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), wd = Weide.lies(Lader.roh("zaun")), r = Landschaft(welt: w); weiden = wd; melde(0.03, "Zeichenwege werden übersetzt"); let z = Zeichner(); himmel.lade()
         print("LADE Zeichner", Date().timeIntervalSince(t0)); w.gebaeude = r.gebaeude; w.bauten = Bauten(Lader.roh("bau")); r.baue { p, t in print("LADE", t, Date().timeIntervalSince(t0)); self.melde(0.06 + p * 0.66, t) }; melde(0.74, "Tiere kommen ins Revier")
         var l = Leser(Lader.roh("maus")); let np = l.u32(), ni = l.u32(), a = l.feld(Float.self, np * 3), n = l.feld(Float.self, np * 3), u = l.feld(Float.self, np * 2), fe = l.feld(Float.self, np * 3), i = l.feld(UInt32.self, ni); var m = Netz()
-        for k in 0..<np { m.p.append([a[k * 3], a[k * 3 + 2], -a[k * 3 + 1]]); m.n.append([n[k * 3], n[k * 3 + 2], -n[k * 3 + 1]]); m.uv.append([u[k * 2], 1 - u[k * 2 + 1]]); m.f.append([fe[k * 3], fe[k * 3 + 1], fe[k * 3 + 2], 1]) }; m.i = i
+        for k in 0..<np { m.p.append([-a[k * 3], a[k * 3 + 2], a[k * 3 + 1]]); m.n.append([-n[k * 3], n[k * 3 + 2], n[k * 3 + 1]]); m.uv.append([u[k * 2], 1 - u[k * 2 + 1]]); m.f.append([fe[k * 3], fe[k * 3 + 1], fe[k * 3 + 2], 1]) }; m.i = i
         let td = Tierdarsteller(maus: Tiergestalt("maus", m, tafel: Grafik.bild("maus"))); melde(0.80, "Federn werden sortiert")
         let s = neuesSpiel(w, r, wahl); td.greifeAnlegen(s.natur.tiere); let form = Vogelform.fuer(wahl.id, fein: true), v = Vogel(form, sitzt: true), p = Vogel(form, sitzt: false, saat: 23); print("LADE fertig", Date().timeIntervalSince(t0)); melde(0.90, "Letzter Blick ins Revier")
         DispatchQueue.main.async { [self] in revier = r; tiere = td; marken.linien = r.linien; einsetzen(s, v, p); kameraSetzen(); pause = demo == nil; zeichner = z }
@@ -96,14 +96,27 @@ final class Szene: NSObject, ObservableObject {
         let blick = s.fokus.map { s.natur.tiere[$0].ort } ?? (f.lage != .flug && b.da(s) && laenge(b.vogel.pos - f.pos) < 40 && !vorschau ? b.vogel.pos : nil), da = b.da(s) && !vorschau && laenge(b.vogel.pos - kamPos) < 1300
         let h = vogel.bewegung.schritt(f, dt, erregt: erregt, ziel: vorschau ? nil : zupft(s, f) ?? blick, mantelt: f.lage == .boden && s.getragen != nil && !vorschau, ruft: weich(0.6, 1, b.erregt) * (f.lage == .flug ? 0 : 1), traegt: beute != nil ? min(1, 0.30 + 1.6 * kg / s.art.masse) : stoff ? 0.35 : 0); vogel.sichtbar = true; partner.sichtbar = da; partner.gross = b.groesse
         if da { let h2 = partner.bewegung.schritt(b.vogel, dt, erregt: max(b.erregt, 0.0), ziel: f.pos, mantelt: false), v = vogel!, p = partner!; DispatchQueue.concurrentPerform(iterations: 2) { $0 == 0 ? v.rechne(h) : p.rechne(h2) } } else { vogel.rechne(h) }
-        fluegelwind += ((f.lage == .flug && !vorschau ? f.schlagKraft * weich(4, 1, s.hoeheUeberGrund) : 0) - fluegelwind) * min(1, echt * 6); kameraFuehren(vorschau ? echt : dt, s, f); himmel.stelle(s.lauf, eule: s.art.eule); nester(s); tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, dt: probeHalt ? 0 : dt, fang: vogel.fang, kurs: f.kurs, blick: f.pos, haengt: haengt, hub: hub)
+        fluegelwind += ((f.lage == .flug && !vorschau ? f.schlagKraft * weich(4, 1, s.hoeheUeberGrund) : 0) - fluegelwind) * min(1, echt * 6); kameraFuehren(vorschau ? echt : dt, s, f); himmel.stelle(s.lauf, eule: s.art.eule); nester(s); tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, dt: probeHalt ? 0 : dt, fang: vogel.fang(stoff ? 0.02 : kg), kurs: f.kurs, blick: f.pos, haengt: haengt, hub: hub, mahl: s.mahl, schnabel: vogel.schnabel); rupfung(s, f, echt)
         marken.liste.removeAll(keepingCapacity: true); if !vorschau { markiere(s, dt); landeplatz(s, echt) }
     }
     /// Beim Abbrechen, Scharren, Einbauen und Graben arbeitet der Kopf nach unten und ruckt wieder hoch
     private func zupft(_ s: Spiel, _ f: Flug) -> V3? {
-        guard f.lage != .flug, s.arbeit > 0 || s.bauZeit > 0 || s.graben > 0 else { return nil }; let t = sin(zeit * (s.graben > 0 ? 7 : 5)), v = V3(sin(f.kurs), 0, -cos(f.kurs)); return f.pos + v * 0.35 + V3(cos(f.kurs), 0, sin(f.kurs)) * (0.12 * sin(zeit * 2.3)) + V3(0, -0.42 + 0.30 * t, 0)
+        if f.lage != .flug, let m = s.mahl { return mahlzeit(f, m) }; guard f.lage != .flug, s.arbeit > 0 || s.bauZeit > 0 || s.graben > 0 else { return nil }; let t = sin(zeit * (s.graben > 0 ? 7 : 5)), v = V3(sin(f.kurs), 0, -cos(f.kurs)); return f.pos + v * 0.35 + V3(cos(f.kurs), 0, sin(f.kurs)) * (0.12 * sin(zeit * 2.3)) + V3(0, -0.42 + 0.30 * t, 0)
     }
-    private var hub: Float = 0
+    /// Wohin der Kopf beim Fressen zielt: hinunter zur Beute, dann ruckt er mit dem Bueschel oder Bissen hoch. Beim Schlucken streckt er sich nach oben
+    private func mahlzeit(_ f: Flug, _ m: Spiel.Mahl) -> V3 {
+        let v = V3(sin(f.kurs), 0, -cos(f.kurs)), r = V3(cos(f.kurs), 0, sin(f.kurs)), g = f.steh
+        if m.ganz, m.schluck > 0.2 { return f.pos + v * 0.5 + V3(0, 0.10 + 0.22 * weich(0.2, 0.6, m.schluck) + 0.05 * sin(m.t * 9), 0) }
+        // takt 0...0.55 hinunter, bei 1 ruckt der Kopf hoch
+        let t = m.takt, ab = weich(0, 0.35, t) * weich(1, 0.86, t); return f.pos + v * (0.30 + 0.10 * (1 - ab)) + r * (0.06 * sin(m.t * 1.3)) + V3(0, -0.10 - (0.55 + g) * ab, 0)
+    }
+    private var hub: Float = 0, zupferAlt = 0, verzehrtAlt = 0
+    /// Federn fliegen auf, sobald der Schnabel zieht; nach der Mahlzeit bleibt die Rupfung zurueck
+    private func rupfung(_ s: Spiel, _ f: Flug, _ dt: Float) {
+        if s.zupfer != zupferAlt { zupferAlt = s.zupfer; if zupferAlt > 0, let i = s.getragen { tiere.zupfe(s.natur.tiere[i], (vogel.schnabel + vogel.fang(0.5)) * 0.5, kurs: f.kurs, welt: s.welt) } }
+        if let v = s.verzehrt { if v.nr != verzehrtAlt { verzehrtAlt = v.nr; tiere.rest(v.tier, kurs: f.kurs, welt: s.welt) } } else { verzehrtAlt = 0 }
+        tiere.flocken.schritt(pause || probeHalt ? 0 : dt, wind: s.welt.wind, welt: s.welt)
+    }
     private var altOrte: [V3] = [], altMitte = V3(-9999, 0, 0)
     /// Nester in der Landschaft: das eigene waechst mit jedem Teil, dazu alte Kraehennester und Papiernester in den Scheunen
     private func nester(_ s: Spiel) {

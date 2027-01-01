@@ -18,9 +18,9 @@ final class Rufe {
 
 /// Windrauschen, Fluegelschlag und Stimmen, direkt erzeugt und im Raum verteilt
 final class Ton {
-    fileprivate struct Spur { var noten: [Note] = [], t: Float = 0, ende: Float = 0, l: Float = 0, r: Float = 0, phase: Float = 0, tief: Float = 0; var an = false; var p: UnsafePointer<Float>? = nil, n = 0, i = 0, dumpf: Float = 1 }
+    fileprivate struct Spur { var noten: [Note] = [], t: Float = 0, ende: Float = 0, l: Float = 0, r: Float = 0, phase: Float = 0, tief: Float = 0; var an = false; var p: UnsafePointer<Float>? = nil, n = 0, i = 0, dumpf: Float = 1, eigen = false, blende: Float = 1 }
     private let maschine = AVAudioEngine(); private var spuren = [Spur](repeating: Spur(), count: 10), warte = [(Spur)](), riegel = NSLock()
-    private var laut: Float = 0, hell: Float = 0.1, schlag: Float = 0, phase: Float = 0, leise: Float = 1, naechster: Float = 5, kraehen: Float = 0, umgebung: Float = 3, grillen: Float = 1, summ: Float = 0, summIst: Float = 0, summSeite: Float = 0
+    private var laut: Float = 0, hell: Float = 0.1, schlag: Float = 0, phase: Float = 0, leise: Float = 1, naechster: Float = 5, kraehen: Float = 0, umgebung: Float = 3, grillen: Float = 1, summ: Float = 0, summIst: Float = 0, summSeite: Float = 0, still = false, sass = false
     func start() {
         try? AVAudioSession.sharedInstance().setCategory(.ambient); try? AVAudioSession.sharedInstance().setActive(true)
         let rate = maschine.outputNode.outputFormat(forBus: 0).sampleRate; guard rate > 0, let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { return }
@@ -32,7 +32,7 @@ final class Ton {
                 saat = saat &* 1664525 &+ 1013904223; let r = Float(Int32(bitPattern: saat)) / 2147483648
                 a += (r - a) * s.hell; b += (a - b) * s.hell; let wisch = s.schlag * max(0, sin(s.phase * 6.2832)) * s.leise; l += (s.laut * (1 + wisch * 2.2) - l) * 0.002
                 var x = b * l, y = b * l
-                for k in 0..<10 where s.spuren[k].an { let v = s.spuren[k].naechste(dt, r); x += v * s.spuren[k].l; y += v * s.spuren[k].r }
+                for k in 0..<10 where s.spuren[k].an { if s.still, s.spuren[k].eigen { s.spuren[k].blende -= dt * 7; if s.spuren[k].blende <= 0 { s.spuren[k].an = false; continue } }; let v = s.spuren[k].naechste(dt, r) * s.spuren[k].blende; x += v * s.spuren[k].l; y += v * s.spuren[k].r }
                 // Wespen: mehrere leicht verstimmte Fluegelschlaege um 200 Hz
                 s.summIst += (s.summ - s.summIst) * 0.0004
                 if s.summIst > 0.0005 { wz += dt; w0 += 196 * dt; w1 += (227 + 9 * sin(wz * 5)) * dt; w2 += (243 + 14 * sin(wz * 3.1)) * dt; if w0 > 1 { w0 -= 1 }; if w1 > 1 { w1 -= 1 }; if w2 > 1 { w2 -= 1 }; let q = ((w0 - 0.5) * (0.6 + 0.4 * sin(wz * 7)) + (w1 - 0.5) * (0.6 + 0.4 * sin(wz * 4.3 + 1)) + (w2 - 0.5) * (0.5 + 0.5 * sin(wz * 2.7 + 2))) * s.summIst; x += q * (1 - max(0, s.summSeite) * 0.6); y += q * (1 + min(0, s.summSeite) * 0.6) }
@@ -44,16 +44,18 @@ final class Ton {
     }
     func mische(_ f: Flug, _ a: Art) { let v = min(1, f.v / 36), sturz = weich(30, 80, f.v); laut = f.lage == .flug ? 0.22 + v * v * 2.2 + sturz * 3 : 0.11; hell = 0.03 + v * 0.18 + sturz * 0.2; schlag = f.schlagKraft; phase = f.schlagPhase; leise = a.eule ? 0.06 : 1 }
     /// Laesst eine Stimme an einem Ort erklingen; gehoert wird vom Vogel mit Kurs `kurs`. Die Aufnahme hat Vorrang, nur wo es keine gibt, wird der Ruf nachgebildet
-    func stimme(_ id: String, weib: Bool = false, _ staerke: Float, von: V3? = nil, ohr: V3 = V3(0, 0, 0), kurs: Float = 0) {
+    func stimme(_ id: String, weib: Bool = false, _ staerke: Float, von: V3? = nil, ohr: V3 = V3(0, 0, 0), kurs: Float = 0, eigen: Bool = false) {
         var s = Spur(), g = staerke, seite: Float = 0, fern: Float = 0; if let q = Rufe.da.hole(id + (weib ? "_w" : "_m")) ?? Rufe.da.hole(id) ?? Rufe.da.hole(id + (weib ? "_m" : "_w")) { s.p = q.0; s.n = q.1; g *= 1.5 } else { let n = Stimme.ruf(id, weib: weib); guard !n.isEmpty else { return }; s.noten = n; s.ende = n.map { $0.t + $0.d }.max()! }
         if let p = von { let d = p - ohr, L = laenge(d); fern = L; g *= 28 / max(28, L); seite = L > 1 ? sin(atan2(d.x, -d.z) - kurs) * min(1, L / 12) : 0 }
         // Ferne Rufe klingen dumpfer: die Luft schluckt die hohen Toene zuerst
-        s.dumpf = 1 / (1 + max(0, fern - 30) * 0.006); if g < 0.008 { return }; s.l = g * (1 - 0.65 * max(0, seite)); s.r = g * (1 - 0.65 * max(0, -seite)); s.an = true; riegel.lock(); if warte.count < 6 { warte.append(s) }; riegel.unlock()
+        s.dumpf = 1 / (1 + max(0, fern - 30) * 0.006); if g < 0.008 { return }; s.l = g * (1 - 0.65 * max(0, seite)); s.r = g * (1 - 0.65 * max(0, -seite)); s.an = true; s.eigen = eigen; riegel.lock(); if warte.count < 6 { warte.append(s) }; riegel.unlock()
     }
     /// Spieler, Partner und die Tiere ringsum
     func stimmen(_ s: Spiel, _ dt: Float) {
         let f = s.flug, b = s.balz
-        if b.spielerRuft > 0 { stimme(b.spielerRuft == 3 ? "klatsch" : s.art.id, 0.34); b.spielerRuft = 0 }
+        // Wer im Sitzen ruft und dann abfliegt, bricht den Ruf ab
+        let sitzt = f.lage != .flug; if sass, !sitzt { still = true }; sass = sitzt
+        if b.spielerRuft > 0 { still = false; stimme(b.spielerRuft == 3 ? "klatsch" : s.art.id, 0.34, eigen: true); b.spielerRuft = 0 }
         if b.partnerRuft > 0 { stimme(s.art.id, weib: true, 0.5, von: b.vogel.pos, ohr: f.pos, kurs: f.kurs); b.partnerRuft = 0 }
         kraehen -= dt; if s.gehasst, kraehen < 0, let t = s.natur.tiere.filter({ $0.tun == .hasst }).randomElement() { kraehen = Float.random(in: 0.8...1.9); stimme("kraehe_hass", 0.3, von: t.ort, ohr: f.pos, kurs: f.kurs) }
         umgebungstoene(s, dt); naechster -= dt; guard naechster < 0 else { return }; naechster = Float.random(in: 2.2...5)
