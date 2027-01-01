@@ -178,11 +178,12 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         switch f.lage {
         case .flug:
             let r = f.richtung; let ab = misch(2.55, 2.15, f.angelegt) * gr
-            ziel = f.pos - norm(vor * 0.75 + r * 0.45) * ab + V3(0, misch(0.80, 0.66, f.angelegt) * gr, 0); blick = f.pos + r * 5 + V3(0, 0.15, 0); fov = 60 + f.angelegt * 10 + weich(14, 30, f.v) * 8
-            if f.ruetteln > 0.05 { let q = weich(0.2, 0.9, f.ruetteln); ziel = ziel * (1 - q) + (f.pos - vor * 1.8 * gr + V3(0, 1.15 * gr, 0)) * q; blick = blick * (1 - q) + (f.pos + vor * 16 - V3(0, max(6, s.hoeheUeberGrund * 0.62), 0)) * q; fov = misch(fov, 42, q) }
+            let hint: V3 = norm(vor * 0.75 + r * 0.45) * ab, hoch: Float = misch(0.80, 0.66, f.angelegt) * gr; ziel = f.pos - hint; ziel.y += hoch; blick = f.pos + r * 5; blick.y += 0.15; fov = 60 + f.angelegt * 10 + weich(14, 30, f.v) * 8
+            if f.ruetteln > 0.05 { let q = weich(0.2, 0.9, f.ruetteln); var zr: V3 = f.pos - vor * (1.8 * gr); zr.y += 1.15 * gr; var br: V3 = f.pos + vor * 16; br.y -= max(6, s.hoeheUeberGrund * 0.62); ziel += (zr - ziel) * q; blick += (br - blick) * q; fov = misch(fov, 42, q) }
             // Mit Fokus schwenkt der Blick zur Beute, der Vogel bleibt im Bild
-            if let b = beute { let d = b - f.pos, e = abs(winkel(atan2(d.x, -d.z) - f.kurs)), q = weich(1.3, 0.5, e) * (s.stoesst ? 0.75 : misch(0.42, 0.7, f.ruetteln)); blick = blick * (1 - q) + (f.pos + norm(d) * max(6, min(laenge(d), 30))) * q }
-        default: ziel = f.pos - vor * 1.35 * gr + V3(cos(f.kurs), 0, sin(f.kurs)) * 0.75 * gr + V3(0, 0.36 * gr, 0); blick = f.pos + vor * 3 + V3(0, 0.05, 0); fov = 56; if let b = beute { blick = blick * 0.5 + (f.pos + norm(b - f.pos) * 3) * 0.5 }
+            if let b = beute { let d = b - f.pos, e = abs(winkel(atan2(d.x, -d.z) - f.kurs)), q = weich(1.3, 0.5, e) * (s.stoesst ? 0.75 : misch(0.42, 0.7, f.ruetteln)); let weit: Float = max(6, min(laenge(d), 30)), zb: V3 = f.pos + norm(d) * weit; blick += (zb - blick) * q }
+        default:
+            let seite = V3(cos(f.kurs), 0, sin(f.kurs)); ziel = f.pos - vor * (1.35 * gr); ziel += seite * (0.75 * gr); ziel.y += 0.36 * gr; blick = f.pos + vor * 3; blick.y += 0.05; fov = 56; if let b = beute { let zb: V3 = f.pos + norm(b - f.pos) * 3; blick = (blick + zb) * 0.5 }
         }
         kamPos += (f.pos - letztePos) * (f.lage == .flug ? 1 : 0); letztePos = f.pos
         kamPos += (ziel - kamPos) * k; kamBlick += (f.pos - letzterBlick); letzterBlick = f.pos; kamBlick += (blick - kamBlick) * (1 - exp(-dt * 9)); kamFov += (fov - kamFov) * k

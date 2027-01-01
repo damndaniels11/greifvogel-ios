@@ -43,7 +43,8 @@ final class Linien {
     private static let holz = SIMD4<Float>(0.215, 0.165, 0.115, 1), hell = SIMD4<Float>(0.40, 0.34, 0.26, 1), stahl = SIMD4<Float>(0.30, 0.32, 0.33, 1)
     /// Balken von a nach b mit rechteckigem Querschnitt
     private func balken(_ m: inout Netz, _ a: V3, _ b: V3, _ br: Float, _ h: Float, _ f: SIMD4<Float>, oben: V3 = V3(0, 1, 0), uvx: Float = 0, deckel: Bool = true) {
-        let d = norm(b - a), s = norm(V3(d.y * oben.z - d.z * oben.y, d.z * oben.x - d.x * oben.z, d.x * oben.y - d.y * oben.x)), o = norm(V3(s.y * d.z - s.z * d.y, s.z * d.x - s.x * d.z, s.x * d.y - s.y * d.x)), e = [s * (br / 2) - o * (h / 2), s * (br / 2) + o * (h / 2), o * (h / 2) - s * (br / 2), -(s * (br / 2)) - o * (h / 2)], L = laenge(b - a), n = [s, o, -s, -o]
+        func kreuz(_ u: V3, _ v: V3) -> V3 { let x: Float = u.y * v.z - u.z * v.y, y: Float = u.z * v.x - u.x * v.z, z: Float = u.x * v.y - u.y * v.x; return V3(x, y, z) }
+        let d: V3 = norm(b - a), s: V3 = norm(kreuz(d, oben)), o: V3 = norm(kreuz(s, d)), sb: V3 = s * (br / 2), oh: V3 = o * (h / 2), e: [V3] = [sb - oh, sb + oh, oh - sb, V3(0, 0, 0) - sb - oh], L = laenge(b - a), n: [V3] = [s, o, V3(0, 0, 0) - s, V3(0, 0, 0) - o]
         for k in 0..<4 { let p = e[k], q = e[(k + 1) % 4]; m.viereck(a + p, b + p, b + q, a + q, n[k], [SIMD2(uvx, 0), SIMD2(uvx, L), SIMD2(uvx + 0.12, L), SIMD2(uvx + 0.12, 0)], f) }
         if deckel { m.viereck(b + e[0], b + e[1], b + e[2], b + e[3], d, [SIMD2(uvx, 0), SIMD2(uvx + 0.1, 0), SIMD2(uvx + 0.1, 0.1), SIMD2(uvx, 0.1)], f) }
     }
