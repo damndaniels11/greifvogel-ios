@@ -3,6 +3,8 @@ import Foundation
 struct Steuer {
     var x: Float = 0, y: Float = 0          // Stick: rechts = Rechtskurve, oben = Nase runter
     var schlag = false, stoss = false, ruettel = false
+    /// Zu Fuss: gewuenschte Laufrichtung in der Welt (Ost, Nord), Laenge 0...1
+    var gang = SIMD2<Float>(0, 0)
 }
 
 enum Lage { case flug, ansitz, boden }
@@ -21,6 +23,8 @@ struct Flug {
     var start: Float = 0, startWinkel: Float = 0.4          // Abflug: der Vogel schlaegt von selbst und steigt weg
     var steh: Float = 0.177, fuehrung: Fuehrung? = nil, weg: [V3] = [], bremse: Float = 0, selbst = false
     var abgefangen = false, jagdNah = false, hatz: Float = 0, klatsch: Float = 0, vMax: Float = 0        // Beute dicht voraus; Fluegelklatschen in der Balz; Spitzentempo im Stoss
+    /// Zu Fuss: Tempo, Takt der Beine, seitliches Trippeln auf dem Ast, Huepfer 0...1
+    var gehV: Float = 0, gehPhase: Float = 0, seitwaerts: Float = 0, huepf: Float = 0
     static let g: Float = 9.81, rho: Float = 1.2
 
     init(pos: V3, kurs: Float) { self.pos = pos; self.kurs = kurs }
@@ -143,7 +147,7 @@ struct Flug {
     /// Abflug: vom Boden mit kraeftigen Schlaegen steil weg, vom Ansitz nach vorn abgleiten
     mutating func abheben(_ art: Art = .bussard) {
         guard lage != .flug else { return }
-        vMax = 0; let boden = lage == .boden; lage = .flug; v = art.vMin + (boden ? 0.4 : 0.8); gamma = boden ? 0.45 : 0.05; startWinkel = boden ? 0.46 : 0.14; start = boden ? 2.6 : 1.3
+        vMax = 0; gehV = 0; seitwaerts = 0; huepf = 0; let boden = lage == .boden; lage = .flug; v = art.vMin + (boden ? 0.4 : 0.8); gamma = boden ? 0.45 : 0.05; startWinkel = boden ? 0.46 : 0.14; start = boden ? 2.6 : 1.3
         pos.y += boden ? 0.25 : 0.12; schlagKraft = 1; angelegt = 0; trieb = 1; ruetteln = 0; fuehrung = nil; weg = []; bremse = 0
     }
     mutating func hochziehen() { fuehrung = nil; weg = []; start = 1.5; startWinkel = 0.30; gamma = max(gamma, 0.05); v = klemme(v, 7.5, 13); schlagKraft = 1; trieb = 1 }

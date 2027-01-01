@@ -23,6 +23,8 @@ struct Haltung {
     var einzug: Float = 0
     /// Knicks im Sitzen: so viele Meter sinkt der Rumpf, die Fuesse bleiben stehen und die Beine beugen sich. `neigung`: Aufrichtung des Rumpfs
     var knicks: Float = 0, neigung: Float = 0
+    /// Schritt je Bein beim Laufen, in Metern: nach vorn, angehoben, zur Seite
+    var tritt = [SIMD3<Float>(0, 0, 0), SIMD3<Float>(0, 0, 0)]
     /// Federohren: 0 angelegt ... 1 aufgestellt
     var ohr: Float = 0
 }
@@ -155,8 +157,8 @@ struct Gefieder {
     /// Richtung der Zehen im Stand: innen, Mitte, aussen, hinten
     func zehe(_ i: Int, _ s: Float) -> SIMD3<Float> { let w: [Float] = [-0.62, 0.02, 0.66, .pi]; return [sin(w[i]) * s, 0, -cos(w[i])] }
     /// Beinwinkel, wenn der Rumpf um `tief` sinkt und der Fuss an seinem Platz bleibt
-    private func gebeugt(_ p: SIMD4<Float>, _ tief: Float, _ neigung: Float) -> SIMD4<Float> {
-        guard tief > 0.0002 else { return p }; let S = m.schenkel, L = m.lauf, t1 = p.x, t2 = p.x + p.y; var y = -S * cos(t1) - L * cos(t2) + cos(neigung) * tief, z = S * sin(t1) + L * sin(t2) - sin(neigung) * tief
+    private func gebeugt(_ p: SIMD4<Float>, _ tief: Float, _ neigung: Float, _ vor: Float = 0) -> SIMD4<Float> {
+        guard abs(tief) + abs(vor) > 0.0002 else { return p }; let S = m.schenkel, L = m.lauf, t1 = p.x, t2 = p.x + p.y; var y = -S * cos(t1) - L * cos(t2) + cos(neigung) * tief - sin(neigung) * vor, z = S * sin(t1) + L * sin(t2) - sin(neigung) * tief - cos(neigung) * vor
         var D = (y * y + z * z).squareRoot(); let kurz = abs(S - L) + 0.06 * (S + L); if D < kurz { y *= kurz / D; z *= kurz / D; D = kurz }; D = min(D, (S + L) * 0.999); let phi = atan2(z, -y), sg: Float = p.y < 0 ? -1 : 1, a = acos(klemme((S * S + D * D - L * L) / (2 * S * D), -1, 1)), b = acos(klemme((L * L + D * D - S * S) / (2 * L * D), -1, 1))
         let n1 = phi - a * sg, n2 = phi + b * sg; return SIMD4(n1, n2 - n1, t2 + p.z - n2, p.w)
     }
@@ -171,8 +173,8 @@ struct Gefieder {
         if let q = h.kopfQ { let a = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), q, 0.45); r[1] = um(o[1], a, gross); r[2] = r[1] * um(o[2], a.inverse * q) } else { r[1] = um(o[1], kq(0.45), gross); r[2] = r[1] * um(o[2], kq(0.55)) }
         for i in 0..<2 { r[25 + i] = r[2] * um(o[25 + i], simd_quatf(angle: (1 - h.ohr) * 1.18, axis: [1, 0, 0]) * simd_quatf(angle: (1 - h.ohr) * (i == 0 ? 0.25 : -0.25), axis: [0, 0, 1])) }
         for i in 0..<2 {
-            let b = 3 + i * 11, s: Float = i == 0 ? 1 : -1, p = gebeugt(h.bein[i], h.knicks, h.neigung), x = SIMD3<Float>(1, 0, 0)
-            r[b] = um(o[b], simd_quatf(angle: -p.x, axis: x), 1 - 0.34 * h.einzug - 0.46 * weich(0.6, 1, h.einzug)); r[b].columns.3 += SIMD4(-s * 0.08, m.eule ? -0.06 : 0.06, -0.42, 0) * (h.einzug * m.rumpf); r[b + 1] = r[b] * um(o[b + 1], simd_quatf(angle: -p.y, axis: x)); r[b + 2] = r[b + 1] * um(o[b + 2], simd_quatf(angle: -p.z, axis: x))
+            let b = 3 + i * 11, s: Float = i == 0 ? 1 : -1, tr = h.tritt[i], p = gebeugt(h.bein[i], h.knicks + tr.y, h.neigung, tr.x), x = SIMD3<Float>(1, 0, 0), seit = simd_quatf(angle: klemme(tr.z / max(0.01, m.schenkel + m.lauf), -0.5, 0.5), axis: [0, 0, 1])
+            r[b] = um(o[b], seit * simd_quatf(angle: -p.x, axis: x), 1 - 0.34 * h.einzug - 0.46 * weich(0.6, 1, h.einzug)); r[b].columns.3 += SIMD4(-s * 0.08, m.eule ? -0.06 : 0.06, -0.42, 0) * (h.einzug * m.rumpf); r[b + 1] = r[b] * um(o[b + 1], simd_quatf(angle: -p.y, axis: x)); r[b + 2] = r[b + 1] * um(o[b + 2], simd_quatf(angle: -p.z, axis: x))
             // Hosen: im Sitzen dicker, ohne Lauf und Fuss mitzuvergroessern
             if h.plus > 0.01 { var g = matrix_identity_float4x4; let k = 1 + 0.24 * h.plus; g.columns.0.x = k; g.columns.2.z = k; g.columns.3 = [o[b].x * (1 - k), 0, o[b].z * (1 - k), 1]; r[b] = r[b] * g }
             for z in 0..<4 { let d = zehe(z, s), ax = simd_normalize(simd_cross(d, [0, -1, 0])); r[b + 3 + z * 2] = r[b + 2] * um(o[b + 3 + z * 2], simd_quatf(angle: p.w * 0.95 - 0.10, axis: ax)); r[b + 4 + z * 2] = r[b + 3 + z * 2] * um(o[b + 4 + z * 2], simd_quatf(angle: p.w * 1.15, axis: ax)) }

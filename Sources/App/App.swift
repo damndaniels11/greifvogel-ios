@@ -148,13 +148,13 @@ struct Anzeige: View {
     private var sitzt: Bool { e.bearbeiten ? e.sitzen : s.stand.lage != .flug }
     private func lenke(_ v: CGSize) {
         func f(_ a: CGFloat) -> Float { let x = Float(a); return abs(x) < 0.06 ? 0 : x * abs(x) * 0.45 + x * 0.55 }
-        let k = Float(e.w.stick); s.steuer.x = max(-1, min(1, f(v.width) * k)); s.steuer.y = max(-1, min(1, f(-v.height) * k * (e.w.umgekehrt ? -1 : 1)))
+        let k = Float(e.w.stick); s.steuer.x = max(-1, min(1, f(v.width) * k)); s.steuer.y = max(-1, min(1, f(-v.height) * k * (e.w.umgekehrt ? -1 : 1))); s.gehStick = SIMD2(Float(v.width), Float(-v.height))
     }
     private func inhalt(_ h: Stand) -> some View {
         ZStack {
             // Rechte Haelfte: Beute oder Landeplatz antippen. Linke Haelfte: Stick
             Color.white.opacity(0.001).onTapGesture(coordinateSpace: .global) { s.tippe($0) }
-                .simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onChanged { d in if e.w.umschauen { s.umschauen(d.translation, e.w.schau) } }.onEnded { _ in s.umschauenEnde() }).allowsHitTesting(!e.bearbeiten)
+                .simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onChanged { d in if e.w.umschauen || sitzt { s.umschauen(d.translation, e.w.schau) } }.onEnded { _ in s.umschauenEnde() }).allowsHitTesting(!e.bearbeiten)
             Stick { lenke($0) }
             anzeigen(h).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 3)
             if !h.meldung.isEmpty { VStack { Text(h.meldung).font(.headline).multilineTextAlignment(.center).frame(maxWidth: 620).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.vertical, 9).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18)); Spacer() }.padding(.top, 62).foregroundStyle(.white).allowsHitTesting(false) }
@@ -163,7 +163,7 @@ struct Anzeige: View {
     }
     @ViewBuilder private func anzeigen(_ h: Stand) -> some View {
         if e.w.werte || e.bearbeiten { werte(h).allowsHitTesting(e.bearbeiten).anzeige("werte", .topLeading, 44, 22) }
-        if e.w.karte || e.bearbeiten { Karte(ort: h.ort, kurs: h.kurs, partner: h.partnerOrt, horst: h.horstOrt).allowsHitTesting(e.bearbeiten).anzeige("karte", .topLeading, 44, 158) }
+        if e.w.karte || e.bearbeiten { Karte(ort: h.ort, kurs: h.kurs, partner: h.partnerOrt, horst: h.horstOrt, brut: h.brutOrte).allowsHitTesting(e.bearbeiten).anzeige("karte", .topLeading, 44, 158) }
         uhr(h).allowsHitTesting(e.bearbeiten).anzeige("uhr", .topTrailing, -102, 26)
         if e.w.ziele || e.bearbeiten { ziele(h).allowsHitTesting(e.bearbeiten).anzeige("ziele", .topTrailing, -44, 74) }
         if e.w.fps || e.bearbeiten { Text("\(h.bildrate) fps").font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(h.bildrate * 10 >= s.bilderZiel * 9 ? .green : .orange).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.45), in: Capsule()).allowsHitTesting(e.bearbeiten).anzeige("fps", .top, 0, 14) }
@@ -213,20 +213,22 @@ struct Anzeige: View {
 }
 /// Rundkarte: 1,4 km Umkreis, Flugrichtung oben
 struct Karte: View, Equatable {
-    let ort: SIMD2<Float>, kurs: Float, partner: SIMD2<Float>?, horst: SIMD2<Float>?; private static let bild = Lader.bild("karte")
+    let ort: SIMD2<Float>, kurs: Float, partner: SIMD2<Float>?, horst: SIMD2<Float>?, brut: [SIMD2<Float>]; private static let bild = Lader.bild("karte")
     var body: some View {
         let d: CGFloat = 118, m = d / 1400, b = CGFloat(Welt.breite) * m, h = CGFloat(Welt.tiefe) * m
         ZStack {
             ZStack {
                 Image(uiImage: Karte.bild).resizable().frame(width: b, height: h).offset(x: b / 2 - CGFloat(ort.x) * m, y: -h / 2 + CGFloat(ort.y) * m)
+                // Brutplaetze: der naechste haftet am Rand, die anderen erscheinen erst im Ausschnitt
+                ForEach(Array(brut.enumerated()), id: \.offset) { i, q in if i == 0 || hypot(q.x - ort.x, q.y - ort.y) < 640 { punkt(q, .green, m, 6) } }
                 if let p = partner { punkt(p, .yellow, m) }; if let q = horst { punkt(q, .orange, m) }
             }.frame(width: d, height: d).rotationEffect(.radians(-Double(kurs)))
             Image(systemName: "location.north.fill").font(.system(size: 13)).foregroundStyle(.white).shadow(radius: 2)
         }.frame(width: d, height: d).clipShape(Circle()).overlay(Circle().stroke(.white.opacity(0.5), lineWidth: 1.5))
     }
-    private func punkt(_ p: SIMD2<Float>, _ f: Color, _ m: CGFloat) -> some View {
+    private func punkt(_ p: SIMD2<Float>, _ f: Color, _ m: CGFloat, _ g: CGFloat = 8) -> some View {
         // Weit entfernte Ziele haften am Kartenrand
-        let v = CGSize(width: CGFloat(p.x - ort.x) * m, height: -CGFloat(p.y - ort.y) * m), l = max(1, hypot(v.width, v.height) / 54); return Circle().fill(f).frame(width: 8, height: 8).offset(x: v.width / l, y: v.height / l)
+        let v = CGSize(width: CGFloat(p.x - ort.x) * m, height: -CGFloat(p.y - ort.y) * m), l = max(1, hypot(v.width, v.height) / 54); return Circle().fill(f).frame(width: g, height: g).offset(x: v.width / l, y: v.height / l)
     }
 }
 struct Pausenbild: View {
@@ -239,7 +241,7 @@ struct Pausenbild: View {
             VStack(spacing: 18) {
                 Text("Pause").font(.system(size: 34, weight: .semibold, design: .serif))
                 VStack(alignment: .leading, spacing: 8) {
-                    zeile("l.joystick", "Stick: lenken, steigen, sinken. Auf dem Ansitz drehst du damit den Blick."); zeile("hare", "Jagen: flieg die Beute selbst an. Kommst du nah genug heran, greifen die Fänge von allein zu."); zeile("arrow.down.to.line", "Landen: der grüne Ring zeigt, wo du landest. Du kannst auch jeden Ast, Balken, Turmsims, jedes Dach und jede Wiese antippen.")
+                    zeile("l.joystick", "Stick: lenken, steigen, sinken. Nach dem Landen läufst du damit herum, bis du auf Abflug drückst."); zeile("hare", "Jagen: flieg die Beute selbst an. Kommst du nah genug heran, greifen die Fänge von allein zu."); zeile("arrow.down.to.line", "Landen: der grüne Ring zeigt, wo du landest. Du kannst auch jeden Ast, Balken, Turmsims, jedes Dach und jede Wiese antippen.")
                     if s.artId == "wespenbussard" { zeile("ant", "Wespen: folge einer heimfliegenden Wespe, dann findest du ihr Nest im Boden. Lande darauf, um es auszugraben.") }
                 zeile("scope", "Blick: markiert Beute und hält sie im Auge. Lenken musst du selbst."); zeile("arrow.left.and.right", "Umschauen: wisch mit dem rechten Daumen über den Bildschirm."); zeile("leaf", "Nest: setz dich auf einen guten Platz und drück „Brutplatz“. Dann Äste im Baum abbrechen oder Fallholz greifen und damit am Nest landen."); zeile("music.note", "Ruf: das Weibchen antwortet aus seinem Revier, dann steht es als gelber Punkt auf der Karte. Die Balz dauert drei Tage.")
                 }.font(.subheadline).frame(width: 560, alignment: .leading)

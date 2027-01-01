@@ -42,9 +42,10 @@ final class Spiel {
     /// Wie dicht die Deckung an einem Ort ist (0 offen, 1 dichte Krone)
     var laub: (V3) -> Float = { _ in 0 }
 
-    private var sitzKurs: Float? = nil, sitzWahl: Sitz? = nil
+    var sitzKurs: Float? = nil, sitzWahl: Sitz? = nil
     /// Worauf der Vogel gerade sitzt
-    private(set) var sitzt: Sitz.Ort = .boden
+    var sitzt: Sitz.Ort = .boden
+    var gang = Gang()
 
     init(welt: Welt, art: Art = .alle[0], weiden: [Weide] = []) {
         self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden, uhu: art.id == "uhu"); beute = Set(art.beute)
@@ -65,7 +66,7 @@ final class Spiel {
 
     func schritt(_ dtRoh: Float) {
         let dt = min(dtRoh, 0.05); zeit += dt; meldungZeit = max(0, meldungZeit - dt); lauf.schritt(dt)
-        zugreifen(dt); var st = steuer; if !art.ruettelt { st.ruettel = false }; flug.schritt(dt, st, art, welt, tag: lauf.thermik, kraft: puste); ankommen()
+        zugreifen(dt); var st = steuer; if !art.ruettelt { st.ruettel = false }; flug.schritt(dt, st, art, welt, tag: lauf.thermik, kraft: puste); ankommen(); laufen(dt)
         if flug.lage != .ansitz { sitzKurs = nil } else if let k = sitzKurs { let e = winkel(k - flug.kurs); flug.kurs += e * (1 - exp(-dt * 3)); if abs(e) < 0.02 { sitzKurs = nil } }
         puste = klemme(puste + (flug.leistung > 0.1 ? -flug.leistung * 0.030 : (flug.lage == .flug ? 0.060 : 0.20)) * dt, 0, 1)
         energie = klemme(energie - (0.00040 + flug.leistung * 0.0014) * dt - (lauf.raffung > 1 ? 0.00022 * lauf.raffung * dt : 0), 0.03, 1)
@@ -176,16 +177,21 @@ final class Spiel {
         if laenge(z - flug.pos) < 0.12 { flug.pos = z; flug.fuehrung = nil; flug.lage = z.y - welt.hoehe(z.x, -z.z) < art.steh + 0.1 ? .boden : .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer(); gelandet() }
     }
     private func gelandet() {
-        if flug.lage == .ansitz { if let w = sitzWahl, laenge(w.p + V3(0, art.steh, 0) - flug.pos) < 0.3 { sitzt = w.ort; if let k = w.kurs { let a = winkel(k - flug.kurs); sitzKurs = abs(a) < 1.75 ? k : k + .pi } } else { sitzt = .dach }; deckung = sitzt == .scheune || sitzt == .kasten ? 1 : laub(flug.pos); if welt.gebaeude?.dach(flug.pos.x, -flug.pos.z) != nil, !art.nachtaktiv { ziele[2].fertig = true } }
+        if flug.lage == .ansitz { if let w = sitzWahl, laenge(w.p + V3(0, art.steh, 0) - flug.pos) < 0.3 { sitzt = w.ort; if let k = w.kurs { let a = winkel(k - flug.kurs); sitzKurs = abs(a) < 1.75 ? k : k + .pi } } else { sitzt = .dach }; deckung = geborgen ? 1 : laub(flug.pos); if welt.gebaeude?.dach(flug.pos.x, -flug.pos.z) != nil, !art.nachtaktiv { ziele[2].fertig = true } }
         guard art.nachtaktiv, lauf.licht > 0.3 else { return }
         melde(flug.lage == .boden ? "Am Boden bist du leichte Beute – flieg in einen Baum" : deckung > 0.6 ? "Gutes Versteck – hier findet dich so schnell niemand" : deckung > 0.35 ? "Mäßige Deckung – such lieber dichteres Laub" : "Hier sitzt du offen, die Krähen werden dich finden")
     }
+    /// Drinnen sieht ihn niemand: Scheune, Glockenstube, Kasten, Baumhoehle
+    var geborgen: Bool { sitzt == .scheune || sitzt == .kasten || sitzt == .hoehle || welt.bauten?.luke(flug.pos) != nil }
     /// Landet genau dort, wo der Spieler hinzeigt: Ast, Pfahl, Dach, Mast oder Boden
     func landen(_ s: Sitz) {
         sitzWahl = s; landen(s.p); guard case .landen? = flug.fuehrung else { sitzWahl = nil; return }
         // In die Scheune hinein oder aus ihr heraus geht es nur durch das Tor
         let hier = welt.bauten?.scheune(flug.pos.x, -flug.pos.z).flatMap { $0.drin(flug.pos) ? $0 : nil }, dort = welt.bauten?.scheune(s.p.x, -s.p.z).flatMap { $0.drin(s.p) ? $0 : nil }
         if let d = dort, hier == nil { flug.weg = [d.achse(6, d.torH * 0.62), d.achse(-1.5, d.torH * 0.62)] } else if let h = hier, dort == nil { flug.weg = [h.achse(-1.5, h.torH * 0.6), h.achse(6, h.torH * 0.7)] }
+        // In die Glockenstube geht es nur durch die offene Luke
+        let raus = welt.bauten?.luke(flug.pos), rein = welt.bauten?.luke(s.p), hoch = V3(0, 0.55, 0)
+        if let l = rein, raus == nil { flug.weg = [l.aussen + l.hinaus * 4 + hoch, l.innen + hoch] } else if let l = raus, rein == nil { flug.weg = [l.innen + hoch, l.aussen + l.hinaus * 4 + hoch] }
     }
     func landen(_ p: V3) {
         guard flug.lage == .flug else { return }; let b = welt.boden(p.x, -p.z)
@@ -195,6 +201,7 @@ final class Spiel {
     func starten() {
         guard flug.lage != .flug else { return }; lauschen = false; let h = welt.bauten?.scheune(flug.pos.x, -flug.pos.z).flatMap { $0.drin(flug.pos) ? $0 : nil }; flug.abheben(art)
         if let h = h { flug.start = 0; flug.weg = [h.achse(-1.5, h.torH * 0.6), h.achse(6, h.torH * 0.75)]; flug.fuehrung = .durch }
+        else if let l = welt.bauten?.luke(flug.pos) { flug.start = 0; flug.weg = [l.innen + V3(0, 0.55, 0), l.aussen + l.hinaus * 4 + V3(0, 0.7, 0)]; flug.fuehrung = .durch }
     }
     func rufen() { balz.rufe(self) }
 
@@ -242,14 +249,17 @@ final class Spiel {
             if !altnester(p - V3(0, art.steh, 0), 2.2).isEmpty { let g = klemme(0.62 + offen * 0.5 - stoer * 0.15, 0, 1); return (g, "Altes Krähennest mit freiem Blick über die Felder") }
             if altnester(p, 600).count > 0 { return (0.3, "Diese Art baut nicht selbst – such eines der alten Krähennester (oranger Kreis)") }
             let g = klemme(min(1, offen * 1.6) * 0.8 - stoer * 0.4 + 0.1, 0, 1) * (hoch > 4 && dach == nil ? 1 : 0.2); return (g, g > 0.5 ? "Altes Krähennest mit freiem Blick über die Felder" : hoch < 4 ? "Such dir einen Baum am Feldrand" : "Hier fehlt offenes Jagdgebiet")
-        case .fels: let turm = dach != nil && hoch > 11, g = turm && art.id == "wanderfalke" ? 0.9 : klemme((hang - 0.25) * 2.2, 0, 1) - stoer * 0.15; return (g, g > 0.45 ? (turm ? "Ein hoher Turm – wie ein Felsen für dich" : "Steile Abbruchkante – ein sicherer Platz") : "Zu flach. Such eine Steilwand, zum Beispiel in der Sandgrube")
+        case .fels:
+            if sitzt == .falken, flug.lage == .ansitz { return (1, "Der Wanderfalkenkasten am Funkmast – Kiesboden, freier Anflug, kein Marder kommt hin") }
+            let turm = dach != nil && hoch > 11, g = turm && art.id == "wanderfalke" ? 0.9 : klemme((hang - 0.25) * 2.2, 0, 1) - stoer * 0.15; return (g, g > 0.45 ? (turm ? "Ein hoher Turm – wie ein Felsen für dich" : "Steile Abbruchkante – ein sicherer Platz") : "Zu flach. Such eine Steilwand, zum Beispiel in der Sandgrube")
         case .gebaeude:
             if sitzt == .scheune, flug.lage == .ansitz { return (0.75, "Balken in der offenen Scheune – trocken und ruhig") }
             if sitzt == .kasten, flug.lage == .ansitz { return art.id == "schleiereule" ? (1, "Ein Schleiereulenkasten – besser geht es nicht") : (0.8, "Der Eulenkasten ist noch frei") }
             if sitzt == .turm, flug.lage == .ansitz { return (0.9, "Nische am Kirchturm – hoch und ungestört") }
             let g: Float = dach != nil && hoch > 2 ? 0.55 + min(0.4, offen) : 0.1; return (g, g > 0.45 ? "Ruhige Nische unter dem Dach" : "Such eine Scheune, einen Turm oder ein Hausdach")
-        case .hoehle: let g = klemme(wald * 0.9 - stoer * 0.3, 0, 1) * (hoch > 3 ? 1 : 0.2); return (g, g > 0.45 ? "Alter Baum mit Höhle – passt" : "Dafür brauchst du alten Wald mit Höhlenbäumen")
-        case .obstbaum: let g: Float = (hier == .obst || offen > 0.5) && hoch > 1.5 && hoch < 12 ? 0.8 : 0.15; return (g, g > 0.45 ? "Höhle im alten Obstbaum – ideal" : "Such einen niedrigen Baum in den Obstwiesen")
+        case .hoehle where sitzt == .hoehle && flug.lage == .ansitz: return (1, "Eine Spechthöhle im alten Baum – trocken, sicher, genau richtig")
+        case .obstbaum where sitzt == .hoehle && flug.lage == .ansitz: return (1, "Eine Höhle im alten Obstbaum – besser geht es nicht")
+        case .hoehle, .obstbaum: return (0.1, art.brut == .obstbaum ? "Hier ist keine Höhle. Alte Obstbäume mit Höhle sind auf der Karte grün" : "Hier ist keine Höhle. Höhlenbäume sind auf der Karte grün")
         case .roehricht: let g: Float = wasser > 0.02 && hoch < 3 ? 0.8 : 0.1; return (g, g > 0.45 ? "Dichte Vegetation am Ufer – gut geschützt" : "Die Rohrweihe brütet bodennah am Wasser")
         case .acker: let g: Float = (hier == .acker || hier == .wiese) && hoch < 0.6 ? klemme(0.9 - stoer, 0, 1) : 0.1; return (g, g > 0.45 ? "Verborgen im hohen Halm" : hoch > 0.6 ? "Diese Art brütet am Boden – lande im Feld" : "Zu unruhig, such weiter draußen")
         }

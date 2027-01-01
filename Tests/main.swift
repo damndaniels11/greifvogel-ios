@@ -7,7 +7,7 @@ setvbuf(stdout, nil, _IONBF, 0)
 let r = "/tmp/roh/", teil = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "alles"
 func datei(_ n: String) -> Data { try! Data(contentsOf: URL(fileURLWithPath: r + n + ".bin")) }
 let w = Welt(hoehe: datei("hoehe"), land: datei("land"))
-w.gebaeude = Gebaeude(datei("haus")); w.bauten = Bauten(datei("bau"))
+w.bauten = Bauten(datei("bau")); w.gebaeude = Gebaeude(datei("haus"), fein: w.bauten!.fein)
 var fehler = 0
 func pruefe(_ b: Bool, _ t: String) { if !b { print("FEHLER", t); fehler += 1 } else if teil != "kurz" { print("OK  ", t) } }
 func z1(_ x: Float) -> String { String(format: "%.1f", x) }
@@ -26,6 +26,33 @@ func sitze(_ p: V3, _ r: Float) -> [Sitz] {
 }
 func spiel(_ a: Art, _ std: Float) -> Spiel { let g = Spiel(welt: w, art: a); g.sitze = sitze; g.natur.baumSitze = sitze; g.laub = { _ in 0.8 }; g.lauf.stunde = std; return g }
 
+if teil == "alles" || teil == "gang" {
+    let B = w.bauten!; print("Stege \(B.stege.count), Luken \(B.luken.count), Kaesten \(B.kaesten.count), feine Felder \(B.fein.count)"); pruefe(B.luken.count >= 8, "Kirchtuerme mit offener Luke und Eulenkasten: \(B.luken.count)")
+    func setze(_ g: Spiel, _ p: V3, _ o: Sitz.Ort, _ k: Float) { g.flug.pos = p + V3(0, g.art.steh, 0); g.flug.lage = o == .boden ? .boden : .ansitz; g.flug.v = 0; g.flug.kurs = k; g.sitzt = o; g.gang = Gang() }
+    func laufe(_ g: Spiel, _ w: SIMD2<Float>, _ s: Float) { for _ in 0..<Int(s * 80) { g.steuer.gang = w; g.schritt(1 / 80) } ; g.steuer.gang = .zero }
+    // Wiese
+    let g = spiel(Art.mit("schleiereule"), 12); let b0 = V3(5150, w.hoehe(5150, 3250), -3250); setze(g, b0, .boden, 0); laufe(g, [1, 0], 4); let d = g.flug.pos - b0; pruefe(d.x > 1.5 && abs(d.z) < 0.5 && g.flug.lage == .boden, "Wiese: \(d.x) m nach Osten, \(d.z) quer"); pruefe(abs(g.flug.pos.y - g.art.steh - w.hoehe(g.flug.pos.x, -g.flug.pos.z)) < 0.05, "Fuesse am Boden")
+    // Turmsims: rundherum, nie durch die Wand, nie herunter
+    for (i, l) in B.luken.prefix(7).enumerated() {
+        let turm = B.sitze(l.aussen, 16).filter { $0.ort == .turm && abs($0.p.y - l.aussen.y) > 2 && $0.p.y < l.aussen.y }.first!
+        for w0 in 0..<8 { setze(g, turm.p, .turm, 0); let a = Float(w0) * .pi / 4; laufe(g, [sin(a), cos(a)], 6); let e = g.flug.pos - turm.p; if abs(e.y - g.art.steh) > 0.06 && w0 < 99 { print("  Turm \(i) Richtung \(w0): Hoehe \(e.y - g.art.steh) lage \(g.flug.lage) sitzt \(g.sitzt) weg \(laenge(V3(e.x, 0, e.z)))") } }
+        // Einmal ganz herum
+        setze(g, turm.p, .turm, 0); var weg: Float = 0, alt = g.flug.pos, ecken: Set<Int> = []; let rund = B.sitze(turm.p, 12).filter { abs($0.p.y - turm.p.y) < 0.02 }.map { $0.p }, m = rund.reduce(V3(0, 0, 0), +) / Float(rund.count); for q in 0..<(80 * 60) { let z = g.flug.pos - m, t = atan2(z.x, -z.z); g.steuer.gang = [cos(t), -sin(t)]; g.schritt(1 / 80); weg += laenge(g.flug.pos - alt); alt = g.flug.pos; ecken.insert(Int((t + .pi) / (.pi / 2))) }; g.steuer.gang = .zero; pruefe(ecken.count >= 4 && abs(g.flug.pos.y - g.art.steh - turm.p.y) < 0.3, "Turm \(i): \(weg) m gelaufen, Seiten \(ecken.count), Hoehe \(g.flug.pos.y - g.art.steh - turm.p.y)")
+        // Von der Luke zum Kasten
+        setze(g, l.aussen, .turm, 0); let r = -l.hinaus; laufe(g, [r.x, -r.z], 2.5); pruefe(B.luke(g.flug.pos) != nil, "Turm \(i): durch die Luke hinein, \(laenge(g.flug.pos - V3(0, g.art.steh, 0) - l.innen)) m, Hoehe \(g.flug.pos.y - g.art.steh - l.innen.y)")
+        for _ in 0..<(80 * 10) { let z = norm(V3(l.brett.x - g.flug.pos.x, 0, l.brett.z - g.flug.pos.z)); g.steuer.gang = [z.x, -z.z]; g.schritt(1 / 80); if g.sitzt == .kasten, laenge(g.flug.pos - V3(0, g.art.steh, 0) - l.brett) < 0.3 { break } }; g.steuer.gang = .zero; pruefe(g.sitzt == .kasten, "Turm \(i): am Eulenkasten, Abstand \(laenge(g.flug.pos - V3(0, g.art.steh, 0) - l.brett)), sitzt \(g.sitzt), Guete \(g.brutGuete(g.flug.pos))")
+        g.starten(); for _ in 0..<(80 * 5) { g.schritt(1 / 80) }; pruefe(B.luke(g.flug.pos) == nil && g.flug.lage == .flug, "Turm \(i): wieder heraus, \(laenge(g.flug.pos - l.aussen)) m entfernt")
+        // Anflug von draussen in den Kasten
+        g.flug.pos = l.aussen + l.hinaus * 40 + V3(6, 5, 0); let hin = -l.hinaus; g.flug.kurs = atan2(hin.x, -hin.z); g.flug.v = 8; g.flug.lage = .flug; g.landen(B.kaesten.min { laenge($0.p - l.brett) < laenge($1.p - l.brett) }!); var zeit: Float = 0; while g.flug.lage == .flug, zeit < 20 { g.schritt(1 / 80); zeit += 1 / 80 }; pruefe(g.sitzt == .kasten && g.flug.lage == .ansitz, "Turm \(i): Landung im Kasten nach \(zeit) s, sitzt \(g.sitzt)")
+    }
+    // Scheune: Balken, Huepfer aufs Stroh
+    let sch = B.naechste(V3(5150, 0, -3250), 9000)!; let bal = B.sitze(sch.kasten, 12).first { $0.ort == .scheune }!; setze(g, bal.p, .scheune, 0); laufe(g, [-sch.e.y, sch.e.x], 4); print("  Balken:", g.flug.pos - bal.p, g.sitzt, g.flug.lage); pruefe(g.flug.pos.y > bal.p.y, "Scheune: bleibt auf dem Balken")
+    // Funkmast und Aussichtsturm
+    for (n, q, h) in [("Mast", SIMD2<Float>(6637, 3664), Float(45)), ("Aussicht", SIMD2(6639, 3684), 17)] { let p = B.sitze(V3(q.x, w.hoehe(q.x, q.y) + h, -q.y), 6).first!; var runter = 0; for w0 in 0..<8 { setze(g, p.p, p.ort, 0); let a = Float(w0) * .pi / 4; laufe(g, [sin(a), cos(a)], 5); let e = g.flug.pos - p.p - V3(0, g.art.steh, 0); if e.y < -1.0 { runter += 1 }; print("  \(n) \(w0):", e, g.sitzt) }; pruefe(runter > 0, "\(n): vom Gelaender auf die Buehne gehuepft (\(runter) von 8)") }
+    let f = spiel(Art.mit("wanderfalke"), 12), ka = B.kaesten.filter { $0.ort == .falken }; pruefe(ka.count == 2, "Falkenkasten: \(ka.count) Plaetze"); setze(f, ka[0].p, .falken, 0); pruefe(f.brutGuete(f.flug.pos).wert > 0.9, "Falkenkasten ist ein guter Brutplatz")
+    // Ast
+    print("gang fertig")
+}
 if teil == "alles" || teil == "flug" {
     let hb = w.hoehe(5500, 4000); pruefe(hb > 100 && hb < 150, "Brenig liegt auf \(hb) m"); print("Sandgrube: Rand \(w.hoehe(6214, 3600)) Sohle \(w.hoehe(6214, 3758))")
     for art in Art.alle {

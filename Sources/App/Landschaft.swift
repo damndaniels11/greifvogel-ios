@@ -36,7 +36,7 @@ final class Landschaft: Zeichenbar {
     private let roh: (haus: Data, land4: Data)
 
     init(welt: Welt) { self.welt = welt; roh = (Lader.roh("haus"), Lader.roh("land4")); linien = Linien(welt) }
-    var gebaeude: Gebaeude { Gebaeude(roh.haus) }
+    func gebaeude(_ fein: Set<Int32>) -> Gebaeude { Gebaeude(roh.haus, fein: fein) }
 
     /// Einmaliger Aufbau der ganzen Karte. Danach wird nichts mehr nachgeladen
     func baue(_ fort: @escaping (Float, String) -> Void) {
@@ -140,7 +140,7 @@ final class Landschaft: Zeichenbar {
             var fach: [Int: [Int]] = [:]; for (k, t) in b.enumerated() { fach[Int(t.p.x / 9) * 4096 + Int(-t.p.z / 9), default: []].append(k) }; for k in b.indices { let t = b[k], i = Int(t.p.x / 9), j = Int(-t.p.z / 9); var n = 0; for a in (i - 1)...(i + 1) { for q in (j - 1)...(j + 1) { for o in fach[a * 4096 + q] ?? [] where o != k { let d = b[o].p - t.p; if d.x * d.x + d.z * d.z < 81 { n += 1 } } } }; if Landschaft.mass[t.art].y > 10 { b[k].farbe |= UInt32(min(15, max(0, n - 1) * 4)) << 4 } }
             b.sort { $0.rang < $1.rang }; riegel.lock(); listen[c] = b; riegel.unlock()
         }
-        baeume = listen; baumPuffer = Grafik.puffer(N * 20); let q = baumPuffer.contents().bindMemory(to: BaumI.self, capacity: N); k = 0
+        baeume = listen; for c in listen.indices { let h = listen[c].compactMap { t in Hoehle.an(t.p, form: t.art, s: t.s, dreh: drehung(t), wurf: streu(Int(t.p.x * 7) + 31, Int(t.p.z * 7) + 11)) }; if !h.isEmpty { hoehlen[c] = h } }; baumPuffer = Grafik.puffer(N * 20); let q = baumPuffer.contents().bindMemory(to: BaumI.self, capacity: N); k = 0
         for c in baeume.indices { baumAnfang.append(k); var lo: Float = 1e9, hi: Float = -1e9; for b in baeume[c] { q[k] = BaumI(x: b.p.x, y: b.p.y, z: b.p.z, s: b.s, f: b.farbe); k += 1; lo = min(lo, b.p.y); hi = max(hi, b.p.y + Landschaft.mass[b.art].y * b.s * 1.1) }; baumHoehe.append(SIMD2(lo, hi)) }
         baumTex = Grafik.bild("baum", "png"); zweigTex = Grafik.bild("zweig", "png"); rindeTex = Grafik.bild("rinde")
     }
@@ -178,6 +178,12 @@ final class Landschaft: Zeichenbar {
             formen.append(f)
         }
         var s = Leser(Lader.roh("sitze")); let zahl = (0..<10).map { _ in s.u32() }; for n in zahl { let f = s.feld(Float.self, n * 6); plaetze.append((0..<n).map { V3(f[$0 * 6], f[$0 * 6 + 2], -f[$0 * 6 + 1]) }); richtung.append((0..<n).map { V3(f[$0 * 6 + 3], f[$0 * 6 + 5], -f[$0 * 6 + 4]) }) }      // richtung.y: Halbmesser des Astes
+    }
+    /// Baumhoehlen je Viertelkilometerfeld
+    private(set) var hoehlen: [Int: [Hoehle]] = [:]
+    func hoehlen(_ p: V3, _ r: Float) -> [Hoehle] {
+        var a: [Hoehle] = []; let i0 = max(0, Int((p.x - r) / 250)), i1 = min(43, Int((p.x + r) / 250)), j0 = max(0, Int((-p.z - r) / 250)), j1 = min(31, Int((-p.z + r) / 250)); guard i0 <= i1, j0 <= j1 else { return a }
+        for j in j0...j1 { for i in i0...i1 { for h in hoehlen[j * 44 + i] ?? [] { let d = h.p - p; if d.x * d.x + d.z * d.z < r * r { a.append(h) } } } }; return a
     }
     private func drehung(_ t: Baum) -> Float { streu(Int(t.p.x * 5), Int(t.p.z * 5)) * 6.28 }
     private func baeume(um p: V3, _ r: Float) -> [Baum] {
