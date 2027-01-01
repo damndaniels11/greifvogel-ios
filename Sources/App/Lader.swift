@@ -10,9 +10,15 @@ enum Grafik {
     static func astc(_ name: String) -> MTLTexture? {
         guard geraet.supportsFamily(.apple2) else { return nil }
         let d = Lader.roh(name); var l = Leser(d); let w = l.u32(), h = l.u32(), b = l.u32(), n = l.u32()
-        let t = MTLTextureDescriptor(); t.pixelFormat = .astc_10x10_srgb; t.width = w; t.height = h; t.mipmapLevelCount = n; t.usage = .shaderRead
+        #if targetEnvironment(simulator)
+        let grenze = 8192
+        #else
+        let grenze = geraet.supportsFamily(.apple3) ? 16384 : 8192
+        #endif
+        var weg = 0; while max(w, h) >> weg > grenze { weg += 1 }                  // zu grosse Stufen auslassen
+        let t = MTLTextureDescriptor(); t.pixelFormat = .astc_10x10_srgb; t.width = w >> weg; t.height = h >> weg; t.mipmapLevelCount = n - weg; t.usage = .shaderRead
         guard b == 10, let x = geraet.makeTexture(descriptor: t) else { return nil }; var o = 16
-        d.withUnsafeBytes { p in for s in 0..<n { let sw = max(1, w >> s), sh = max(1, h >> s), zeile = (sw + b - 1) / b * 16; x.replace(region: MTLRegionMake2D(0, 0, sw, sh), mipmapLevel: s, withBytes: p.baseAddress! + o, bytesPerRow: zeile); o += zeile * ((sh + b - 1) / b) } }
+        d.withUnsafeBytes { p in for s in 0..<n { let sw = max(1, w >> s), sh = max(1, h >> s), zeile = (sw + b - 1) / b * 16; if s >= weg { x.replace(region: MTLRegionMake2D(0, 0, sw, sh), mipmapLevel: s - weg, withBytes: p.baseAddress! + o, bytesPerRow: zeile) }; o += zeile * ((sh + b - 1) / b) } }
         return x
     }
     static func textur(_ d: UnsafeRawPointer, _ w: Int, _ h: Int, _ f: MTLPixelFormat, _ jePunkt: Int) -> MTLTexture {
