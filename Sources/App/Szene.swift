@@ -112,7 +112,7 @@ final class Szene: NSObject, ObservableObject {
     private func aufwaermen(_ s: Spiel, _ z: Zeichner, _ ziel: @escaping () -> CAMetalDrawable?) {
         warm += 1; let w = Float(warm) * 0.55, h: Float = warm % 3 == 0 ? 90 : warm % 3 == 1 ? 3 : 22, p = V3(s.flug.pos.x, s.welt.hoehe(s.flug.pos.x, -s.flug.pos.z) + h, s.flug.pos.z); var f = s.flug; f.lage = .flug; vogel.rechne(vogel.bewegung.schritt(f, 0.01)); partner.rechne(partner.bewegung.schritt(f, 0.01)); vogel.sichtbar = true; partner.sichtbar = true
         himmel.stelle(s.lauf, eule: s.art.eule); tiere.stelle(s.natur.tiere, p, zeit: 0, dt: 0.01, fang: p, kurs: 0, blick: p); blicke(p, p + V3(sin(w), -0.15, -cos(w)) * 10, V3(0, 1, 0), 60); male(z, ziel)
-        if warm == 24 { DispatchQueue.main.async { [self] in kameraSetzen(); bereit = true; print("BEREIT"); ruhe = 5; if demo == nil { stufe = gemerkteStufe; stufeSetzen(stufe) }; if demo == nil || demo == "start" { ton.start() } } }
+        if warm == 24 { DispatchQueue.main.async { [self] in kameraSetzen(); bereit = true; print("BEREIT"); ruhe = 5; if demo == nil { stufe = gemerkteStufe; stufeSetzen(stufe) }; if demo != "alle" { print("TON"); ton.start(); print("TON AN") } } }
     }
     private var rechenzeit: Float = 0
     /// Anteil der vollen Bildschirmaufloesung je Guetestufe
