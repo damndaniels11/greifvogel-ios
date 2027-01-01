@@ -349,7 +349,7 @@ final class Revier {
         DispatchQueue.concurrentPerform(iterations: liste.count) { c in
             let b = liste[c]; if b.isEmpty { return }; let e = Ecken(b.count * 8), w: Float = 1 / 10, z: Float = 1 / 3, r0: Float = 0.0015; var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9)
             for (i, t) in b.enumerated() {
-                let mass = Revier.mass[t.art], s = max(mass.x, mass.y) * 1.02 * t.s, h = mass.y * t.s, d = streu(c, i) * 3.1416, u0 = Float(t.art) * w + r0, u1 = u0 + w - 2 * r0, nadel = t.art == 5 || t.art == 6, grau = (t.ton.x + t.ton.y + t.ton.z) / 3, ton = (nadel ? V3(1.02, 1.12, 0.80) * (grau * 1.95) : t.ton * 1.10) * (1 + 0.24 * streu(i, c)); var k = i * 8
+                let mass = Revier.mass[t.art], s = max(mass.x, mass.y) * 1.02 * t.s, h = mass.y * t.s, d = streu(c, i) * 3.1416, u0 = Float(t.art) * w + r0, u1 = u0 + w - 2 * r0, nadel = t.art == 5 || t.art == 6, grau = (t.ton.x + t.ton.y + t.ton.z) / 3, ton = (nadel ? V3(1.02, 1.12, 0.80) * (grau * 1.95) : t.ton * V3(1.15, 1.10, 0.90)) * (1 + 0.24 * streu(i, c)); var k = i * 8
                 // Ecke = Bezugspunkt + quer + hoch; die Abstaende stehen in der Normale und werden im Shader zum Betrachter gedreht
                 func karte(_ o: V3, _ q: [SIMD2<Float>], _ art: Float, _ reihe: Float) { let u = [SIMD2(u0, (reihe + 1) * z - r0), SIMD2(u1, (reihe + 1) * z - r0), SIMD2(u1, reihe * z + r0), SIMD2(u0, reihe * z + r0)]; for v in 0..<4 { e.setze(k, o + V3(q[v].x, q[v].y, 0), V3(q[v].x / 20, art, q[v].y / 20), u[v], ton); k += 1 } }
                 let x = s / 2, y = h / 2 - s / 2; karte(t.p, [SIMD2(-x, y), SIMD2(x, y), SIMD2(x, y + s), SIMD2(-x, y + s)], 0.5, Float(i % 2)); _ = d
@@ -376,7 +376,7 @@ final class Revier {
                     for v in 0..<4 {
                         let o = (q * 4 + v) * 9; var p = V3(a[o], a[o + 2], -a[o + 1]); if q < nz { p = mi + (p - mi) * gross }
                         m.p.append(p); m.n.append(norm(V3(a[o + 3], a[o + 5], -a[o + 4]) + V3(0, q < nz ? 0.45 : 0, 0))); m.uv.append(SIMD2(a[o + 6], a[o + 7]))
-                        let f = q < nz ? ton * (1.7 * a[o + 8]) : rinde[k]; m.f.append(SIMD4(f * (k == 5 || k == 6 ? V3(1.20, 1.32, 0.94) : V3(1.12, 1.10, 1.16)), 1))
+                        let f = q < nz ? ton * (1.7 * a[o + 8]) : rinde[k]; m.f.append(SIMD4(f * (k == 5 || k == 6 ? V3(1.20, 1.32, 0.94) : V3(1.62, 1.55, 1.34)), 1))
                     }
                     if q < nz { blatt += [e, e + 1, e + 2, e, e + 2, e + 3] } else { holz += [e, e + 1, e + 2, e, e + 2, e + 3] }
                 }
@@ -493,7 +493,7 @@ final class Revier {
                 }
                 let beweidet = b != .wald && b != .acker && wuchs < 0.40, hoehe: Float = beweidet ? (z > 0.93 ? 0.55 : 0.26) : b == .wiese || b == .obst ? 0.72 : 1; gr *= 0.75 + 0.5 * streu(i, kx + kn); if !nah { gr *= fern ? 1.55 : 1.25 }
                 let w = streu(i * 7, kx + saat) * 6.283, o = V3(x, welt.hoehe(x, n) - 0.015, -n), d = V3(cos(w), 0, sin(w)) * (0.5 * gr), kipp = V3(-sin(w), 0, cos(w)) * (0.10 * gr * (z - 0.5)), h = V3(0, 0.5 * gr * hoehe, 0)
-                let fb = f * V3(1.10, 1.04, 0.80), fh = fb.x * 0.3 + fb.y * 0.6 + fb.z * 0.1; var t = fb * (1.16 / (1 + 0.85 * fh)) / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.40), upperBound: SIMD3(repeating: 2.6)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.72 + SIMD3(repeating: grau) * 0.28) * (b == .wald ? 0.8 : 1.12) * (0.85 + 0.3 * streu(i, kn * 3))
+                let fb = f * V3(1.10, 1.04, 0.80), fh = fb.x * 0.3 + fb.y * 0.6 + fb.z * 0.1; var t = fb * (1.16 / (1 + 0.85 * fh)) / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.40), upperBound: SIMD3(repeating: 2.6)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.72 + SIMD3(repeating: grau) * 0.28) * (b == .wald ? 0.9 : 1.34) * (0.85 + 0.3 * streu(i, kn * 3))
                 let sp = Float(art % 2) * 0.5, r = Float(art / 2) * 0.5, u0 = sp + 0.002, u1 = sp + 0.498, um = z > 0.5
                 if !busch, art != 3 {                                  // Wiese: viele schmale Bueschel statt langer Streifen, sonst sieht man von oben Kanten
                     let br: Float = nah ? 0.16 : fern ? 0.44 : 0.24, a0 = sp + 0.004 + (0.49 - br) * streu(i * 3, kn + saat), a1 = a0 + br, q = d * (br * 2)

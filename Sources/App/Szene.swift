@@ -28,7 +28,9 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     private var wartet: [Any] = [], vorbereitet = false
     let demo: String? = { let a = ProcessInfo.processInfo.arguments; if let i = a.firstIndex(of: "-demo"), i + 1 < a.count { return a[i + 1] }; return nil }()
     /// 60 oder 120 Bilder je Sekunde, bleibt gespeichert
-    @Published var bilderZiel: Int = UserDefaults.standard.object(forKey: "bilder") == nil ? (UIScreen.main.maximumFramesPerSecond > 60 ? 120 : 60) : UserDefaults.standard.integer(forKey: "bilder") { didSet { UserDefaults.standard.set(bilderZiel, forKey: "bilder"); sicht?.preferredFramesPerSecond = bilderZiel; stufe = 0; ruhe = 4; stufeSetzen(0) } }
+    @Published var bilderZiel: Int = UserDefaults.standard.object(forKey: "bilder") == nil ? (UIScreen.main.maximumFramesPerSecond > 60 ? 120 : 60) : UserDefaults.standard.integer(forKey: "bilder") { didSet { UserDefaults.standard.set(bilderZiel, forKey: "bilder"); sicht?.preferredFramesPerSecond = bilderZiel; stufe = gemerkteStufe; ruhe = 4; stufeSetzen(stufe) } }
+    /// Zuletzt gefundene Guetestufe je Bildrate; 120 Bilder beginnen mit leicht verringerter Aufloesung
+    private var gemerkteStufe: Int { get { let k = "stufe\(bilderZiel)b"; return UserDefaults.standard.object(forKey: k) == nil ? (bilderZiel == 120 ? 1 : 0) : UserDefaults.standard.integer(forKey: k) } set { UserDefaults.standard.set(newValue, forKey: "stufe\(bilderZiel)b") } }
 
     override init() {
         super.init()
@@ -125,14 +127,14 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         guard vorbereitet else { return }; warm += 1; let w = Float(warm) * 0.55, h: Float = warm % 3 == 0 ? 90 : warm % 3 == 1 ? 3 : 22, p = V3(s.flug.pos.x, s.welt.hoehe(s.flug.pos.x, -s.flug.pos.z) + h, s.flug.pos.z)
         SCNTransaction.begin(); SCNTransaction.disableActions = true; if warm == 1 { var f = s.flug; f.lage = .flug; vogel.rechne(vogel.bewegung.schritt(f, 0.01)); vogel.zeige(); partner.rechne(partner.bewegung.schritt(f, 0.01)); partner.zeige() }
         himmel.stelle(s.lauf, kamera: kamera, eule: s.art.eule, zeit: 0); kamera.simdPosition = p; kamera.simdLook(at: p + V3(sin(w), -0.15, -cos(w)) * 10, up: [0, 1, 0], localFront: [0, 0, -1]); revier.aktualisiere(s.flug.pos, agl: 5); SCNTransaction.commit()
-        if warm == 1 || warm % 6 == 0 { melde(0.90 + 0.10 * Float(warm) / 28, "Letzter Blick ins Revier") }; if warm == 28 { DispatchQueue.main.async { [self] in kameraSetzen(); bereit = true; print("BEREIT"); ruhe = 5; if demo == nil || demo == "start" { ton.start() } } }
+        if warm == 1 || warm % 6 == 0 { melde(0.90 + 0.10 * Float(warm) / 28, "Letzter Blick ins Revier") }; if warm == 28 { DispatchQueue.main.async { [self] in kameraSetzen(); bereit = true; print("BEREIT"); ruhe = 5; if demo == nil { stufe = gemerkteStufe; stufeSetzen(stufe) }; if demo == nil || demo == "start" { ton.start() } } }
     }
     private var mittel: Float = 1 / 60, ruhe: Float = 6, stufe = 0
     /// Senkt schrittweise Aufloesung, Gras und Nahbaeume, falls das Geraet die gewaehlte Bildrate nicht haelt
     private func regle(_ dt: Float) {
         ruhe -= dt; let grenze: Float = bilderZiel == 120 ? 1 / 104 : 1 / 54
         guard ruhe < 0, mittel > grenze, stufe < 5 else { return }
-        stufe += 1; ruhe = 2.5; mittel = 1 / Float(bilderZiel); stufeSetzen(stufe)
+        stufe += 1; ruhe = 2.5; mittel = 1 / Float(bilderZiel); gemerkteStufe = stufe; stufeSetzen(stufe)
     }
     private func stufeSetzen(_ st: Int) {
         guard let r = revier else { return }
@@ -225,7 +227,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     }
     private lazy var proben: [Probe] = [
         Probe(name: "flug", art: "maeusebussard", std: 10, dauer: 1.2, auf: { z, s in Szene.ort(s, 5300, 3050, 32, -0.5); z.steuer.schlag = false }, kamera: nil),
-        Probe(name: "grube", art: "maeusebussard", std: 11, dauer: 0.6, auf: { z, s in Szene.ort(s, 6640, 3330, 48, -0.85) }, kamera: nil),
+        Probe(name: "grube", art: "maeusebussard", std: 11, dauer: 0.6, auf: { z, s in Szene.ort(s, 6690, 3400, 52, -0.98) }, kamera: nil),
         Probe(name: "ort", art: "rotmilan", std: 10, dauer: 0.8, auf: { z, s in Szene.ort(s, 5480, 3800, 55, 0.3) }, kamera: nil),
         Probe(name: "wald", art: "habicht", std: 12, dauer: 0.8, auf: { z, s in Szene.ort(s, 5900, 2500, 60, 2.6) }, kamera: nil),
         Probe(name: "strasse", art: "turmfalke", std: 15, dauer: 0.8, auf: { z, s in Szene.ort(s, 5560, 3600, 14, 0.5) }, kamera: nil),

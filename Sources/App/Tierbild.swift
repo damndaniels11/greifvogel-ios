@@ -114,9 +114,9 @@ final class Tierdarsteller {
                 else { let vogel = Tierdaten.alle[t.art]!.fliegt > 0, p = zeit / (vogel ? 1.5 + eigen : 3.4 + eigen) + eigen * 7, ruht = vogel && Int(p) % 3 == 2; g = ruht ? c[1][bild(c[1].count, p)] : c[0][bild(c[0].count, p)] }
             }
             if let n = g, k.geometry !== n { k.geometry = n }
-            let gr: Float = t.art == .kaninchen ? 0.78 + 0.16 * eigen : t.art == .sperling ? 1.05 : t.art == .lerche ? 1.25 : t.art == .waldmaus ? 1.05 : 0.93 + 0.14 * eigen; if k.simdScale.x != gr { k.simdScale = V3(repeating: gr) }
+            let gr: Float = t.art == .kaninchen ? 0.78 + 0.16 * eigen : t.art == .sperling ? 1.05 : t.art == .lerche ? 1.25 : t.art == .waldmaus ? 1.05 : t.art == .wespennest ? 0.62 : 0.93 + 0.14 * eigen; if k.simdScale.x != gr { k.simdScale = V3(repeating: gr) }
             if !haengt {
-                k.simdPosition = [t.x, t.y + hub + (klein ? 0.004 : t.art == .aas ? 0.07 : 0), -t.n]; k.simdOrientation = simd_quatf(angle: -t.blick, axis: [0, 1, 0]) * simd_quatf(angle: t.neig, axis: [1, 0, 0]) * simd_quatf(angle: t.art == .aas ? 1.5 : -t.quer, axis: [0, 0, 1])
+                k.simdPosition = [t.x, t.y + hub + (klein ? 0.004 : t.art == .aas ? 0.045 : 0), -t.n]; k.simdOrientation = simd_quatf(angle: -t.blick, axis: [0, 1, 0]) * simd_quatf(angle: t.neig, axis: [1, 0, 0]) * simd_quatf(angle: t.art == .aas ? 1.5 : -t.quer, axis: [0, 0, 1])
             }
             let s = d < 70; if k.castsShadow != s { k.castsShadow = s }
         }
