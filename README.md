@@ -9,12 +9,13 @@ Greifvogel-Simulation im echten Revier Brenig/Bornheim (11 × 8 km). Native iOS-
 IPA bauen: Actions → „Unsignierte IPA bauen“ → Run workflow.
 
 ## Quellen
-- Vogel: „Rough-legged buzzard“, Wirtualne Muzea Małopolski, CC0
+- Spielbare Greife und Eulen: 27 Arten, Feder für Feder für dieses Spiel selbst gebaut und gemalt
 - Maus, Gräser, Kräuter, Boden- und Dachflächen, Rinde, Himmel: Poly Haven, CC0
 - Bäume und Zweige (Buche, Eiche, Fichte, Kiefer, Obst, Weißdorn), Fenster und Türen: für dieses Spiel selbst modelliert
 - Karte: © OpenStreetMap-Mitwirkende, ODbL
-- Luftbild: enthält veränderte Copernicus-Sentinel-Daten 2026
-- Höhen: Terrain Tiles (AWS Open Data)
+- Luftbild: digitale Orthophotos Geobasis NRW, Datenlizenz Deutschland – Zero 2.0, Kacheln über VersaTiles
+- Höhen: digitales Geländemodell DGM1 Geobasis NRW, Kacheln über Mapterhorn
+- Bäume: 400.000 Standorte aus dem Luftbild erkannt, Farbe aus dem Luftbild
 - Zäune: 557 Linien, Tore, Hochsitze und Laternen aus OpenStreetMap; die Koppelzäune entlang der Wiesengrenzen sind plausibel ergänzt, nicht vermessen
 - Gebäude ohne Angaben im Freiland gelten als Hütten, Scheunen und Hallen
 
@@ -23,7 +24,6 @@ Alle Modelle wurden vereinfacht, auf echte Größe gebracht und mit eigenen Bewe
 
 | Tier | Modell | Urheber | Lizenz |
 | --- | --- | --- | --- |
-| Uhu (Körper; Farbe und Flughaltung überarbeitet), Waldkauz und Schleiereule in der Ferne | [Owl](https://sketchfab.com/3d-models/6cc34c515da041939e7348384ebba086) | hendrikReyneke | CC BY 4.0 |
 | Reh und Rehbock (Körperform, Fell und Gehörn neu) | [Deer](https://sketchfab.com/3d-models/5d6c6d1918b64f75b76f321e8bc7a0ee) | Huargenn | CC BY 4.0 |
 | Wildkaninchen | [Bunny](https://sketchfab.com/3d-models/4cc18d8e0552459b8897948b81cb20ad) | yellokab | CC BY 4.0 |
 | Feldhase (Körperform, Fell neu gemalt) | [Rabbit](https://sketchfab.com/3d-models/ce07bc73ca66435680e227767725f3f8) | victory_mirosya | CC BY 4.0 |
@@ -39,5 +39,7 @@ Alle Modelle wurden vereinfacht, auf echte Größe gebracht und mit eigenen Bewe
 | Erdkröte | [アズマヒキガエル ♂ Japanese Eastern Toad, B. j. formosus](https://sketchfab.com/3d-models/163db7c45289408c856987720a64cfbb) | ffishAsia-and-floraZia | CC BY 4.0 |
 | Rotkehlchen | [High-Per Realistic Europen Robin](https://sketchfab.com/3d-models/49bf02ce59e04bfa858b56502b8a05a1) | sdpm | CC BY 4.0 |
 | Stockente | [Duck](https://sketchfab.com/3d-models/278d7637c0da43058ae6bc06b0b99bf2) | chaitanyak | CC BY 4.0 |
+| Fisch | [Smallmouth Red Horse Fish](https://sketchfab.com/3d-models/09b4c42be7f148c7996bc68347f719c3) | rkaundinya | CC BY 4.0 |
+| Wanderratte | [Mouse](https://sketchfab.com/3d-models/2943470a34b049a78e05898a920c1dd2) | Protec-KOGA | CC BY 4.0 |
+| Igel, Eichhörnchen, Rauchschwalbe, Libelle, Regenwurm, Wespennest | für dieses Spiel selbst modelliert | | |
 | Graureiher (umgefärbt) | [Blue Heron](https://sketchfab.com/3d-models/08041e944dae4359a5875968c3b7ece6) | jrshah | CC BY 4.0 |
-| Mäusebussard, Rotmilan, Turmfalke, Wanderfalke in der Luft | aus dem Scan „Rough-legged buzzard“ abgeleitet | Wirtualne Muzea Małopolski | CC0 |

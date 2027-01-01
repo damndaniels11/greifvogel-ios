@@ -3,10 +3,9 @@ import UIKit
 
 /// Zaeune, Tore, Mauern, Hochsitze, Laternen und Freileitungen. Pfaehle dienen als Ansitz
 final class Linien {
-    private let welt: Welt; private var feld: [Int: [(V3, V3, Int)]] = [:], pfahl: [Int: [V3]] = [:], hoch: [V3] = [], lampe: [V3] = [], knoten: [Int: SCNNode] = [:], lichter: [(SCNNode, V3)] = []
-    private var wurzel: SCNNode!, inArbeit = Set<Int>(), fertig: [(Int, SCNNode)] = []; private let schloss = NSLock(), werk = DispatchQueue(label: "linien", qos: .userInitiated)
+    private let welt: Welt; private var feld: [Int: [(V3, V3, Int)]] = [:], pfahl: [Int: [V3]] = [:], hoch: [V3] = [], lampe: [V3] = [], stuecke: [(SCNNode, V3)] = [], lichter: [(SCNNode, V3)] = []
     let stoff = SCNMaterial(), draht = SCNMaterial(), gitter = SCNMaterial(), schein = SCNMaterial(), lampenStoff = SCNMaterial()
-    static let z: Float = 125, sicht: Float = 620
+    static let z: Float = 250, sicht: Float = 760
     private func fach(_ x: Float, _ n: Float) -> Int { Int(n / Linien.z) * 1000 + Int(x / Linien.z) }
 
     init(_ w: Welt) {
@@ -82,8 +81,11 @@ final class Linien {
         let n = SCNNode(); if !h.p.isEmpty { n.addChildNode(SCNNode(geometry: h.geometrie(stoff))) }
         if !d.p.isEmpty { let k = SCNNode(geometry: d.geometrie(draht)); k.castsShadow = false; n.addChildNode(k) }; if !g.p.isEmpty { let k = SCNNode(geometry: g.geometrie(gitter)); k.castsShadow = false; n.addChildNode(k) }; return n
     }
+    /// Alle Zaeune, Mauern und Leitungen der Karte auf einmal
     func baue(_ w: SCNNode) {
-        wurzel = w
+        let alle = feld.keys.sorted(); var fertig = [SCNNode?](repeating: nil, count: alle.count); let riegel = NSLock()
+        DispatchQueue.concurrentPerform(iterations: alle.count) { [self] i in let n = stueck(alle[i]); n.isHidden = true; riegel.lock(); fertig[i] = n; riegel.unlock() }
+        for (i, n) in fertig.enumerated() { let c = alle[i], x = (Float(c % 1000) + 0.5) * Linien.z, y = (Float(c / 1000) + 0.5) * Linien.z; w.addChildNode(n!); stuecke.append((n!, V3(x, 0, -y))) }
         // Hochsitze: vier Stangen, Leiter, Kanzel mit Dach
         var m = Netz(); let f = Linien.holz * 1.2
         for p in hoch {
@@ -112,11 +114,8 @@ final class Linien {
         for m in [lampenStoff, schein] { m.setValue(NSNumber(value: n), forKey: "nacht") }
     }
     func aktualisiere(_ p: V3) {
-        schloss.lock(); for (c, n) in fertig { inArbeit.remove(c); if knoten[c] == nil { knoten[c] = n; wurzel.addChildNode(n) } }; fertig.removeAll(); schloss.unlock()
-        for (i, (n, m)) in lichter.enumerated() { let d = laenge(V3(m.x - p.x, 0, m.z - p.z)); n.isHidden = i % 2 == 0 ? d > 1100 : d > 1900 || nachtwert < 0.02 }
-        let r = Int(Linien.sicht / Linien.z) + 1, cx = Int(p.x / Linien.z), cn = Int(-p.z / Linien.z)
-        for (c, n) in knoten where abs(c % 1000 - cx) > r + 1 || abs(c / 1000 - cn) > r + 1 { n.removeFromParentNode(); knoten[c] = nil }
-        for j in max(0, cn - r)...(cn + r) { for i in max(0, cx - r)...(cx + r) { let c = j * 1000 + i; if feld[c] != nil, knoten[c] == nil, inArbeit.insert(c).inserted { werk.async { [self] in let n = stueck(c); schloss.lock(); fertig.append((c, n)); schloss.unlock() } } } }
+        for (n, m) in stuecke { let aus = laenge(V3(m.x - p.x, 0, m.z - p.z)) > Linien.sicht; if n.isHidden != aus { n.isHidden = aus } }
+        for (i, (n, m)) in lichter.enumerated() { let d = laenge(V3(m.x - p.x, 0, m.z - p.z)), aus = i % 2 == 0 ? d > 1100 : d > 1900 || nachtwert < 0.02; if n.isHidden != aus { n.isHidden = aus } }
     }
     func sitze(_ p: V3, _ r: Float) -> [V3] {
         var a: [V3] = []; let k = Int(r / Linien.z) + 1, cx = Int(p.x / Linien.z), cn = Int(-p.z / Linien.z)

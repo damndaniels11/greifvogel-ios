@@ -29,13 +29,15 @@ struct Leser {
     mutating func u32() -> Int { Int(feld(UInt32.self, 1)[0]) }
 }
 
-enum Boden: UInt8 { case sonst = 0, wald, wasser, obst, acker, wiese, gebuesch, siedlung, weg, haus }
+enum Boden: UInt8 { case sonst = 0, wald, wasser, obst, acker, wiese, gebuesch, siedlung, weg, haus, kahl }
 
 /// Reales Gelaende 11 x 8 km um Brenig. x = Ost, y = Hoehe, z = -Nord (SceneKit). Ursprung: Suedwestecke.
 final class Welt {
     static let breite: Float = 11000, tiefe: Float = 8000
     let nx: Int, ny: Int, h: [UInt16], lx: Int, ly: Int, land: [UInt8]
     let wind = V3(2.2, 0, -1.2)
+    /// Dachflaechen, damit Voegel auf Haeusern landen koennen und nicht hindurchfliegen
+    var gebaeude: Gebaeude? = nil
     private(set) var thermik: [(x: Float, n: Float, r: Float, w: Float)] = []
 
     init(hoehe: Data, land l: Data) {
@@ -49,11 +51,15 @@ final class Welt {
         }
     }
     func hoehe(_ x: Float, _ n: Float) -> Float {
-        let fx = klemme(x / 10, 0, Float(nx) - 1.001), fy = klemme(n / 10, 0, Float(ny) - 1.001)
+        let fx = klemme(x / 4, 0, Float(nx) - 1.001), fy = klemme(n / 4, 0, Float(ny) - 1.001)
         let i = Int(fx), j = Int(fy), u = fx - Float(i), v = fy - Float(j)
         func q(_ i: Int, _ j: Int) -> Float { Float(h[j * nx + i]) / 256 }
         return misch(misch(q(i, j), q(i + 1, j), u), misch(q(i, j + 1), q(i + 1, j + 1), u), v)
     }
+    /// Oberflaeche unter einem Vogel in Hoehe y: Dach, wenn er darueber ist, sonst Boden
+    func grund(_ x: Float, _ n: Float, _ y: Float) -> Float { let h = hoehe(x, n); if let d = gebaeude?.dach(x, n), d < y + 1.3 { return max(h, d) }; return h }
+    /// Steckt ein Punkt in einem Gebaeude?
+    func innen(_ x: Float, _ n: Float, _ y: Float) -> Bool { if let d = gebaeude?.dach(x, n) { return y < d - 1.3 && y > hoehe(x, n) - 1 }; return false }
     func boden(_ x: Float, _ n: Float) -> Boden {
         let i = Int(x / 4), j = Int(n / 4)
         guard i >= 0, j >= 0, i < lx, j < ly else { return .sonst }
@@ -77,4 +83,33 @@ final class Welt {
         return w + max(0, luv) * 2.2 * exp(-ag / 70)
     }
     static func offen(_ b: Boden) -> Bool { b == .wiese || b == .acker || b == .obst || b == .sonst || b == .gebuesch }
+}
+
+/// Dachflaechen aus haus.bin in einem 16-m-Raster
+final class Gebaeude {
+    private var fach: [Int32: [Int32]] = [:], eck: [(V3, V3, V3)] = []
+    init(_ roh: Data) {
+        var l = Leser(roh); let kopf = l.feld(UInt32.self, 704)
+        for c in 0..<352 {
+            let nq = Int(kopf[c * 2]), nt = Int(kopf[c * 2 + 1]), z0 = l.feld(Float.self, 1)[0], b = l.feld(UInt8.self, nq * 36 + nt * 27); if nq + nt == 0 { continue }
+            let ox = Float(c % 22) * 500 + 250, on = Float(c / 22) * 500 + 250
+            func punkt(_ i: Int) -> V3 { func s(_ k: Int) -> Float { Float(Int16(bitPattern: UInt16(b[i + k]) | UInt16(b[i + k + 1]) << 8)) / 50 }; return V3(ox + s(0), z0 + s(4), on + s(2)) }   // x, Hoehe, Nord
+            func nimm(_ p: V3, _ q: V3, _ r: V3) {
+                let fl = (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x); if abs(fl) < 0.6 { return }      // Wand
+                let k = Int32(eck.count); eck.append((p, q, r)); let x0 = min(p.x, q.x, r.x), x1 = max(p.x, q.x, r.x), n0 = min(p.z, q.z, r.z), n1 = max(p.z, q.z, r.z)
+                for j in Int32(n0 / 16)...Int32(n1 / 16) { for i in Int32(x0 / 16)...Int32(x1 / 16) { fach[j * 1000 + i, default: []].append(k) } }
+            }
+            for i in 0..<nq { let q = (0..<4).map { punkt(i * 36 + $0 * 9) }; nimm(q[0], q[1], q[2]); nimm(q[0], q[2], q[3]) }
+            for i in 0..<nt { let q = (0..<3).map { punkt(nq * 36 + i * 27 + $0 * 9) }; nimm(q[0], q[1], q[2]) }
+        }
+    }
+    var flaechen: Int { eck.count }
+    func dach(_ x: Float, _ n: Float) -> Float? {
+        guard let f = fach[Int32(n / 16) * 1000 + Int32(x / 16)] else { return nil }; var h: Float? = nil
+        for k in f {
+            let (a, b, c) = eck[Int(k)], d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z), u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (n - c.z)) / d, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (n - c.z)) / d
+            if u >= -0.01, v >= -0.01, u + v <= 1.01 { let y = u * a.y + v * b.y + (1 - u - v) * c.y; h = max(h ?? y, y) }
+        }
+        return h
+    }
 }

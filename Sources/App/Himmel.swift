@@ -5,7 +5,7 @@ import UIKit
 final class Himmel {
     let kuppel = SCNNode(), licht = SCNNode(), umgebung = SCNNode()
     private let stoff = SCNMaterial(); private weak var szene: SCNScene?; private var letzte: Float = -99
-    private(set) var nacht: Float = 0
+    private(set) var nacht: Float = 0, oben = V3(0.1, 0.2, 0.5), rand = V3(0.5, 0.6, 0.8), sonne = V3(0, 1, 0), stand = 0
 
     init(_ s: SCNScene) {
         szene = s
@@ -76,6 +76,7 @@ final class Himmel {
         let rand = m(m(V3(0.008, 0.012, 0.024), V3(0.30, 0.27, 0.31), tagw), V3(0.52, 0.66, 0.82), hell)
         let glut = V3(1.35, 0.50, 0.16) * (rot * 1.1) + V3(0.42, 0.38, 0.30) * (hell * 0.55)
         let wolke = m(m(V3(0.010, 0.012, 0.018), V3(0.72, 0.42, 0.34), weich(-0.14, 0.05, s)), V3(1.05, 1.03, 1.0), hell), schatten = m(m(V3(0.004, 0.005, 0.009), V3(0.16, 0.14, 0.20), tagw), V3(0.44, 0.48, 0.55), hell)
+        self.oben = zenit; self.rand = rand * 0.9 + glut * 0.15; sonne = so; stand += 1
         func setze(_ k: String, _ v: V3) { stoff.setValue(NSValue(scnVector3: SCNVector3(v.x, v.y, v.z)), forKey: k) }
         setze("sonne", so); setze("mond", mo); setze("zenit", zenit); setze("rand", rand); setze("glut", glut); setze("wolke", wolke); setze("schatten", schatten)
         stoff.setValue(NSNumber(value: tagw), forKey: "tagwert"); stoff.setValue(NSNumber(value: wert * 0.006), forKey: "drift")

@@ -1,0 +1,100 @@
+import Foundation
+#if canImport(simd)
+import simd
+#endif
+
+/// Setzt den Flugzustand in die Haltung eines Vogels um: Ruderschlag, Gleiten, Stoss, Greifen, Landen, Sitzen
+struct Bewegung {
+    let art: Art
+    /// 0 im Flug ... 1 im Sitzen
+    private(set) var sitz: Float
+    /// Ort und Lage des Rumpfs in der Welt
+    private(set) var ort = V3(0, 0, 0), lage = simd_quatf(angle: 0, axis: [0, 1, 0]), nick: Float = 0
+    private var zeit: Float, blickSoll = SIMD2<Float>(0, 0), blick = SIMD2<Float>(0, 0), blickZeit: Float = 0, ohr: Float = 0, beinVor: Float = 0, schuetteln: Float = 0, mantel: Float = 0, knicks: Float = 0, rollen: Float = 0
+    private var z: Zufall
+
+    init(_ a: Art, sitzt: Bool, saat: UInt64 = 7) { art = a; sitz = sitzt ? 1 : 0; z = Zufall(saat); zeit = Float(saat % 97) * 0.7 }
+
+    /// Ruderschlag in acht Stuetzstellen: Abschlag mit gestreckter, nachfedernder Hand, Aufschlag mit eingezogenem Fluegel und haengender Hand
+    /// flap, hand, ext, inc, dreh, pfeil, last
+    private static let schlag: [[Float]] = [[0.55, -0.02, 0.95, 0.06, 0.00, -0.02, 0.25], [0.40, 0.14, 1.00, 0.09, 0.08, -0.05, 0.80], [0.05, 0.12, 1.00, 0.10, 0.10, -0.06, 0.90], [-0.30, 0.04, 1.00, 0.09, 0.09, -0.07, 0.75],
+                                            [-0.46, -0.10, 0.97, 0.06, 0.04, -0.06, 0.40], [-0.30, -0.38, 0.80, 0.04, -0.06, 0.00, -0.05], [0.05, -0.54, 0.60, 0.03, -0.10, 0.05, -0.20], [0.40, -0.36, 0.72, 0.04, -0.06, 0.03, -0.10]]
+    private func ruder(_ phase: Float) -> Haltung.Seite {
+        // Der Abschlag dauert etwas laenger als der Aufschlag
+        let p0 = phase - phase.rounded(.down), p = p0 < 0.54 ? p0 / 0.54 * 0.5 : 0.5 + (p0 - 0.54) / 0.46 * 0.5, q = p * 8, i = Int(q) % 8, t = q - q.rounded(.down), a = Bewegung.schlag
+        func w(_ k: Int) -> Float { let p0 = a[(i + 7) % 8][k], p1 = a[i][k], p2 = a[(i + 1) % 8][k], p3 = a[(i + 2) % 8][k]; return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))) }
+        let steif: Float = art.takt > 3.4 && !art.eule ? 0.72 : 1, v = art.weite / 0.5
+        return Haltung.Seite(ext: 1 - (1 - w(2)) * steif, flap: w(0) * v, hand: w(1) * steif, inc: w(3), dreh: w(4), pfeil: w(5), last: w(6))
+    }
+    private func m(_ a: Haltung.Seite, _ b: Haltung.Seite, _ t: Float) -> Haltung.Seite {
+        Haltung.Seite(ext: misch(a.ext, b.ext, t), flap: misch(a.flap, b.flap, t), hand: misch(a.hand, b.hand, t), inc: misch(a.inc, b.inc, t), dreh: misch(a.dreh, b.dreh, t), pfeil: misch(a.pfeil, b.pfeil, t), last: misch(a.last, b.last, t))
+    }
+
+    /// `erregt` stellt die Federohren auf, `ziel` ist ein Punkt, den der Vogel ansieht, `mantelt`: schirmt Beute am Boden ab, `klatscht`: Fluegelklatschen der Eulen
+    mutating func schritt(_ f: Flug, _ dt: Float, erregt: Float = 0, ziel: V3? = nil, mantelt: Bool = false, ruft: Float = 0) -> Haltung {
+        zeit += dt; func k(_ r: Float) -> Float { 1 - exp(-dt * r) }
+        let steht = f.lage != .flug; sitz += ((steht ? 1 : 0) - sitz) * k(9); if abs(sitz - (steht ? 1 : 0)) < 0.004 { sitz = steht ? 1 : 0 }
+        mantel += ((mantelt && steht ? 1 : 0) - mantel) * k(4); rollen += (f.rollen - rollen) * k(10)
+        let frei = 1 - sitz, kraft = min(1, f.schlagKraft) * (1 - f.angelegt * 0.9), brems = max(f.bremse, f.faenge * 0.7) * frei, rt = f.ruetteln * frei, langsam = weich(art.vReise * 0.9, art.vMin + 0.5, f.v), eil = weich(art.vReise * 1.02, art.vReise * 1.9, f.v)
+
+        // Gleiten: langsam voll gestreckt mit gespreizten Fingern, schnell angewinkelt; kleine Ausgleichsbewegungen im Wind
+        let boe = sin(zeit * 2.1) * 0.014 + sin(zeit * 0.73 + 1) * 0.018, gleit = Haltung.Seite(ext: 1 - 0.38 * eil, flap: art.vform + boe + 0.02 * langsam, hand: 0.03 + art.knick - 0.07 * eil + sin(zeit * 2.9 + 1) * 0.016, inc: 0.03, dreh: 0, pfeil: -0.05 * langsam + 0.05 * eil, last: misch(0.55, 0.2, eil))
+        var ru = ruder(f.schlagPhase); let w = f.schlagWeite * (1 + 0.28 * max(rt, brems) + 0.18 * weich(0, 0.6, f.start)); ru.flap = ru.flap * w + art.vform * 0.6 + 0.05 + 0.13 * max(rt, brems)
+        if f.klatsch > 0 {                                          // Balz: Eulen schlagen die Fluegel unter dem Bauch zusammen, andere flattern ueber dem Ruecken
+            let p = sin(f.klatsch / 0.75 * .pi); if art.eule { ru.flap = misch(ru.flap, -1.22 * sin(f.schlagPhase * 6.283) * 0.9 - 0.30, p) } else { ru.flap = misch(ru.flap, 0.95 + 0.25 * sin(f.schlagPhase * 12.57), p) }
+        }
+        var s = m(gleit, ru, kraft)
+        // Stoss: Falken legen an wie ein Tropfen, Bussarde winkeln an, Weihen und Eulen kippen mit hohen Fluegeln ab
+        var an: Float = 0; let tief = f.angelegt
+        if tief > 0.01 {
+            let st: Haltung.Seite, leg: Float
+            switch art.stossart {
+            case .falten where art.vStoss > 55: let t = weich(art.vReise, art.vStoss * 0.55, f.v); st = .init(ext: misch(0.34, 0.06, t), flap: misch(0.03, -0.14, t), hand: -0.05, inc: 0, dreh: 0, pfeil: 0.02, last: 0); leg = misch(0.10, 0.66, t)
+            case .falten: st = .init(ext: 0.32, flap: 0.06, hand: -0.08, inc: 0.01, dreh: 0, pfeil: 0.04, last: 0.1); leg = 0.06
+            default: st = .init(ext: 0.66, flap: 0.40, hand: 0.02, inc: 0, dreh: 0, pfeil: 0, last: 0.5); leg = 0
+            }
+            s = m(s, st, min(1, tief * (art.stossart == .kippen ? 1.8 : 1))); an = leg * tief
+        }
+        // Bremsen und Greifen: Fluegel hoch und angestellt, Schwanz gefaechert, Faenge vor
+        let gr = brems * (1 - tief * 0.55); s = m(s, Haltung.Seite(ext: 0.95, flap: 0.50 + (ru.flap - 0.1) * 0.75 * kraft, hand: 0.12, inc: -0.16, dreh: 0, pfeil: -0.10, last: 0.9), gr * 0.85)
+        var h = Haltung(); var links = s, rechts = s; let q = klemme(f.quer, -1.4, 1.4)
+        // Kurve: der innere Fluegel zieht etwas ein, beide Haende verwinden sich gegeneinander beim Rollen
+        links.ext -= max(0, -q) * 0.10 * frei; rechts.ext -= max(0, q) * 0.10 * frei; let ro = klemme(rollen * 0.045, -0.16, 0.16) * (1 - tief); links.dreh += ro; rechts.dreh -= ro; links.flap += ro * 0.6; rechts.flap -= ro * 0.6
+        // Sitzen: Fluegel am Koerper; Manteln ueber der Beute
+        let fest = Haltung.Seite(ext: 0, flap: -0.10, hand: 0, inc: 0, dreh: 0, pfeil: 0, last: 0), schirm = Haltung.Seite(ext: 0.52 + 0.03 * sin(zeit * 3), flap: -0.30 + 0.05 * sin(zeit * 2.3), hand: -0.42, inc: 0.10, dreh: 0, pfeil: -0.10, last: 0.2)
+        if sitz > 0 { let t = m(fest, schirm, mantel), e = weich(0, 0.9, sitz); links = m(links, t, e); rechts = m(rechts, t, e); an = misch(an, 1 - mantel, weich(0.25, 1, sitz)) }
+        h.l = links; h.r = rechts; h.an = klemme(an, 0, 1)
+
+        // Schwanz
+        let kreis = langsam * (1 - kraft * 0.6), fl = misch(misch(0.10 + 0.75 * kreis + abs(q) * 0.22, 0.95, max(rt, gr)), 0, tief)
+        h.faecher = klemme(misch(fl, 0.02 + 0.5 * mantel, sitz), 0, 1); h.sNick = (0.46 * gr + 0.30 * rt + klemme(-f.gamma * 0.10, -0.05, 0.08)) * frei + 0.05 * sitz; h.sRoll = (q * 0.26 + rollen * 0.06) * frei * (art.id.hasSuffix("milan") ? 1.9 : 1)
+        if art.id.hasSuffix("milan") { h.sRoll += sin(zeit * 1.7) * 0.16 * frei * (1 - tief) }      // Milane steuern sichtbar mit dem Schwanz
+
+        // Beine: im Flug ganz im Bauchgefieder, beim Zugriff weit vorgestreckt, im Sitzen unter dem Koerper
+        let greif = max(f.faenge, weich(0.25, 0.9, f.bremse)) * frei, aufrecht: Float = (art.eule ? 1.08 : 0.91) + 0.06 * sin(zeit * 0.31) - 0.34 * mantel, strecken = weich(0.5, 1, f.faenge)
+        func bm(_ a: SIMD4<Float>, _ b: SIMD4<Float>, _ t: Float) -> SIMD4<Float> { a + (b - a) * t }
+        let ruhe = SIMD4<Float>(1.52, 0.02, 0.20, 1.0), vor = bm(SIMD4(0.10, 0.20, -0.25, 0.25), SIMD4(-0.75, -0.25, -0.30, 0), strecken), stand = SIMD4<Float>(aufrecht - 0.28, 0.30, -0.02, 0.10)
+        var bein = bm(ruhe, vor, weich(0, 1, greif)); bein = bm(bein, stand, sitz); h.bein = [bein, bein]; h.einzug = (1 - weich(0.05, 0.55, greif)) * (1 - weich(0, 0.5, sitz))
+
+        // Rumpf
+        let hub = -0.026 * sin((f.schlagPhase - f.schlagPhase.rounded(.down)) * 6.283) * art.spannweite * 0.85 * kraft * frei
+        let flugNick = f.gamma * 0.9 + 0.05 + gr * 0.55 + rt * 0.36 + kraft * langsam * 0.24 * (1 - rt)
+        if art.id == "steinkauz" || art.id == "sperlingskauz", erregt > 0.3, sitz > 0.9 { knicks += dt } else { knicks = 0 }
+        nick = misch(flugNick, aufrecht - 0.12 * ruft, sitz); let tiefer = knicks > 0 ? max(0, sin(knicks * 5)) * 0.022 : 0
+        ort = f.pos + V3(0, hub - tiefer, 0)
+        lage = simd_quatf(angle: -f.kurs, axis: [0, 1, 0]) * simd_quatf(angle: nick, axis: [1, 0, 0]) * simd_quatf(angle: -f.quer * 1.02, axis: [0, 0, 1])
+
+        // Kopf: ruht im Raum, gleicht Schraeglage und Nicken aus und schaut in die Kurve, zur Beute oder ruckartig umher
+        blickZeit -= dt; if blickZeit <= 0 { let s1 = sitz > 0.5; blickZeit = s1 ? z.f(0.7, art.eule ? 4 : 2.4) : z.f(1.2, 4); blickSoll = s1 ? [z.f(-1.1, 1.1) * (art.eule ? 1.5 : 1), z.f(-0.25, 0.18)] : [z.f(-0.20, 0.20), z.f(-0.10, 0.03)] }
+        var soll = blickSoll; if rt > 0.5 { soll = [blickSoll.x * 0.5, -0.60] }
+        if let p = ziel { let d = p - f.pos, g = winkel(atan2(d.x, -d.z) - f.kurs), e = atan2(d.y, max(0.1, (d.x * d.x + d.z * d.z).squareRoot())); if abs(g) < (art.eule ? 2.4 : 1.5) { soll = [g * frei * 0.8 + g * sitz, klemme(e, -1.1, 0.5) + 0.05] } }
+        blick += (soll - blick) * k(ziel == nil ? 13 : 8)
+        let grenze: Float = art.eule ? 2.35 : 1.35, gier = klemme(blick.x + q * 0.28 * frei, -grenze, grenze), heben = klemme(misch(nick * 0.10, 0, sitz) + blick.y + ruft * 0.12, -1.2, 0.5), neigung = -q * 0.38 * frei + (art.eule && sitz > 0.9 ? sin(zeit * 0.23) * 0.10 : 0)
+        // Kopf im Raum ausrichten (gieren um die Senkrechte), dann in den Rumpf zurueckrechnen
+        let welt = simd_quatf(angle: -gier, axis: [0, 1, 0]) * simd_quatf(angle: heben, axis: [1, 0, 0]) * simd_quatf(angle: neigung + schuetteln * 2, axis: [0, 0, 1]), rumpf = simd_quatf(angle: nick, axis: [1, 0, 0]) * simd_quatf(angle: -f.quer * 1.02, axis: [0, 0, 1])
+        var kq = rumpf.inverse * welt; if kq.real < 0 { kq = simd_quatf(ix: -kq.imag.x, iy: -kq.imag.y, iz: -kq.imag.z, r: -kq.real) }; let wi = 2 * acos(min(1, kq.real)); if wi > grenze + 0.35 { kq = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), kq, (grenze + 0.35) / wi) }; h.kopfQ = kq
+        if sitz > 0.9 { let t = zeit.truncatingRemainder(dividingBy: 23); schuetteln = t < 0.7 ? sin(t * 50) * 0.05 * sin(t / 0.7 * .pi) : 0; h.l.flap += schuetteln; h.r.flap -= schuetteln }
+        ohr += ((sitz > 0.5 ? klemme(erregt * 1.6, 0, 1) : 0) - ohr) * k(3.5); h.ohr = ohr
+        return h
+    }
+}
