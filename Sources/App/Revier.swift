@@ -27,6 +27,7 @@ final class Revier {
     private var inArbeit = Set<Int>(), grasInArbeit = Set<SIMD3<Int32>>(), letzte = V3(-9999, 0, 0)
     let baumStoff = SCNMaterial(), grasStoff = SCNMaterial(), kronenStoff = SCNMaterial(), hausStoff = SCNMaterial(), bodenStoff = SCNMaterial(), nahStoff = SCNMaterial(), rindeStoff = SCNMaterial(); private(set) var grasStoffe: [SCNMaterial] = []
     let linien: Linien
+    private var kurz: [Bool] = []                                 // beweidete Flaechen mit abgefressenem Gras
     /// Breite und Hoehe der zehn Baumformen in Metern: Eiche, Buche, Eiche, Buche, Buche, Fichte, Kiefer, Obst, Obst, Weissdorn
     static let mass: [SIMD2<Float>] = [/*MASS*/SIMD2(13.91, 19.64), SIMD2(12.69, 21.81), SIMD2(14.34, 17.85), SIMD2(13.51, 23.37), SIMD2(10.72, 15.84), SIMD2(7.88, 22.00), SIMD2(7.85, 18.82), SIMD2(5.31, 5.51), SIMD2(4.92, 4.68), SIMD2(5.18, 4.50)/*ENDE*/]
     static let waldradius: Float = 1400
@@ -45,8 +46,10 @@ final class Revier {
         let p = SCNMaterialProperty(contents: Lader.bild(bild, typ)); p.mipFilter = .linear; p.minificationFilter = .linear; p.wrapS = .repeat; p.wrapT = .repeat; p.maxAnisotropy = 8; m.setValue(p, forKey: name)
     }
 
-    init(welt: Welt) {
-        self.welt = welt; linien = Linien(welt); let bild = Lader.bild("boden"); luft = Luftbild(bild)
+    init(welt: Welt, weiden: [Weide]) {
+        self.welt = welt; linien = Linien(welt); kurz = [Bool](repeating: false, count: welt.lx * welt.ly)
+        for w in weiden where w.zahl > 0 { let r = Int(w.r / 4) + 1, mi = Int(w.mitte.x / 4), mj = Int(w.mitte.y / 4); for j in max(0, mj - r)...min(welt.ly - 1, mj + r) { for i in max(0, mi - r)...min(welt.lx - 1, mi + r) where w.enthaelt(Float(i) * 4 + 2, Float(j) * 4 + 2) { kurz[j * welt.lx + i] = true } } }
+        let bild = Lader.bild("boden"); luft = Luftbild(bild)
         for m in [baumStoff, grasStoff, kronenStoff, hausStoff, bodenStoff, nahStoff, rindeStoff] { m.lightingModel = .lambert; m.diffuse.mipFilter = .linear; m.diffuse.maxAnisotropy = 8 }
         // Boden: Luftbildfarbe, nah mit echter Oberflaeche je nach Landnutzung (Wiese, Acker, Laubstreu, Weg)
         bodenStoff.diffuse.contents = bild; bodenStoff.diffuse.wrapS = .clamp; bodenStoff.diffuse.wrapT = .clamp
@@ -107,7 +110,7 @@ final class Revier {
             _geometry.position.y -= gvH * (1.0 - gvW) + 0.03 * (1.0 - gvW);
             float gvB = sin(gvT * 1.5 + _geometry.position.x * 0.35 + _geometry.position.z * 0.22) * 0.6 + sin(gvT * 3.7 + _geometry.position.x * 1.9 + _geometry.position.z * 1.3) * 0.25;
             float gvS = step(0.01, gvH); _geometry.position.x += gvB * 0.045 * gvS; _geometry.position.z -= gvB * 0.030 * gvS;
-            """, .fragment: "#pragma body\nif (_output.color.a < 0.38 || length(_surface.position) < 0.55) { discard_fragment(); }\n_output.color.a = 1.0;"]; return m
+            """, .surface: "#pragma body\n_surface.normal = normalize((scn_frame.viewTransform * float4(0.0, 1.0, 0.0, 0.0)).xyz);", .fragment: "#pragma body\nif (_output.color.a < 0.38 || length(_surface.position) < 0.55) { discard_fragment(); }\n_output.color.a = 1.0;"]; return m
         }
         // Kronendach der Ferne: von oben gebackenes Waldstueck
         kronenStoff.isDoubleSided = true; kronenStoff.diffuse.contents = Lader.bild("dach"); kronenStoff.diffuse.wrapS = .repeat; kronenStoff.diffuse.wrapT = .repeat
@@ -431,8 +434,8 @@ schloss.unlock()
             case .wald: if z > 0.13 { continue }; art = 2; gr = 0.9
             default: continue
             }
-            gr *= 0.75 + 0.5 * streu(i, kx + kn); if !nah { gr *= fern ? 1.55 : 1.25 }
-            let w = streu(i * 7, kx + saat) * 6.283, o = V3(x, welt.hoehe(x, n) - 0.015, -n), d = V3(cos(w), 0, sin(w)) * (0.5 * gr), h = V3(0, 0.5 * gr, 0), kipp = V3(-sin(w), 0, cos(w)) * (0.10 * gr * (z - 0.5))
+            let beweidet = b != .wald && kurz[min(welt.ly - 1, max(0, Int(n / 4))) * welt.lx + min(welt.lx - 1, max(0, Int(x / 4)))], hoehe: Float = beweidet ? (z > 0.93 ? 0.55 : 0.26) : b == .wiese || b == .obst ? 0.72 : 1; gr *= 0.75 + 0.5 * streu(i, kx + kn); if !nah { gr *= fern ? 1.55 : 1.25 }
+            let w = streu(i * 7, kx + saat) * 6.283, o = V3(x, welt.hoehe(x, n) - 0.015, -n), d = V3(cos(w), 0, sin(w)) * (0.5 * gr), h = V3(0, 0.5 * gr * hoehe, 0), kipp = V3(-sin(w), 0, cos(w)) * (0.10 * gr * (z - 0.5))
             var t = f / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.45), upperBound: SIMD3(repeating: 2.4)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.55 + SIMD3(repeating: grau) * 0.45) * (b == .wald ? 0.8 : b == .acker ? 1.45 : 1.42) * (0.85 + 0.3 * streu(i, kn * 3))
             let s = Float(art % 2) * 0.5, r = Float(art / 2) * 0.5, u0 = s + 0.002, u1 = s + 0.498, um = z > 0.5
             if !busch, art != 3 {                                      // Wiese: viele schmale Bueschel statt langer Streifen, sonst sieht man von oben Kanten

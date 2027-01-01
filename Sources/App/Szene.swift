@@ -47,7 +47,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
 
     override init() {
         super.init()
-        let c = SCNCamera(); c.zNear = 0.12; c.zFar = 14000; c.fieldOfView = 60; c.wantsHDR = true; c.exposureOffset = 0.15; c.bloomIntensity = 0.12; c.bloomThreshold = 0.95; c.contrast = 0.06; c.saturation = 1.06; c.motionBlurIntensity = 0
+        let c = SCNCamera(); c.zNear = 0.12; c.zFar = 14000; c.fieldOfView = 60; c.wantsHDR = true; c.wantsExposureAdaptation = false; c.exposureOffset = 0.15; c.bloomIntensity = 0.12; c.bloomThreshold = 0.95; c.contrast = 0.06; c.saturation = 1.06; c.motionBlurIntensity = 0
         kamera.camera = c; szene.rootNode.addChildNode(kamera); himmel = Himmel(szene)
         for i in 0..<16 {
             let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = Szene.markenBild(i == 0); m.writesToDepthBuffer = false; m.readsFromDepthBuffer = false; m.blendMode = .alpha; m.isDoubleSided = true
@@ -55,7 +55,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         }
         let wahl = Szene.arten.first { $0.id == (demo.map { [5, 6, 7, 17].contains($0) ? "uhu" : "raufuss" } ?? UserDefaults.standard.string(forKey: "art") ?? "raufuss") } ?? .raufuss
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), r = Revier(welt: w); weiden = Weide.lies(Lader.roh("zaun"))
+            let w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), wd = Weide.lies(Lader.roh("zaun")), r = Revier(welt: w, weiden: wd); weiden = wd
             r.baue { p, t in DispatchQueue.main.async { self.fortschritt = p * 0.8; self.ladeText = t } }
             DispatchQueue.main.async { self.ladeText = "Tiere kommen ins Revier" }
             var l = Leser(Lader.roh("maus")); let np = l.u32(), ni = l.u32(), a = l.feld(Float.self, np * 3), n = l.feld(Float.self, np * 3), u = l.feld(Float.self, np * 2), fe = l.feld(Float.self, np * 3), i = l.feld(UInt32.self, ni); var m = Netz()
@@ -116,9 +116,11 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 12: hin(5150, 3250, 14, 0.55); setze(.feldmaus, 0, 5150 + 8, 3250 + 14, 1.2, .frisst); s.natur.tiere[0].gesehen = 1; s.fokus = 0
         case 13: s.lauf.stunde = 22.4; hin(5480, 3720, 24, 0.5)
         case 14: hin(5150, 3250, 45, 0.55); for (i, a) in [TierArt.bussard, .milan, .turmfalke, .wanderfalke].enumerated() { setze(a, 0, 5150 + 2 + Float(i) * 2.4, 3250 + 9 - Float(i) * 0.9, 1.9, .kreist, hoch: 45.3) }
-        case 15: hin(5150, 3250, 1.0, 0); for (i, e) in ([(.kuh, -3.6), (.pferd, -0.9), (.reh, 1.1), (.rehbock, 2.5), (.schaf, 3.9), (.fuchs, 5.2)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, 5150 + e.1, 3250 + 6.5, 1.35, i % 2 == 0 ? .frisst : .erstarrt) }; for i in s.natur.tiere.indices where s.natur.tiere[i].weide < 0 && [.kuh, .pferd, .schaf].contains(s.natur.tiere[i].art) { s.natur.tiere[i].weide = -1 }
-        case 16: hin(5150, 3250, 0.6, 0); for (i, e) in ([(.hase, -1.9), (.kaninchen, -1.15), (.iltis, -0.55), (.fasan, 0.2), (.kraehe, 1.0), (.taube, 1.5), (.star, 1.9), (.ente, 2.5)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, 5150 + e.1, 3250 + 3.1, i % 2 == 0 ? 1.4 : -1.3, .erstarrt) }; setze(.kraehe, 1, 5150 - 1, 3250 + 5, 1.3, .fliegt, hoch: 1.5); setze(.taube, 1, 5150 + 0.5, 3250 + 5, 1.3, .fliegt, hoch: 1.6); setze(.reiher, 0, 5150 + 3.2, 3250 + 4.5, -1.3, .erstarrt)
+        case 15: revier.dichte = 0; hin(5150, 3250, 1.0, 0); for (i, e) in ([(.kuh, -3.6), (.pferd, -0.9), (.reh, 1.1), (.rehbock, 2.5), (.schaf, 3.9), (.fuchs, 5.2)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, 5150 + e.1, 3250 + 6.5, 1.35, i % 2 == 0 ? .frisst : .erstarrt) }; for i in s.natur.tiere.indices where s.natur.tiere[i].weide < 0 && [.kuh, .pferd, .schaf].contains(s.natur.tiere[i].art) { s.natur.tiere[i].weide = -1 }
+        case 16: revier.dichte = 0; hin(5150, 3250, 0.6, 0); for (i, e) in ([(.hase, -1.9), (.kaninchen, -1.15), (.iltis, -0.55), (.fasan, 0.2), (.kraehe, 1.0), (.taube, 1.5), (.star, 1.9), (.ente, 2.5)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, 5150 + e.1, 3250 + 3.1, i % 2 == 0 ? 1.4 : -1.3, .erstarrt) }; setze(.kraehe, 1, 5150 - 1, 3250 + 5, 1.3, .fliegt, hoch: 1.5); setze(.taube, 1, 5150 + 0.5, 3250 + 5, 1.3, .fliegt, hoch: 1.6); setze(.reiher, 0, 5150 + 3.2, 3250 + 4.5, -1.3, .erstarrt)
         case 18: hin(5150, 3250, 1.2, 0.55); s.flug.v = 11
+        case 19: s.lauf.stunde = 21.25; hin(5480, 3720, 24, 0.5)
+        case 20: s.lauf.stunde = 12.5; hin(5230, 3180, 22, 0.35)
         default: break
         }
         revier.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund); revier.graeserVorab(s.flug.pos)
@@ -193,8 +195,8 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 5: kamPos = f.pos + vor * 1.5 + V3(cos(f.kurs), 0.05, sin(f.kurs)) * 0.9 + V3(0, 0.1, 0); kamBlick = f.pos + V3(0, 0.08, 0)
         case 7: kamPos = f.pos + vor * 1.9 + V3(cos(f.kurs), 0, sin(f.kurs)) * 1.1 + V3(0, -0.15, 0); kamBlick = f.pos
         case 14: kamPos = f.pos + V3(1, -1.6, 0); kamBlick = f.pos + V3(5.5, 1.0, -8); kamFov = 50
-        case 15: kamPos = V3(5150, w.hoehe(5150, 3250) + 1.6, -3249); kamBlick = V3(5150.4, w.hoehe(5150, 3256) + 0.8, -3256.5); kamFov = 62
-        case 16: kamPos = V3(5150.3, w.hoehe(5150, 3250) + 0.75, -3250.3); kamBlick = V3(5150.3, w.hoehe(5150, 3253) + 0.35, -3253.1); kamFov = 62
+        case 15: kamPos = V3(5150.6, w.hoehe(5150, 3250) + 1.5, -3250.6); kamBlick = V3(5150.8, w.hoehe(5150, 3256) + 0.75, -3256.5); kamFov = 60; vogel.knoten.isHidden = true
+        case 16: kamPos = V3(5150.3, w.hoehe(5150, 3250) + 0.75, -3250.3); kamBlick = V3(5150.3, w.hoehe(5150, 3253) + 0.30, -3253.1); kamFov = 58; vogel.knoten.isHidden = true
         default: break
         }
         kamera.simdPosition = kamPos; kamera.simdLook(at: kamBlick, up: norm(V3(0, 1, 0) + V3(cos(f.kurs), 0, sin(f.kurs)) * f.quer * 0.20), localFront: [0, 0, -1]); kamera.camera!.fieldOfView = CGFloat(kamFov)
