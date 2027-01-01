@@ -43,12 +43,12 @@ struct Tierdaten {
         .aas: Tierdaten(name: "Aas", zahl: 2, innen: 90, aussen: 480, gehen: 0, raum: [.acker, .wiese, .sonst], kg: 0.9, auffall: 3.6),
         // Alle uebrigen Greife und Eulen am Schlafplatz: gibt es nur, wenn der Uhu jagt
         .sgreif: Tierdaten(name: "Greifvogel", zahl: 0, innen: 90, aussen: 620, flucht: 9, fliegt: 9.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.5, auffall: 2.2),
-        .sbussard: Tierdaten(name: "Mäusebussard am Schlafplatz", zahl: 2, innen: 90, aussen: 380, flucht: 9, fliegt: 10.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.85, auffall: 2.4),
-        .sturmfalke: Tierdaten(name: "Turmfalke am Schlafplatz", zahl: 2, innen: 70, aussen: 340, flucht: 9, fliegt: 9, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.2, auffall: 1.9),
-        .swaldohreule: Tierdaten(name: "Waldohreule", zahl: 2, innen: 70, aussen: 340, flucht: 11, fliegt: 7.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.28, auffall: 1.9),
+        .sbussard: Tierdaten(name: "Mäusebussard am Schlafplatz", zahl: 0, innen: 90, aussen: 380, flucht: 9, fliegt: 10.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.85, auffall: 2.4),
+        .sturmfalke: Tierdaten(name: "Turmfalke am Schlafplatz", zahl: 0, innen: 70, aussen: 340, flucht: 9, fliegt: 9, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.2, auffall: 1.9),
+        .swaldohreule: Tierdaten(name: "Waldohreule", zahl: 0, innen: 70, aussen: 340, flucht: 11, fliegt: 7.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.28, auffall: 1.9),
         .schaf: Tierdaten(name: "Schaf", zahl: 0, gehen: 0.5, kg: 70, auffall: 3), .kuh: Tierdaten(name: "Kuh", zahl: 0, gehen: 0.6, kg: 650, auffall: 5), .pferd: Tierdaten(name: "Pferd", zahl: 0, gehen: 1.0, rennen: 8, kg: 500, auffall: 5),
-        .bussard: Tierdaten(name: "Mäusebussard", zahl: 1, fliegt: 10.5, nacht: 0, kg: 0.9, auffall: 4), .milan: Tierdaten(name: "Rotmilan", zahl: 1, fliegt: 10, nacht: 0, kg: 1, auffall: 4), .turmfalke: Tierdaten(name: "Turmfalke", zahl: 1, fliegt: 9, nacht: 0, kg: 0.2, auffall: 3), .wanderfalke: Tierdaten(name: "Wanderfalke", zahl: 1, fliegt: 15, nacht: 0, kg: 0.8, auffall: 3),
-        .kauz: Tierdaten(name: "Waldkauz", zahl: 1, fliegt: 7.5, tag: 0, kg: 0.48, auffall: 3), .schleiereule: Tierdaten(name: "Schleiereule", zahl: 1, fliegt: 6.5, tag: 1, kg: 0.31, auffall: 3)
+        .bussard: Tierdaten(name: "Mäusebussard", zahl: 0, fliegt: 10.5, nacht: 0, kg: 0.9, auffall: 4), .milan: Tierdaten(name: "Rotmilan", zahl: 0, fliegt: 10, nacht: 0, kg: 1, auffall: 4), .turmfalke: Tierdaten(name: "Turmfalke", zahl: 0, fliegt: 9, nacht: 0, kg: 0.2, auffall: 3), .wanderfalke: Tierdaten(name: "Wanderfalke", zahl: 0, fliegt: 15, nacht: 0, kg: 0.8, auffall: 3),
+        .kauz: Tierdaten(name: "Waldkauz", zahl: 0, fliegt: 7.5, tag: 0, kg: 0.48, auffall: 3), .schleiereule: Tierdaten(name: "Schleiereule", zahl: 0, fliegt: 6.5, tag: 1, kg: 0.31, auffall: 3)
     ]
     /// Voegel, die nachts auf einem Schlafbaum sitzen
     static let schlaefer: Set<TierArt> = [.taube, .kraehe, .sbussard, .sturmfalke, .swaldohreule, .sgreif]
@@ -61,10 +61,10 @@ struct Tierdaten {
 }
 
 struct Tier {
-    enum Tun { case frisst, laeuft, erstarrt, flieht, imBau, gefangen, fliegt, sitzt, kreist, hasst, schlaeft, singt, uebergeben }
+    enum Tun { case frisst, laeuft, erstarrt, flieht, imBau, gefangen, fliegt, sitzt, kreist, hasst, schlaeft, singt, uebergeben, ruettelt, angreift }
     var art: TierArt, id: Int, gruppe = 0
     /// Bei Greifen und Eulen am Schlafplatz die genaue Art
-    var vogel: String? = nil
+    var vogel: String? = nil, bewohner: Int? = nil, zielKurs: Float? = nil
     var name: String { vogel.map { Art.mit($0).name } ?? Tierdaten.alle[art]!.name }
     var kg: Float { vogel.map { Art.mit($0).masse } ?? Tierdaten.alle[art]!.kg }
     var x: Float = 0, n: Float = 0, y: Float = 0, blick: Float = 0, neig: Float = 0, quer: Float = 0
@@ -110,11 +110,18 @@ final class Tierwelt {
     /// Welches Nistmaterial gerade gebraucht wird, und wo die Wespennester liegen
     private var sgreifDa = 0
     var stoffe: Set<TierArt> = [], nester: [(Int, V3)] = [], jagtWespen = false
-    init(welt: Welt, weiden: [Weide], uhu: Bool = false) {
-        self.welt = welt; self.weiden = weiden
+    /// Feste Reviere aller Greife und Eulen; die naechsten von ihnen belegen die Plaetze in `greifSlots`
+    var reviere: Reviere? = nil, hoehlen: [Hoehle] = [], ansitze: (V3, Float) -> [Sitz] = { _, _ in [] }, greifUhr: Float = -99, greifSlots: [Int] = []; let spieler: Art
+    /// Angriffe des Uhus auf den Spieler: Zaehler fuer Beginn und Abbruch, ein Treffer, und wie gut der Spieler gerade versteckt ist
+    var angriffe = 0, angriffEnde = 0, treffer = false, tarnung: Float = 0, uhuRuhe: Float = 20
+    func zufall(_ a: Float, _ b: Float) -> Float { z.f(a, b) }
+    func nummer() -> Int { naechste += 1; return naechste - 1 }
+    var uhr: Float { zeit }
+    init(welt: Welt, weiden: [Weide], spieler: Art) {
+        self.welt = welt; self.weiden = weiden; self.spieler = spieler
         var g = 1
         for a in TierArt.allCases { let d = Tierdaten.alle[a]!; for _ in 0..<d.zahl { for _ in 0..<d.gruppe { tiere.append(Tier(art: a, id: naechste, gruppe: d.gruppe > 1 ? g : 0)); naechste += 1 }; g += 1 } }
-        if uhu { for v in Tierdaten.uhuBeute { var t = Tier(art: .sgreif, id: naechste); t.vogel = v; tiere.append(t); naechste += 1 } }
+        for _ in 0..<Tierwelt.greifplaetze { greifSlots.append(tiere.count); tiere.append(Tier(art: .sgreif, id: naechste)); naechste += 1 }
         for a in [TierArt.kuh, .pferd, .schaf] { for _ in 0..<(a == .schaf ? 14 : 12) { tiere.append(Tier(art: a, id: naechste)); naechste += 1 } }      // Vorrat, wird auf nahe Weiden verteilt
     }
     private func anteil(_ d: Tierdaten, _ licht: Float) -> Float { misch(d.nacht, d.tag, licht) }
@@ -190,7 +197,8 @@ final class Tierwelt {
     func schritt(_ dt: Float, _ f: Flug, _ jaeger: Art, licht: Float, hassen: Bool, deckung: Float) {
         zeit += dt; self.licht = licht; weidePruef -= dt; if weidePruef < 0 { weidePruef = 1.5; beweiden(f.pos) }
         nester.removeAll(keepingCapacity: true); sgreifDa = tiere.reduce(0) { $0 + ($1.vogel != nil && $1.aktiv ? 1 : 0) }; for (i, t) in tiere.enumerated() where t.art == .wespennest && t.aktiv && t.tun != .gefangen { nester.append((i, t.ort)) }
-        for i in tiere.indices { bewege(&tiere[i], dt, f, jaeger, licht, hassen && deckung < 0.6) }
+        if reviere == nil { besiedle(f.pos) }; tarnung = f.lage == .flug ? 0 : deckung; greifeVerteilen(f.pos, dt)
+        for i in tiere.indices { if tiere[i].art == .sgreif { greifSchritt(&tiere[i], dt, f, jaeger) } else { bewege(&tiere[i], dt, f, jaeger, licht, hassen && deckung < 0.6) } }
     }
     private func auf(_ t: inout Tier, _ weg: V3) {                            // Schwarm fliegt auf
         let w = atan2(weg.x, -weg.z) + z.f(-0.7, 0.7), r = z.f(110, 240); var p = V3(t.x + sin(w) * r, 0, -(t.n + cos(w) * r))
@@ -342,5 +350,5 @@ final class Tierwelt {
         _ = f
     }
     func aufscheuchen(_ i: Int, _ weg: V3) { auf(&tiere[i], weg) }
-    func neu(_ i: Int, _ um: V3) { if tiere[i].art == .wabe { tiere[i].art = .wespennest }; tiere[i].schlag = 0; tiere[i].tun = .frisst; tiere[i].aktiv = false; tiere[i].gesehen = 0; tiere[i].zeit = z.f(6, 16) }
+    func neu(_ i: Int, _ um: V3) { if tiere[i].art == .sgreif { if let b = tiere[i].bewohner { reviere?.setze(b) { $0.leer = 1500; $0.slot = nil } }; tiere[i].bewohner = nil; tiere[i].tun = .sitzt; tiere[i].aktiv = false; tiere[i].gesehen = 0; return }; if tiere[i].art == .wabe { tiere[i].art = .wespennest }; tiere[i].schlag = 0; tiere[i].tun = .frisst; tiere[i].aktiv = false; tiere[i].gesehen = 0; tiere[i].zeit = z.f(6, 16) }
 }

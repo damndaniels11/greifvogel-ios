@@ -12,11 +12,13 @@ final class Linien {
         func p(_ x: Float, _ n: Float) -> V3 { V3(x, w.hoehe(x, n), -n) }
         for i in 0..<a {
             let q = (0..<5).map { s[i * 5 + $0] }, u = p(q[0], q[1]), v = p(q[2], q[3]), art = Int(q[4]), k = fach((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); feld[k, default: []].append((u, v, art))
-            if art < 2 || art == 4 || art >= 5 { for e in [u, v] where da.insert(SIMD2(Int32(e.x * 3), Int32(e.z * 3))).inserted { pfahl[fach(e.x, -e.z), default: []].append(e + V3(0, art == 5 ? 8.0 : art == 6 ? 27 : art == 1 ? 1.36 : 1.30, 0)) } }
+            if art < 2 || art == 4 || art >= 5 { for e in [u, v] where da.insert(SIMD2(Int32(e.x * 3), Int32(e.z * 3))).inserted { pfahl[fach(e.x, -e.z), default: []].append(art >= 5 ? e + V3(0, art == 5 ? 8.0 : 27, 0) : e + Linien.schief(e) + V3(0, [1.27, 1.34, 0, 0, 1.42][art], 0)) } }
         }
         hoch = (0..<b).map { p(h[$0 * 2], h[$0 * 2 + 1]) }; lampe = (0..<c).map { p(t[$0 * 2], t[$0 * 2 + 1]) }
         for e in hoch { pfahl[fach(e.x, -e.z), default: []].append(e + V3(0.55, 5.42, 0.55)) }
     }
+    /// Kein Weidepfahl steht ganz gerade
+    private static func schief(_ p: V3) -> V3 { V3((streu(Int(p.x * 9), Int(p.z * 9)) - 0.5) * 0.07, 0, (streu(Int(p.z * 7), 3) - 0.5) * 0.07) }
     private static let holz = SIMD4<Float>(0.215, 0.165, 0.115, 1), hell = SIMD4<Float>(0.40, 0.34, 0.26, 1), stahl = SIMD4<Float>(0.30, 0.32, 0.33, 1)
     /// Balken von a nach b mit rechteckigem Querschnitt
     private func balken(_ m: inout Netz, _ a: V3, _ b: V3, _ br: Float, _ h: Float, _ f: SIMD4<Float>, oben: V3 = V3(0, 1, 0), uvx: Float = 0, deckel: Bool = true) {
@@ -31,7 +33,7 @@ final class Linien {
         var h = Netz(), d = Netz(), g = Netz(); d.art = 1; g.art = 2; var da = Set<SIMD2<Int32>>(); let auf = V3(0, 1, 0)
         for (i, (a, b, art)) in (feld[c] ?? []).enumerated() {
             let r = streu(i, c), q = V3(b.x - a.x, 0, b.z - a.z), e = norm(q), s = V3(-e.z, 0, e.x)
-            func pfosten(_ p: V3, _ h0: Float, _ dick: Float, _ f: SIMD4<Float>) { if da.insert(SIMD2(Int32(p.x * 3), Int32(p.z * 3))).inserted { let w = streu(Int(p.x * 9), Int(p.z * 9)), neig = V3((w - 0.5) * 0.07, 0, (streu(Int(p.z * 7), 3) - 0.5) * 0.07); balken(&h, p - V3(0, 0.25, 0), p + neig + V3(0, h0, 0), dick, dick, f * (0.75 + 0.5 * w), oben: e, uvx: w * 9) } }
+            func pfosten(_ p: V3, _ h0: Float, _ dick: Float, _ f: SIMD4<Float>) { if da.insert(SIMD2(Int32(p.x * 3), Int32(p.z * 3))).inserted { let w = streu(Int(p.x * 9), Int(p.z * 9)), neig = Linien.schief(p); balken(&h, p - V3(0, 0.25, 0), p + neig + V3(0, h0, 0), dick, dick, f * (0.75 + 0.5 * w), oben: e, uvx: w * 9) } }
             switch art {
             case 0:
                 pfosten(a, 1.27, 0.105, Linien.holz * 1.25); pfosten(b, 1.27, 0.105, Linien.holz * 1.25)

@@ -59,9 +59,12 @@ final class Ton {
         if b.partnerRuft > 0 { stimme(s.art.id, weib: true, 0.5, von: b.vogel.pos, ohr: f.pos, kurs: f.kurs); b.partnerRuft = 0 }
         kraehen -= dt; if s.gehasst, kraehen < 0, let t = s.natur.tiere.filter({ $0.tun == .hasst }).randomElement() { kraehen = Float.random(in: 0.8...1.9); stimme("kraehe_hass", 0.3, von: t.ort, ohr: f.pos, kurs: f.kurs) }
         umgebungstoene(s, dt); naechster -= dt; guard naechster < 0 else { return }; naechster = Float.random(in: 2.2...5)
-        let liste: [TierArt: String] = s.lauf.licht > 0.4 ? [.kraehe: "kraehe", .taube: "taube", .lerche: "lerche", .sperling: "sperling", .bussard: "maeusebussard", .milan: "rotmilan", .turmfalke: "turmfalke", .fasan: "fasan", .star: "star", .ente: "ente"] : [.kauz: "waldkauz", .schleiereule: "schleiereule", .swaldohreule: "waldohreule", .ente: "ente"]
-        let da = s.natur.tiere.filter { $0.aktiv && liste[$0.art] != nil && $0.tun != .gefangen && laenge($0.ort - f.pos) < 260 && ($0.art != .lerche || $0.tun == .singt) }
-        if let t = da.randomElement() { stimme(liste[t.art]!, t.art == .lerche ? 0.5 : 0.26, von: t.ort, ohr: f.pos, kurs: f.kurs) }
+        let hell = s.lauf.licht > 0.4, liste: [TierArt: String] = hell ? [.kraehe: "kraehe", .taube: "taube", .lerche: "lerche", .sperling: "sperling", .fasan: "fasan", .star: "star", .ente: "ente"] : [.ente: "ente"]
+        // Greife rufen am Tag, Eulen in der Nacht; grosse Rufe tragen weit
+        func name(_ t: Tier) -> String? { if let v = t.vogel { return t.tun != .schlaeft && Art.mit(v).eule != hell ? v : nil }; return liste[t.art] }
+        func weit(_ t: Tier) -> Float { t.vogel == "uhu" ? 900 : t.vogel == "waldkauz" ? 600 : t.vogel != nil ? 420 : 260 }
+        let da = s.natur.tiere.filter { $0.aktiv && name($0) != nil && $0.tun != .gefangen && $0.tun != .uebergeben && $0.tun != .angreift && laenge($0.ort - f.pos) < weit($0) && ($0.art != .lerche || $0.tun == .singt) }
+        if let t = da.randomElement(), let n = name(t) { stimme(n, t.art == .lerche ? 0.5 : t.vogel == "uhu" || t.vogel == "waldkauz" ? 0.5 : 0.26, von: t.ort, ohr: f.pos, kurs: f.kurs) }
     }
     /// Was im Revier zu hoeren ist, ohne dass man das Tier sieht: Gesang aus Hecken und Kronen, abends Grillen, nachts schreckende Rehe; dazu das Summen am Wespennest
     private func umgebungstoene(_ s: Spiel, _ dt: Float) {

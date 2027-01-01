@@ -5,7 +5,10 @@ struct Ziel: Equatable { let titel: String; var fertig = false; var stand = "" }
 /// Spielzustand: Energiehaushalt, Jagd, Balz, Brutplatz, Versteck, Tageslauf
 final class Spiel {
     let welt: Welt, art: Art, natur: Tierwelt
-    private let beute: Set<TierArt>
+    private let beute: Set<TierArt>, greifbeute: Set<String>
+    /// Kommt dieses Tier als Beute in Frage? Bei Greifen und Eulen entscheidet die genaue Art
+    private func passt(_ t: Tier, _ arten: Set<TierArt>) -> Bool { arten.contains(t.art) && (t.vogel == nil || greifbeute.contains(t.vogel!)) }
+    private func inDerLuft(_ t: Tier) -> Bool { switch t.tun { case .fliegt, .singt, .kreist, .ruettelt, .angreift: return true; default: return false } }
     /// Beute der Art und das Nistmaterial, das gerade gebraucht wird
     var beutearten: Set<TierArt> { beute.union(getragen == nil ? natur.stoffe : []) }
     var flug: Flug, steuer = Steuer(), lauf = Tageslauf()
@@ -45,13 +48,13 @@ final class Spiel {
     var sitzKurs: Float? = nil, sitzWahl: Sitz? = nil
     /// Worauf der Vogel gerade sitzt
     var sitzt: Sitz.Ort = .boden
-    var gang = Gang()
+    var gang = Gang(); private let anfang: V3
 
     init(welt: Welt, art: Art = .alle[0], weiden: [Weide] = []) {
-        self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden, uhu: art.id == "uhu"); beute = Set(art.beute)
+        self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden, spieler: art); greifbeute = Bestand.greifbeute(art.id); beute = Set(art.beute).union(greifbeute.isEmpty ? [] : [.sgreif])
         // Fischjaeger starten am Wasser, alle anderen ueber den Wiesen suedwestlich von Brenig
         let wasser = art.beute.first == .fisch, x: Float = wasser ? 9430 : 5150, n: Float = wasser ? 5760 : 3250
-        flug = Flug(pos: V3(x, welt.hoehe(x, n) + (art.nachtaktiv ? 34 : 70), -n), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh
+        anfang = V3(x, welt.hoehe(x, n), -n); flug = Flug(pos: V3(x, welt.hoehe(x, n) + (art.nachtaktiv ? 34 : 70), -n), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh
         balz = Balz(welt: welt, art: art, mitte: Balz.revier(welt, art, V3(x, 0, -n)))
         ziele = [Ziel(titel: "3 Beutetiere fangen"), Ziel(titel: besonderesZiel), Ziel(titel: art.nachtaktiv ? "Einen ganzen Tag unentdeckt bleiben" : "Auf einem Dach oder Mast landen"), Ziel(titel: "Partner gewinnen"), Ziel(titel: "Brutplatz: " + art.brutText)]
         lauf.stunde = art.nachtaktiv ? 20.7 : 8.6; melde(art.jagd); meldungZeit = 7
@@ -72,20 +75,34 @@ final class Spiel {
         energie = klemme(energie - (0.00040 + flug.leistung * 0.0014) * dt - (lauf.raffung > 1 ? 0.00022 * lauf.raffung * dt : 0), 0.03, 1)
         if energie <= 0.05 { if meldungZeit <= 0 { melde("Zu schwach – fang etwas, bevor du weiterfliegst") }; puste = min(puste, 0.4) }
         natur.schritt(dt, flug, art, licht: lauf.licht, hassen: gehasst, deckung: deckung)
-        sehen(dt); arbeiten(dt); fressen(dt); balz.schritt(dt, self); verstecken(dt); tageswechsel(); zielePruefen(dt); altSchlag = steuer.schlag
+        sehen(dt); arbeiten(dt); fressen(dt); balz.schritt(dt, self); verstecken(dt); tageswechsel(); zielePruefen(dt); altSchlag = steuer.schlag; feind()
+    }
+    // MARK: Der Uhu greift an
+    private var altAngriffe = 0, altEnde = 0
+    /// Wo der angreifende Uhu gerade ist
+    var angreifer: V3? { natur.greifSlots.first { natur.tiere[$0].aktiv && natur.tiere[$0].tun == .angreift }.map { natur.tiere[$0].ort } }
+    /// Zaehlt hoch, wenn der Spieler geschlagen wurde und im Revier neu anfaengt
+    private(set) var geschlagen = 0
+    private func feind() {
+        if natur.angriffe != altAngriffe { altAngriffe = natur.angriffe; ereignis += 1; lauf.raffung = 1; melde("Ein Uhu greift dich an! Schlag Haken oder flieh in dichtes Laub"); meldungZeit = 5 }
+        if natur.angriffEnde != altEnde { altEnde = natur.angriffEnde; melde("Entkommen – der Uhu lässt von dir ab") }
+        guard natur.treffer else { return }; natur.treffer = false; ereignis += 1; if let i = getragen { getragen = nil; mahl = nil; natur.neu(i, flug.pos) }
+        if energie > 0.45 { energie -= 0.38; puste = 0.15; if flug.lage != .flug { starten() }; flug.kurs = winkel(flug.kurs + 2.2); flug.gamma = -0.25; melde("Der Uhu hat dich erwischt, du konntest dich losreißen. Versteck dich und erhol dich"); meldungZeit = 6; return }
+        // Kein Spielende: am naechsten Abend oder Morgen geht es im eigenen Revier weiter
+        geschlagen += 1; energie = 0.5; puste = 1; lauf.tage += 1; lauf.stunde = art.nachtaktiv ? 20.7 : 6.5; let p = nest?.ort ?? anfang; flug = Flug(pos: V3(p.x, welt.hoehe(p.x, -p.z) + 40, p.z), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh; gang = Gang(); natur.greifUhr = -99; melde("Der Uhu hat dich geschlagen. Ein neuer \(art.name) übernimmt dein Revier"); meldungZeit = 8
     }
 
     // MARK: Sehen, Hoeren und Anvisieren
     func sichtweite(_ t: Tier) -> Float {
         let l = lauf.licht, auge: Float = art.nachtaktiv ? misch(1.0, 0.62, l) : art.eule ? misch(0.75, 1, l) : misch(0.16, 1, l), weit: Float = art.vStoss > 55 ? 2.6 : art.eule ? 1 : 1.25
         let ruhig: Float = flug.lage == .ansitz ? (lauschen ? 165 : 120) : flug.ruetteln > 0.5 ? 115 : flug.lage == .boden ? 22 : 64 - 14 * weich(12, 20, flug.v) + (hoeheUeberGrund > 60 ? min(50, hoeheUeberGrund * 0.35) : 0)
-        return ruhig * auge * (art.masse > 3 && !art.eule ? 1.5 : 1) * Tierdaten.alle[t.art]!.auffall * (t.tempo > 0.05 ? 1.3 : 1) * (t.tun == .fliegt || t.tun == .singt ? weit * 1.5 : 1)
+        return ruhig * auge * (art.masse > 3 && !art.eule ? 1.5 : 1) * Tierdaten.alle[t.art]!.auffall * (t.tempo > 0.05 ? 1.3 : 1) * (inDerLuft(t) ? weit * 1.5 : 1)
     }
     /// Beute faellt erst auf, wenn sie nah genug ist und im Blickfeld liegt; danach bleibt sie im Auge, bis sie verschwindet
     private func sehen(_ dt: Float) {
         let blick = V3(sin(flug.kurs), 0, -cos(flug.kurs)), rund: Float = flug.ruetteln > 0.5 || flug.lage != .flug ? -0.35 : 0.1
         let sicht = beutearten.union(beute.contains(.wespennest) ? [.wespe] : [])
-        for i in natur.tiere.indices where sicht.contains(natur.tiere[i].art) {
+        for i in natur.tiere.indices where passt(natur.tiere[i], sicht) {
             let t = natur.tiere[i]; if !t.aktiv || t.tun == .imBau || t.tun == .gefangen || t.tun == .uebergeben { natur.tiere[i].gesehen = 0; continue }
             let d = t.ort - flug.pos, L = laenge(d), w = sichtweite(t), h = V3(d.x, 0, d.z), vor = laenge(h) < 6 ? 1 : (norm(h) * blick).sum()
             if L < w * (t.gesehen >= 1 ? 1.5 : 1), vor > (t.gesehen >= 1 ? -0.6 : rund) { natur.tiere[i].gesehen = min(1, t.gesehen + dt * (0.8 + 2.6 * (1 - L / (w * 1.5)))); natur.tiere[i].blind = 0 }
@@ -94,7 +111,7 @@ final class Spiel {
         if let f = fokus, natur.tiere[f].gesehen < 0.3 || !natur.tiere[f].aktiv { let t = natur.tiere[f]; fokus = nil; if t.tun == .imBau { melde(t.art == .wespe ? "Hier ist die Wespe im Boden verschwunden – da muss das Nest sein" : "\(t.name) ist verschwunden") } }
     }
     private func rang(_ i: Int) -> Float { let d = natur.tiere[i].ort - flug.pos, h = V3(d.x, 0, d.z), e = abs(winkel(atan2(h.x, -h.z) - flug.kurs)), wunsch = Float(art.beute.firstIndex(of: natur.tiere[i].art) ?? 9); return laenge(d) * (1 + e * 1.2) * (1 + 0.14 * wunsch) }
-    var entdeckt: [Int] { let arten = beutearten.union(beute.contains(.wespennest) ? [.wespe] : []); return natur.tiere.indices.filter { natur.tiere[$0].gesehen >= 1 && natur.tiere[$0].aktiv && arten.contains(natur.tiere[$0].art) && natur.tiere[$0].tun != .gefangen && natur.tiere[$0].tun != .hasst } }
+    var entdeckt: [Int] { let arten = beutearten.union(beute.contains(.wespennest) ? [.wespe] : []); return natur.tiere.indices.filter { natur.tiere[$0].gesehen >= 1 && natur.tiere[$0].aktiv && passt(natur.tiere[$0], arten) && natur.tiere[$0].tun != .gefangen && natur.tiere[$0].tun != .hasst } }
     /// Blick auf die naechstliegende Beute heften, beim erneuten Druecken auf die naechste. Gelenkt wird weiter von Hand
     func fokusWechseln() {
         let l = entdeckt.sorted { rang($0) < rang($1) }; guard !l.isEmpty else { melde("Noch keine Beute entdeckt"); return }
@@ -113,10 +130,10 @@ final class Spiel {
         }
         // Verfolgungsflug: fliegende Beute voraus und der Spieler schlaegt kraeftig
         var hatz: Float = 0
-        if getragen == nil, flug.lage == .flug, steuer.schlag, art.vJagd > 0 { let r = flug.richtung; for i in natur.tiere.indices where beutearten.contains(natur.tiere[i].art) { let t = natur.tiere[i]; guard t.aktiv, t.tun == .fliegt || t.tun == .singt, t.gesehen > 0.5 || i == fokus else { continue }; let d = t.ort - flug.pos, L = laenge(d); if L < (i == fokus ? 160 : 90), (d * r).sum() > L * 0.6 { hatz = 1; break } } }
+        if getragen == nil, flug.lage == .flug, steuer.schlag, art.vJagd > 0 { let r = flug.richtung; for i in natur.tiere.indices where passt(natur.tiere[i], beutearten) { let t = natur.tiere[i]; guard t.aktiv, inDerLuft(t), t.gesehen > 0.5 || i == fokus else { continue }; let d = t.ort - flug.pos, L = laenge(d); if L < (i == fokus ? 160 : 90), (d * r).sum() > L * 0.6 { hatz = 1; break } } }
         flug.hatz += (hatz - flug.hatz) * (1 - exp(-dt * 3)); flug.jagdNah = false; guard getragen == nil, flug.lage == .flug, flug.fuehrung == nil else { return }
         let r = flug.richtung, reich = reichweite; var best: (Float, Int)? = nil
-        for i in natur.tiere.indices where beutearten.contains(natur.tiere[i].art) {
+        for i in natur.tiere.indices where passt(natur.tiere[i], beutearten) {
             let t = natur.tiere[i]; if !t.aktiv || t.tun == .imBau || t.tun == .gefangen || t.tun == .uebergeben || t.tun == .hasst { continue }
             let d = t.ort - flug.fang, L = laenge(d); if L > max(26, reich * 2) { continue }; let vor = (norm(d) * r).sum()
             if vor > 0.72 || (L < reich && vor > 0) { flug.jagdNah = flug.jagdNah || L < max(reich * 2.2, flug.v * 0.9) }
@@ -137,12 +154,15 @@ final class Spiel {
         case .flieht: p -= 0.26
         case .fliegt: p = 0.58 + 0.22 * weich(2, 12, flug.v - t.tempo) + 0.16 * weich(-0.25, -0.7, flug.gamma) + (art.wende > 1.3 ? 0.12 : 0)
         case .schlaeft: p = 0.95
+        case .sitzt: p = t.art == .sgreif ? 0.72 : p
+        // Ein segelnder Greif rechnet nicht mit dem Stoss von oben, aus dem Geradeausflug weicht er aus
+        case .kreist, .ruettelt, .angreift: p = 0.42 + 0.34 * weich(6, 24, flug.v - t.tempo) + 0.14 * weich(-0.25, -0.7, flug.gamma)
         default: break
         }
         if abs(flug.quer) > 1.0 { p -= 0.08 }
         if wuerfel.f(0, 1) > p {
             // Hinter fliegender Beute bleibt der Vogel dran und kann gleich noch einmal zugreifen, statt nach oben abzudrehen
-            if t.tun == .fliegt || t.tun == .singt { zugSperre = 0.5; flug.fuehrung = nil } else { zugSperre = 1.1; flug.hochziehen() }; melde("Knapp daneben"); if d.fliegt > 0 { natur.scheuche(i, flug.pos) } else if t.tun != .flieht, !Tierdaten.still.contains(t.art) { natur.tiere[i].tun = .flieht; natur.tiere[i].zeit = 4 }; return }
+            if inDerLuft(t) { zugSperre = 0.5; flug.fuehrung = nil } else { zugSperre = 1.1; flug.hochziehen() }; melde("Knapp daneben"); if t.art == .sgreif { natur.verjage(i, flug.pos) } else if d.fliegt > 0 { natur.scheuche(i, flug.pos) } else if t.tun != .flieht, !Tierdaten.still.contains(t.art) { natur.tiere[i].tun = .flieht; natur.tiere[i].zeit = 4 }; return }
         if Tierdaten.stoff.contains(t.art) { fokus = nil; natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; ereignis += 1; flug.hochziehen(); melde("\(t.name) gegriffen – bring ihn zum Nest".replacingOccurrences(of: "ihn", with: t.art == .halm || t.art == .fetzen ? "sie" : "ihn")); return }
         gefangen += 1; ereignis += 1; fokus = nil; if art.stossart == .sprint, steuer.stoss || flug.v > art.vReise * 1.1 { sprintFang = true }
         natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; mahl = nil
@@ -243,6 +263,7 @@ final class Spiel {
             if r < 60, b == .wald { wald += 1 / 16 }; if r > 60, b == .wiese || b == .acker || b == .obst { offen += 1 / 32 }; if r < 40 { hang = max(hang, abs(welt.hoehe(x, n) - g0) / r) }; if r < 130, b == .wasser { wasser += 1 / 32 }
             if r < 200, b == .haus || b == .siedlung { stoer += 1 / 12 }; if r < 60, b == .weg { stoer += 1 / 16 }
         }
+        if let w = natur.reviere?.besetzt(p - V3(0, art.steh, 0)) { return (0.05, "Hier wohnt schon ein Paar: \(Art.mit(w).name)") }
         switch art.brut {
         case .wald: let g = klemme(wald * 0.6 + min(1, offen * 1.8) * 0.5 - stoer, 0, 1) * (hoch > 5 ? 1 : 0.2); return (g, g > 0.6 ? "Ruhiger Waldrand mit Jagdflächen – sehr gut" : hoch < 5 ? "Der Horst gehört in einen Baum" : wald < 0.4 ? "Zu wenig Wald um den Brutplatz" : stoer > 0.3 ? "Zu viel Störung durch Menschen" : "Brauchbar, aber nicht ideal")
         case .feldgehoelz:

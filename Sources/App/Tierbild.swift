@@ -56,7 +56,7 @@ final class Tierdarsteller: Zeichenbar {
     private struct Eintrag { var ort: V3, lage: simd_quatf, gross: Float, bild: (Int, Int, Float), ton: SIMD4<Float> }
     private var gestalt: [String: Tiergestalt] = [:], eigenbau: [TierArt: Tiergestalt] = [:], greife: [Int: Vogel] = [:], bild = 0, liste: [String: [Eintrag]] = [:], fertig: [(g: Tiergestalt, b: MTLBuffer, o: Int, n: Int, nah: Float, fern: Bool)] = []
     /// Die Greife und Eulen der Landschaft, gezeichnet mit der Vogelschar
-    var voegel: [Vogel] { Array(greife.values) }
+    private(set) var voegel: [Vogel] = []
     private static let boden: [TierArt: String] = [.kaninchen: "kaninchen", .hase: "hase", .reh: "reh", .rehbock: "rehbock", .fuchs: "fuchs", .iltis: "iltis", .schaf: "schaf", .kuh: "kuh", .pferd: "pferd", .kraehe: "kraehe", .taube: "taube", .star: "star", .fasan: "fasan", .kroete: "kroete", .ente: "ente", .reiher: "reiher", .rotkehlchen: "rotkehlchen", .sperling: "rotkehlchen", .lerche: "rotkehlchen", .ratte: "ratte", .igel: "igel", .hoernchen: "hoernchen", .fisch: "fisch", .aas: "hase", .schwalbe: "schwalbe_flug"]
     private static let flug: [TierArt: String] = [.kraehe: "kraehe_flug", .taube: "taube_flug", .star: "star_flug", .fasan: "fasan_flug", .ente: "ente_flug", .reiher: "reiher_flug", .rotkehlchen: "rotkehlchen_flug", .sperling: "rotkehlchen_flug", .lerche: "rotkehlchen_flug", .schwalbe: "schwalbe_flug"]
     /// Greife und Eulen werden Feder fuer Feder gebaut wie der gespielte Vogel
@@ -74,8 +74,19 @@ final class Tierdarsteller: Zeichenbar {
     }
     /// Greife der Tierwelt schon beim Laden anlegen
     func greifeAnlegen(_ tiere: [Tier]) {
-        for i in greife.keys where i >= tiere.count || (tiere[i].vogel ?? Tierdarsteller.greifart[tiere[i].art]) == nil { greife[i] = nil }
-        for (i, t) in tiere.enumerated() { if let a = t.vogel ?? Tierdarsteller.greifart[t.art], greife[i]?.form.id != a { let sitzt = Tierdaten.schlaefer.contains(t.art), v = Vogel(Vogelform.fuer(a, fein: false), sitzt: sitzt, saat: UInt64(i + 3)); var f = Flug(pos: V3(0, 0, 0), kurs: 0); f.lage = sitzt ? .ansitz : .flug; v.rechne(v.bewegung.schritt(f, 0.01)); greife[i] = v } }
+        // Alle Arten schon beim Laden vorbereiten; danach wechseln nur noch fertige Voegel ihren Platz
+        DispatchQueue.concurrentPerform(iterations: Art.alle.count) { _ = Vogelform.fuer(Art.alle[$0].id, fein: false) }
+        for v in greife.values { lager[v.form.id, default: []].append(v) }; greife = [:]; for a in Art.alle where lager[a.id] == nil { lager[a.id] = [neuerVogel(a.id, 3)] }; voegel = []
+    }
+    private func neuerVogel(_ a: String, _ i: Int) -> Vogel { Vogel(Vogelform.fuer(a, fein: false), sitzt: false, saat: UInt64(i + 3)) }
+    private var lager: [String: [Vogel]] = [:]
+    /// Wer neu in die Naehe kommt, bekommt einen Vogel seiner Art
+    private func besetze(_ tiere: [Tier]) {
+        var neu = false; for (i, t) in tiere.enumerated() where t.art == .sgreif {
+            let soll = t.aktiv ? t.vogel : nil; if greife[i]?.form.id == soll { continue }; neu = true; if let v = greife[i] { lager[v.form.id, default: []].append(v); greife[i] = nil }; guard let a = soll else { continue }
+            let v = lager[a]?.popLast() ?? neuerVogel(a, i); let sitzt = t.tun == .schlaeft || t.tun == .sitzt; v.bewegung = Bewegung(v.form.art, sitzt: sitzt, saat: UInt64(t.id % 9973 + 3)); var f = Flug(pos: t.ort, kurs: t.blick); f.lage = sitzt ? .ansitz : .flug; v.rechne(v.bewegung.schritt(f, 0.01)); greife[i] = v
+        }
+        if neu { voegel = Array(greife.values) }
     }
     private static func rohr(_ m: inout Netz, _ p: [V3], _ r: [Float], _ f: (Int) -> SIMD4<Float>) {
         let k = 7; for (i, q) in p.enumerated() { let d = norm(p[min(p.count - 1, i + 1)] - p[max(0, i - 1)]), s = norm(V3(d.z, 0.001, -d.x)), o = V3(s.y * d.z - s.z * d.y, s.z * d.x - s.x * d.z, s.x * d.y - s.y * d.x); for j in 0..<k { let w = Float(j) / Float(k) * 6.2832, n = s * cos(w) + o * sin(w); m.p.append(q + n * r[i]); m.n.append(n); m.uv.append(SIMD2(0, 0)); m.f.append(f(i)) } }
@@ -101,7 +112,7 @@ final class Tierdarsteller: Zeichenbar {
     }
     /// Gefangene Beute haengt schlaff an den Faengen `fang` des Vogels mit Kurs `kurs`; frisst er am Boden, liegt sie `hub` tiefer unter seinen Fuessen (`haengt` falsch)
     func stelle(_ tiere: [Tier], _ auge: V3, zeit: Float, dt: Float, fang: V3, kurs: Float, blick: V3, haengt: Bool = true, hub: Float = 0, mahl: Spiel.Mahl? = nil, schnabel: V3 = V3(0, 0, 0)) {
-        bild &+= 1; pendel.schritt(fang, kurs: kurs, haengt: haengt, dt); var arbeit: [(Vogel, Haltung)] = []; for k in liste.keys { liste[k]!.removeAll(keepingCapacity: true) }
+        bild &+= 1; besetze(tiere); pendel.schritt(fang, kurs: kurs, haengt: haengt, dt); var arbeit: [(Vogel, Haltung)] = []; for k in liste.keys { liste[k]!.removeAll(keepingCapacity: true) }
         for (i, t) in tiere.enumerated() {
             if let v = greife[i] { greif(i, t, v, auge, dt, fang, kurs, blick, haengt, hub, &arbeit); if let m = mahl, m.i == i { v.gross = 0.98 * (1 - 0.3 * m.frass) }; continue }; if !t.aktiv || t.tun == .imBau { continue }
             let klein = t.art == .feldmaus || t.art == .waldmaus, d = laenge(t.ort - auge), weit: Float = klein ? 190 : Tierdarsteller.mass[t.art]?.2 ?? 1500, tot = (t.tun == .gefangen || t.tun == .uebergeben) && t.art != .wespennest, amFang = t.tun == .gefangen; if d > weit && !tot { continue }
@@ -149,15 +160,19 @@ final class Tierdarsteller: Zeichenbar {
         }
     }
     private func greif(_ i: Int, _ t: Tier, _ v: Vogel, _ auge: V3, _ dt: Float, _ fang: V3, _ kurs: Float, _ blick: V3, _ haengt: Bool, _ hub: Float, _ arbeit: inout [(Vogel, Haltung)]) {
-        let d = laenge(t.ort - auge); v.sichtbar = t.aktiv && (d < 1500 || t.tun == .gefangen); if !v.sichtbar { return }; v.gross = t.tun == .gefangen ? 0.98 : 1
-        var f = Flug(pos: t.ort, kurs: t.blick); f.steh = v.form.art.steh; f.v = t.tempo; f.quer = t.quer; f.gamma = t.neig; f.schlagPhase = t.phase; f.schlagKraft = t.tun == .kreist || t.tun == .fliegt ? t.schlag : 0; f.schlagWeite = 0.85
+        let d = laenge(t.ort - auge); v.sichtbar = t.aktiv && (d < max(320, v.form.art.spannweite * 800) || t.tun == .gefangen); if !v.sichtbar { return }; v.gross = t.tun == .gefangen ? 0.98 : 1
+        var f = Flug(pos: t.ort, kurs: t.blick); f.steh = v.form.art.steh; f.v = t.tempo; f.quer = t.quer; f.gamma = t.neig; f.schlagPhase = t.phase; f.schlagKraft = [.kreist, .fliegt, .ruettelt, .angreift].contains(t.tun) ? t.schlag : 0; f.schlagWeite = 0.85; let sitzt = t.tun == .schlaeft || t.tun == .sitzt
         switch t.tun {
-        case .schlaeft: f.lage = .ansitz; f.pos.y += f.steh
+        case .ruettelt: f.lage = .flug; f.ruetteln = 1
+        // Anflug auf den Ansitz: abbremsen, Faenge vor. Der Uhu streckt sie dem Opfer entgegen
+        case .fliegt: f.lage = .flug; let L = laenge(t.ziel - t.ort); f.bremse = weich(7, 1.5, L); f.faenge = weich(4, 1, L)
+        case .angreift: f.lage = .flug; f.faenge = weich(9, 3, laenge(blick - t.ort))
+        case .schlaeft, .sitzt: f.lage = .ansitz; f.pos.y += f.steh
         case .gefangen, .uebergeben:
             let da = t.tun == .gefangen, liegt = da && !haengt, p = da ? V3(fang.x, fang.y - (liegt ? hub : 0), fang.z) : t.ort
             arbeit.append((v, v.bewegung.erschlafft(p, kurs: kurs, nick: da ? pendel.nick : 0, roll: da ? pendel.roll : 0, ruecken: v.form.g.ruecken, liegt: liegt, phase: da ? pendel.phase : 0))); return
         default: f.lage = .flug }
-        let takt = t.tun == .schlaeft ? (d < 40 ? 2 : 12) : d < 70 ? 1 : d < 250 ? 2 : 5, h = v.bewegung.schritt(f, dt, erregt: t.schlag > 0.2 && t.tun == .schlaeft ? 1 : 0, ziel: t.tun == .schlaeft && t.schlag > 0.2 ? blick : nil); if (bild + i) % takt == 0 { arbeit.append((v, h)) }
+        let takt = sitzt ? (d < 25 ? 1 : d < 60 ? 2 : 12) : d < 70 ? 1 : d < 250 ? 2 : 5, h = v.bewegung.schritt(f, dt, erregt: (t.schlag > 0.2 && sitzt) || t.tun == .angreift ? 1 : 0, ziel: (sitzt && (t.schlag > 0.2 || d < 30)) || t.tun == .angreift ? blick : nil); if (bild + i) % takt == 0 { arbeit.append((v, h)) }
     }
     func bereite(_ z: Zeichner, _ b: Blick) {
         fertig.removeAll(keepingCapacity: true)

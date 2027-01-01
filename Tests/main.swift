@@ -24,7 +24,7 @@ func sitze(_ p: V3, _ r: Float) -> [Sitz] {
     for j in Int(max(0, n - r) / 32)...Int((n + r) / 32) { for i in Int(max(0, p.x - r) / 32)...Int((p.x + r) / 32) { for b in raster[j * 1000 + i] ?? [] where (b.x - p.x) * (b.x - p.x) + (b.n - n) * (b.n - n) < r * r { a.append(Sitz(p: V3(b.x + 1.2, w.hoehe(b.x, b.n) + b.h * 0.85, -b.n), kurs: 1.5)); a.append(Sitz(p: V3(b.x - 1.4, w.hoehe(b.x, b.n) + b.h * 0.6, -b.n), kurs: 4.6)) } } }
     return a + (w.bauten?.sitze(p, r) ?? [])
 }
-func spiel(_ a: Art, _ std: Float) -> Spiel { let g = Spiel(welt: w, art: a); g.sitze = sitze; g.natur.baumSitze = sitze; g.laub = { _ in 0.8 }; g.lauf.stunde = std; return g }
+func spiel(_ a: Art, _ std: Float) -> Spiel { let g = Spiel(welt: w, art: a); g.sitze = sitze; g.natur.baumSitze = { p, r in sitze(p, r).filter { $0.ort == .ast } }; g.natur.ansitze = sitze; g.laub = { _ in 0.8 }; g.lauf.stunde = std; return g }
 
 if teil == "alles" || teil == "gang" {
     let B = w.bauten!; print("Stege \(B.stege.count), Luken \(B.luken.count), Kaesten \(B.kaesten.count), feine Felder \(B.fein.count)"); pruefe(B.luken.count >= 8, "Kirchtuerme mit offener Luke und Eulenkasten: \(B.luken.count)")
@@ -52,6 +52,19 @@ if teil == "alles" || teil == "gang" {
     let f = spiel(Art.mit("wanderfalke"), 12), ka = B.kaesten.filter { $0.ort == .falken }; pruefe(ka.count == 2, "Falkenkasten: \(ka.count) Plaetze"); setze(f, ka[0].p, .falken, 0); pruefe(f.brutGuete(f.flug.pos).wert > 0.9, "Falkenkasten ist ein guter Brutplatz")
     // Ast
     print("gang fertig")
+}
+if teil == "alles" || teil == "reviere" {
+    let g = spiel(Art.mit("schleiereule"), 22); g.schritt(1 / 60); let rv = g.natur.reviere!; var zahl: [String: Int] = [:]; for b in rv.bewohner { zahl[b.art, default: 0] += 1 }; print(zahl.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+    pruefe(zahl["uhu"] == 4, "Vier Uhus: \(zahl["uhu"] ?? 0)"); for b in rv.bewohner where b.art == "uhu" && b.weib { print("  Uhu-Paar bei", b.heim.p, "Hang", w.hoehe(b.heim.p.x, -b.heim.p.z)) }
+    let u = spiel(Art.mit("uhu"), 22); u.schritt(1 / 60); pruefe(u.natur.reviere!.zahl("uhu") == 2, "Als Uhu: nur das andere Paar, der eigene Partner kommt ueber die Balz")
+    // Eine Runde durchs Revier: wie viele Greife trifft man, tags und nachts?
+    for (art, std) in [("maeusebussard", Float(11)), ("uhu", 23)] { let g = spiel(Art.mit(art), std); var gesehen: Set<Int> = [], arten: [String: Int] = [:], tun: [String: Int] = [:], aktiv: [Int] = []
+        for s in 0..<(60 * 240) { let t = Float(s) / 60; g.flug.pos = V3(5150 + sin(t * 0.026) * 1700, 0, -3250 - (1 - cos(t * 0.026)) * 900); g.flug.pos.y = w.hoehe(g.flug.pos.x, -g.flug.pos.z) + 60; g.flug.lage = .flug; g.flug.v = 12; g.lauf.stunde = std; g.energie = 1; g.schritt(1 / 60)
+            if s % 60 == 0 { var n = 0; for i in g.natur.greifSlots { let t = g.natur.tiere[i]; if t.aktiv { n += 1; tun["\(t.tun)", default: 0] += 1; if laenge(t.ort - g.flug.pos) < 500, let b = t.bewohner, gesehen.insert(b).inserted { arten[t.vogel!, default: 0] += 1 } }; if t.aktiv, t.y < w.hoehe(t.x, t.n) - 0.2 { print("  unter dem Boden", t.vogel!, t.tun) } }; aktiv.append(n) } }
+        print("  \(art): nah gesehen \(arten.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")); aktiv im Mittel \(aktiv.reduce(0, +) / aktiv.count), Taetigkeit \(tun)"); pruefe(!gesehen.isEmpty, "\(art): Greife unterwegs") }
+    // Uhu-Angriffe: Schleiereule fliegt nachts am Uhu-Brutplatz herum
+    for weich in [false, true] { var start = 0, treffer = 0, ende = 0; for k in 0..<6 { let g = spiel(Art.mit("schleiereule"), 23.5), u = g.natur; g.schritt(1 / 60); let h = u.reviere!.bewohner.first { $0.art == "uhu" }!.heim.p; u.greifUhr = -99; g.flug.pos = h + V3(60, 30, 40); u.uhuRuhe = 0; g.schritt(1 / 60); if let i = u.greifSlots.first(where: { u.tiere[$0].vogel == "uhu" && u.tiere[$0].aktiv }) { u.tiere[i].x = g.flug.pos.x + 150; u.tiere[i].n = -g.flug.pos.z; u.tiere[i].y = g.flug.pos.y; u.tiere[i].tun = .kreist; u.tiere[i].bau = (u.tiere[i].x, u.tiere[i].n) }; var t: Float = 0; while t < 240 { g.lauf.stunde = 23.5; g.energie = max(g.energie, 0.3); let a = g.angreifer; g.steuer.x = a != nil && weich ? (Int(t / 0.9) % 2 == 0 ? 1 : -1) : 0.25; g.steuer.schlag = true; if g.flug.pos.y > w.hoehe(g.flug.pos.x, -g.flug.pos.z) + 40 { g.steuer.y = 0.3 } else { g.steuer.y = 0 }; if laenge(V3(g.flug.pos.x - h.x, 0, g.flug.pos.z - h.z)) > 500 { g.flug.kurs = atan2(h.x - g.flug.pos.x, -(h.z - g.flug.pos.z)) }; let e0 = g.energie; g.schritt(1 / 60); if g.energie < e0 - 0.2 { treffer += 1 }; t += 1 / 60; _ = k }; start += u.angriffe; ende += u.angriffEnde; treffer += g.geschlagen }
+        print("  Uhu, \(weich ? "mit Haken" : "geradeaus"): \(start) Angriffe, \(treffer) Treffer, \(ende) abgewehrt in 24 min"); if !weich { pruefe(start > 0, "Der Uhu greift an") } }
 }
 if teil == "alles" || teil == "flug" {
     let hb = w.hoehe(5500, 4000); pruefe(hb > 100 && hb < 150, "Brenig liegt auf \(hb) m"); print("Sandgrube: Rand \(w.hoehe(6214, 3600)) Sohle \(w.hoehe(6214, 3758))")
@@ -129,7 +142,7 @@ if teil == "alles" || teil == "uhu" {
     // Schlafende Voegel bei Nacht: sitzen sie in Baeumen, und kann der Uhu sie greifen?
     let g = spiel(.uhu, 23); for _ in 0..<(60 * 60) { g.steuer = Steuer(x: 0.1, schlag: g.hoeheUeberGrund < 30); g.schritt(1 / 60) }
     let sch = g.natur.tiere.filter { $0.aktiv && $0.tun == .schlaeft }; var n: [TierArt: Int] = [:]; for t in sch { n[t.art, default: 0] += 1 }; print("Schlafend um 23 Uhr:", n.map { "\($0.key) \($0.value)" }.sorted())
-    pruefe(n[.taube, default: 0] > 3, "Tauben schlafen im Baum"); pruefe(n[.sbussard, default: 0] + n[.sturmfalke, default: 0] + n[.swaldohreule, default: 0] > 1, "Greife am Schlafplatz"); pruefe(sch.allSatisfy { $0.y > w.hoehe($0.x, $0.n) + 3 }, "alle sitzen hoch im Baum"); print("Igel aktiv:", g.natur.tiere.filter { $0.aktiv && $0.art == .igel }.count)
+    pruefe(n[.taube, default: 0] > 3, "Tauben schlafen im Baum"); pruefe(n[.sgreif, default: 0] > 1, "Greife am Schlafplatz: \(sch.compactMap { $0.vogel })"); pruefe(sch.allSatisfy { $0.vogel != nil || $0.y > w.hoehe($0.x, $0.n) + 3 }, "alle sitzen hoch im Baum"); print("Igel aktiv:", g.natur.tiere.filter { $0.aktiv && $0.art == .igel }.count)
     let wach = g.natur.tiere.filter { $0.aktiv && [.taube, .kraehe].contains($0.art) && $0.tun != .schlaeft }.count; print("noch wache Tauben und Kraehen:", wach)
     // Direkter Anflug auf einen Schlafbaum: leise gleitend und laut schlagend
     for laut in [false, true] { var erfolg = 0, auf = 0, ges = 0; for t0 in sch where t0.art != .igel { guard let i = g.natur.tiere.firstIndex(where: { $0.id == t0.id }) else { continue }
