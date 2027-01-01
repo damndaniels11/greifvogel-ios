@@ -53,7 +53,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
             let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = Szene.markenBild(i == 0); m.writesToDepthBuffer = false; m.readsFromDepthBuffer = false; m.blendMode = .alpha; m.isDoubleSided = true
             let p = SCNPlane(width: 1, height: 1); p.materials = [m]; let n = SCNNode(geometry: p); n.constraints = [SCNBillboardConstraint()]; n.renderingOrder = 2000; n.isHidden = true; n.castsShadow = false; szene.rootNode.addChildNode(n); marken.append(n)
         }
-        let wahl = Szene.arten.first { $0.id == (demo.map { [5, 6, 7, 17].contains($0) ? "uhu" : "raufuss" } ?? UserDefaults.standard.string(forKey: "art") ?? "raufuss") } ?? .raufuss
+        let wahl = Szene.arten.first { $0.id == (demo.map { [5, 6, 7, 17, 24].contains($0) ? "uhu" : "raufuss" } ?? UserDefaults.standard.string(forKey: "art") ?? "raufuss") } ?? .raufuss
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), wd = Weide.lies(Lader.roh("zaun")), r = Revier(welt: w, weiden: wd); weiden = wd
             r.baue { p, t in DispatchQueue.main.async { self.fortschritt = p * 0.8; self.ladeText = t } }
@@ -123,6 +123,8 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 16: hin(bx, bn, 0.6, 0); for (i, e) in ([(.hase, -1.9), (.kaninchen, -1.15), (.iltis, -0.55), (.fasan, 0.2), (.kraehe, 1.0), (.taube, 1.5), (.star, 1.9), (.ente, 2.5)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, bx + e.1, bn + 3.1, i % 2 == 0 ? 1.4 : -1.3, .erstarrt) }; setze(.kraehe, 1, bx - 1, bn + 5, 1.3, .fliegt, hoch: 1.5); setze(.taube, 1, bx + 0.5, bn + 5, 1.3, .fliegt, hoch: 1.6); setze(.reiher, 0, bx + 3.2, bn + 4.5, -1.3, .erstarrt)
         case 18: hin(5150, 3250, 1.2, 0.55); s.flug.v = 11
         case 22: hin(5150, 3250, 24, 0.55); s.lauf.stunde = 9.5
+        case 23: hin(5150, 3250, 14, 0.55)
+        case 24: hin(5230, 3120, 20, 0.4); s.lauf.stunde = 9
         case 19: s.lauf.stunde = 21.25; hin(5480, 3720, 24, 0.5)
         case 20: s.lauf.stunde = 12.5; hin(5230, 3180, 22, 0.35)
         default: break
@@ -136,8 +138,9 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         let roh = t - letzteZeit, dt = pause ? 0 : Float(min(0.05, max(0, roh))); letzteZeit = t
         zeit += dt; s.steuer = steuer; if roh > 0, roh < 1 { mittel += (Float(roh) - mittel) * 0.04 }; if dt > 0, demo == nil { regle(dt) }
         if demo == 11 { bilder += 1; if t - bildZeit > 5 { print("BILDRATE \(Double(bilder) / max(0.1, t - bildZeit)) Ort \(s.flug.pos) v \(s.flug.v) Hoehe \(s.hoeheUeberGrund)"); bilder = 0; bildZeit = t } }
-        let halt = demo != nil && demo != 11 && zeit > ([1: 2.6, 2: 2.4, 6: 1.4, 14: 0.05, 15: 0.03, 16: 0.03, 17: 0.02, 22: 3.6][demo!] ?? 1.1)
-        if demo == 22 { if s.fokus == nil, !s.stoesst, s.getragen == nil, zeit > 1 { s.fokusWechseln() }; steuer.stoss = s.fokus != nil && zeit > 2 && !s.stoesst; steuer.ruettel = zeit < 2; if s.gefangen > 0, !gemeldet { gemeldet = true; print("FANG nach \(zeit) s") } }
+        let halt = demo != nil && demo != 11 && zeit > ([1: 2.6, 2: 2.4, 6: 1.4, 14: 0.05, 15: 0.03, 16: 0.03, 17: 0.02, 22: 99, 23: 99, 24: 99][demo!] ?? 1.1)
+        if demo == 23 || demo == 24 { if zeit > 1, !gemeldet { gemeldet = true; s.ansitzOderStart(); print("ANFLUG", s.meldung) }; if s.flug.lage == .ansitz, bilder == 0 { bilder = 1; print("GELANDET nach \(zeit) s, \(s.hoeheUeberGrund) m hoch, Deckung \(s.deckung)", s.meldung) } }
+        if demo == 22 { if s.fokus == nil, !s.stoesst, s.getragen == nil, zeit > 1 { s.fokusWechseln() }; steuer.stoss = s.fokus != nil && zeit > 2 && !s.stoesst; steuer.ruettel = zeit < 2 && s.getragen == nil; if s.gefangen > bilder { bilder = s.gefangen; print("FANG \(s.gefangen) nach \(zeit) s: \(s.meldung), \(s.versuche) Stoesse") }; if s.flug.lage == .boden, s.getragen == nil { s.ansitzOderStart(); print("ABFLUG bei \(zeit) s") }; if s.hoeheUeberGrund < 12, !s.stoesst { steuer.schlag = true; steuer.y = -0.3 } else { steuer.schlag = false; steuer.y = 0 } }
         if !halt && dt > 0 { let n = max(1, Int((dt / 0.0125).rounded(.up))); for _ in 0..<n { s.schritt(dt / Float(n)) } }
         SCNTransaction.begin(); SCNTransaction.disableActions = true
         vogel.haltung(s.flug, zeit: zeit); let da = s.partnerDa; partner.knoten.isHidden = !da; if da { partner.haltung(s.partner, zeit: zeit + 3) }
@@ -169,8 +172,9 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         let f = s.flug, liste = s.getragen == nil ? s.entdeckt : [], fk = s.fokus, maß = tan(kamFov * .pi / 360)
         if let p = tipp { tipp = nil; var best: (CGFloat, Int)? = nil; for i in liste { let o = s.natur.tiere[i].ort, q = r.projectPoint(SCNVector3(o.x, o.y + 0.1, o.z)); if q.z > 0, q.z < 1 { let d = hypot(CGFloat(q.x) - p.x, CGFloat(q.y) - p.y); if d < 75, d < best?.0 ?? 999 { best = (d, s.natur.tiere[i].id) } } }; if let b = best { s.fokussiere(id: b.1) } }
         var naechste = 1
+        var schwarm: [TierArt: Int] = [:]
         for i in liste.sorted(by: { laenge(s.natur.tiere[$0].ort - f.pos) < laenge(s.natur.tiere[$1].ort - f.pos) }) {
-            let t = s.natur.tiere[i], ist = i == fk; if !ist && naechste >= marken.count { continue }
+            let t = s.natur.tiere[i], ist = i == fk; if !ist && naechste >= marken.count { continue }; if !ist { schwarm[t.art, default: 0] += 1; if schwarm[t.art]! > ([.star, .taube, .kraehe].contains(t.art) ? 2 : 8) { continue } }
             let al = min(1, (markenAlpha[t.id] ?? 0) + dt * 3); markenAlpha[t.id] = al
             let n = marken[ist ? 0 : naechste]; if !ist { naechste += 1 }
             let d = laenge(t.ort - kamPos), g = max(ist ? 0.34 : 0.22, d * maß * (ist ? 0.088 : 0.058)); n.simdPosition = t.ort + V3(0, ist ? 0.05 : 0.05 + g * 0.42, 0); n.simdScale = V3(repeating: g); n.opacity = CGFloat(al) * (ist ? 1 : 0.8); n.isHidden = false
@@ -188,7 +192,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
             let hint: V3 = norm(vor * 0.75 + r * 0.45) * ab, hoch: Float = misch(0.80, 0.66, f.angelegt) * gr; ziel = f.pos - hint; ziel.y += hoch; blick = f.pos + r * 5; blick.y += 0.15; fov = 60 + f.angelegt * 10 + weich(14, 30, f.v) * 8
             if f.ruetteln > 0.05 { let q = weich(0.2, 0.9, f.ruetteln); var zr: V3 = f.pos - vor * (1.8 * gr); zr.y += 1.15 * gr; var br: V3 = f.pos + vor * 16; br.y -= max(6, s.hoeheUeberGrund * 0.62); ziel += (zr - ziel) * q; blick += (br - blick) * q; fov = misch(fov, 42, q) }
             // Mit Fokus schwenkt der Blick zur Beute, der Vogel bleibt im Bild
-            if let b = beute { let d = b - f.pos, e = abs(winkel(atan2(d.x, -d.z) - f.kurs)), q = weich(1.3, 0.5, e) * (s.stoesst ? 0.75 : misch(0.42, 0.7, f.ruetteln)); let weit: Float = max(6, min(laenge(d), 30)), zb: V3 = f.pos + norm(d) * weit; blick += (zb - blick) * q }
+            if let b = beute { let d = b - f.pos, e = abs(winkel(atan2(d.x, -d.z) - f.kurs)), q = weich(1.3, 0.5, e) * (s.stoesst ? 0.75 : misch(0.42, 0.7, f.ruetteln)); let weit: Float = max(6, min(laenge(d), 30)), zb: V3 = f.pos + norm(d) * weit; blick += (zb - blick) * q; ziel.y += 0.42 * gr * weich(1.3, 0.5, e) }
         default:
             let seite = V3(cos(f.kurs), 0, sin(f.kurs)); ziel = f.pos - vor * (1.35 * gr); ziel += seite * (0.75 * gr); ziel.y += 0.36 * gr; blick = f.pos + vor * 3; blick.y += 0.05; fov = 56; if let b = beute { let zb: V3 = f.pos + norm(b - f.pos) * 3; blick = (blick + zb) * 0.5 }
         }
