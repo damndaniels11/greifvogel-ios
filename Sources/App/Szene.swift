@@ -37,7 +37,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     var spiel: Spiel!, revier: Revier!, steuer = Steuer(), pause = false
     private var vogel: Vogel!, partner: Vogel!, himmel: Himmel!, tiere: Tierdarsteller!, weiden: [Weide] = [], marken: [SCNNode] = [], markenAlpha: [Int: Float] = [:], letzteZeit: TimeInterval = 0, zeit: Float = 0, anzeigeZeit: TimeInterval = 0
     private var kamPos = V3(0, 0, 0), kamBlick = V3(0, 0, 0), kamFov: Float = 60, letztePos = V3(0, 0, 0)
-    private var tipp: CGPoint? = nil
+    private var tipp: CGPoint? = nil, schau = SIMD2<Float>(0, 0)
     let ton = Ton()
     weak var sicht: SCNView?
     let demo: Int? = { let a = ProcessInfo.processInfo.arguments; if let i = a.firstIndex(of: "-demo"), i + 1 < a.count { return Int(a[i + 1]) }; return nil }()
@@ -98,6 +98,8 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     private func stelleDemo() {
         guard let d = demo else { return }
         let w = spiel.welt, s = spiel!
+        // Tierschau auf der naechsten Weide
+        let wm = weiden.filter { $0.zahl > 0 && $0.r > 30 && $0.enthaelt($0.mitte.x, $0.mitte.y, rand: 12) }.min { hypot($0.mitte.x - 5150, $0.mitte.y - 3250) < hypot($1.mitte.x - 5150, $1.mitte.y - 3250) }?.mitte ?? SIMD2(5150, 3250), bx = wm.x, bn = wm.y; schau = wm
         func hin(_ x: Float, _ n: Float, _ h: Float, _ k: Float) { s.flug.pos = V3(x, w.hoehe(x, n) + h, -n); s.flug.kurs = k }
         func setze(_ a: TierArt, _ i: Int, _ x: Float, _ n: Float, _ blick: Float, _ tun: Tier.Tun, hoch: Float = 0) {
             let q = s.natur.tiere.indices.filter { s.natur.tiere[$0].art == a }; guard i < q.count else { return }; let k = q[i]
@@ -117,9 +119,10 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 13: s.lauf.stunde = 22.1; hin(5390, 3960, 15, 1.1)
         case 21: s.lauf.stunde = 0.4; hin(5230, 3180, 22, 3.1)
         case 14: hin(5150, 3250, 45, 0.55); for (i, a) in [TierArt.bussard, .milan, .turmfalke, .wanderfalke].enumerated() { setze(a, 0, 5150 + 2 + Float(i) * 2.4, 3250 + 9 - Float(i) * 0.9, 1.9, .kreist, hoch: 45.3) }
-        case 15: revier.grasLeeren(); hin(5150, 3250, 1.0, 0); for (i, e) in ([(.kuh, -3.6), (.pferd, -0.9), (.reh, 1.1), (.rehbock, 2.5), (.schaf, 3.9), (.fuchs, 5.2)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, 5150 + e.1, 3250 + 6.5, 1.35, i % 2 == 0 ? .frisst : .erstarrt) }; for i in s.natur.tiere.indices where s.natur.tiere[i].weide < 0 && [.kuh, .pferd, .schaf].contains(s.natur.tiere[i].art) { s.natur.tiere[i].weide = -1 }
-        case 16: revier.grasLeeren(); hin(5150, 3250, 0.6, 0); for (i, e) in ([(.hase, -1.9), (.kaninchen, -1.15), (.iltis, -0.55), (.fasan, 0.2), (.kraehe, 1.0), (.taube, 1.5), (.star, 1.9), (.ente, 2.5)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, 5150 + e.1, 3250 + 3.1, i % 2 == 0 ? 1.4 : -1.3, .erstarrt) }; setze(.kraehe, 1, 5150 - 1, 3250 + 5, 1.3, .fliegt, hoch: 1.5); setze(.taube, 1, 5150 + 0.5, 3250 + 5, 1.3, .fliegt, hoch: 1.6); setze(.reiher, 0, 5150 + 3.2, 3250 + 4.5, -1.3, .erstarrt)
+        case 15: hin(bx, bn, 1.0, 0); for (i, e) in ([(.kuh, -3.6), (.pferd, -0.9), (.reh, 1.1), (.rehbock, 2.5), (.schaf, 3.9), (.fuchs, 5.2)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, bx + e.1, bn + 6.5, 1.35, i % 2 == 0 ? .frisst : .erstarrt) }; for i in s.natur.tiere.indices where s.natur.tiere[i].weide < 0 && [.kuh, .pferd, .schaf].contains(s.natur.tiere[i].art) { s.natur.tiere[i].weide = -1 }
+        case 16: hin(bx, bn, 0.6, 0); for (i, e) in ([(.hase, -1.9), (.kaninchen, -1.15), (.iltis, -0.55), (.fasan, 0.2), (.kraehe, 1.0), (.taube, 1.5), (.star, 1.9), (.ente, 2.5)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, bx + e.1, bn + 3.1, i % 2 == 0 ? 1.4 : -1.3, .erstarrt) }; setze(.kraehe, 1, bx - 1, bn + 5, 1.3, .fliegt, hoch: 1.5); setze(.taube, 1, bx + 0.5, bn + 5, 1.3, .fliegt, hoch: 1.6); setze(.reiher, 0, bx + 3.2, bn + 4.5, -1.3, .erstarrt)
         case 18: hin(5150, 3250, 1.2, 0.55); s.flug.v = 11
+        case 22: hin(5150, 3250, 24, 0.55); s.lauf.stunde = 9.5
         case 19: s.lauf.stunde = 21.25; hin(5480, 3720, 24, 0.5)
         case 20: s.lauf.stunde = 12.5; hin(5230, 3180, 22, 0.35)
         default: break
@@ -133,7 +136,8 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         let roh = t - letzteZeit, dt = pause ? 0 : Float(min(0.05, max(0, roh))); letzteZeit = t
         zeit += dt; s.steuer = steuer; if roh > 0, roh < 1 { mittel += (Float(roh) - mittel) * 0.04 }; if dt > 0, demo == nil { regle(dt) }
         if demo == 11 { bilder += 1; if t - bildZeit > 5 { print("BILDRATE \(Double(bilder) / max(0.1, t - bildZeit)) Ort \(s.flug.pos) v \(s.flug.v) Hoehe \(s.hoeheUeberGrund)"); bilder = 0; bildZeit = t } }
-        let halt = demo != nil && demo != 11 && zeit > ([1: 2.6, 2: 2.4, 6: 1.4, 14: 0.05, 15: 0.03, 16: 0.03, 17: 0.02][demo!] ?? 1.1)
+        let halt = demo != nil && demo != 11 && zeit > ([1: 2.6, 2: 2.4, 6: 1.4, 14: 0.05, 15: 0.03, 16: 0.03, 17: 0.02, 22: 3.6][demo!] ?? 1.1)
+        if demo == 22 { if s.fokus == nil, !s.stoesst, s.getragen == nil, zeit > 1 { s.fokusWechseln() }; steuer.stoss = s.fokus != nil && zeit > 2 && !s.stoesst; steuer.ruettel = zeit < 2; if s.gefangen > 0, !gemeldet { gemeldet = true; print("FANG nach \(zeit) s") } }
         if !halt && dt > 0 { let n = max(1, Int((dt / 0.0125).rounded(.up))); for _ in 0..<n { s.schritt(dt / Float(n)) } }
         SCNTransaction.begin(); SCNTransaction.disableActions = true
         vogel.haltung(s.flug, zeit: zeit); let da = s.partnerDa; partner.knoten.isHidden = !da; if da { partner.haltung(s.partner, zeit: zeit + 3) }
@@ -144,7 +148,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         revier.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund, vor: V3(s.flug.richtung.x, 0, s.flug.richtung.z) * min(26, s.flug.v * 1.5)); ton.mische(s.flug); if dt > 0 { ton.stimmen(s, dt) }
         if t - anzeigeZeit > 0.066 { anzeigeZeit = t; zeige(s) }
     }
-    private var bilder = 0, bildZeit: TimeInterval = 0, astDa = false
+    private var bilder = 0, bildZeit: TimeInterval = 0, astDa = false, gemeldet = false
     private var mittel: Float = 1 / 60, ruhe: Float = 6, stufe = 0
     /// Senkt schrittweise Aufloesung, Gras und Nahbaeume, falls das Geraet die gewaehlte Bildrate nicht haelt
     private func regle(_ dt: Float) {
@@ -196,9 +200,9 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 5: kamPos = f.pos + vor * 1.5 + V3(cos(f.kurs), 0.05, sin(f.kurs)) * 0.9 + V3(0, 0.1, 0); kamBlick = f.pos + V3(0, 0.08, 0)
         case 7: kamPos = f.pos + vor * 1.9 + V3(cos(f.kurs), 0, sin(f.kurs)) * 1.1 + V3(0, -0.15, 0); kamBlick = f.pos
         case 14: kamPos = f.pos + V3(1, -1.6, 0); kamBlick = f.pos + V3(5.5, 1.0, -8); kamFov = 50
-        case 15: kamPos = V3(5150.6, w.hoehe(5150, 3250) + 1.5, -3250.6); kamBlick = V3(5150.8, w.hoehe(5150, 3256) + 0.75, -3256.5); kamFov = 60; vogel.knoten.isHidden = true
+        case 15: let g = w.hoehe(schau.x, schau.y + 3); kamPos = V3(schau.x + 0.6, g + 1.5, -schau.y - 0.6); kamBlick = V3(schau.x + 0.8, g + 0.65, -schau.y - 6.5); kamFov = 60; vogel.knoten.isHidden = true
         case 21: kamBlick = kamPos + norm(s.lauf.mond + V3(0, -0.18, 0)) * 10
-        case 16: kamPos = V3(5150.3, w.hoehe(5150, 3250) + 0.75, -3250.3); kamBlick = V3(5150.3, w.hoehe(5150, 3253) + 0.30, -3253.1); kamFov = 58; vogel.knoten.isHidden = true
+        case 16: let g = w.hoehe(schau.x, schau.y + 2); kamPos = V3(schau.x + 0.3, g + 0.75, -schau.y - 0.3); kamBlick = V3(schau.x + 0.3, g + 0.25, -schau.y - 3.1); kamFov = 58; vogel.knoten.isHidden = true
         default: break
         }
         kamera.simdPosition = kamPos; kamera.simdLook(at: kamBlick, up: norm(V3(0, 1, 0) + V3(cos(f.kurs), 0, sin(f.kurs)) * f.quer * 0.20), localFront: [0, 0, -1]); kamera.camera!.fieldOfView = CGFloat(kamFov)

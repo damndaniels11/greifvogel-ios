@@ -101,7 +101,7 @@ final class Linien {
                 mi += p / Float(ps.count); balken(&l, p, p + V3(0, 5.2, 0), 0.10, 0.10, SIMD4(0.10, 0.12, 0.11, 1), oben: V3(1, 0, 0)); balken(&l, p + V3(-0.1, 5.2, 0), p + V3(0.65, 5.3, 0), 0.20, 0.10, SIMD4(0.14, 0.15, 0.15, 1))
                 let k = p + V3(0.38, 5.13, 0); l.viereck(k + V3(-0.24, 0, -0.08), k + V3(0.24, 0, -0.08), k + V3(0.24, 0, 0.08), k + V3(-0.24, 0, 0.08), V3(0, -1, 0), [SIMD2(0, 99), SIMD2(1, 99), SIMD2(1, 99), SIMD2(0, 99)], SIMD4(0.9, 0.9, 0.85, 1))
                 let R: Float = 9; func bo(_ x: Float, _ z: Float) -> V3 { V3(k.x + x, welt.hoehe(k.x + x, -(k.z + z)) + 0.07, k.z + z) }
-                for i in 0..<4 { for j in 0..<4 { let x0 = (Float(i) / 2 - 1) * R, x1 = x0 + R / 2, z0 = (Float(j) / 2 - 1) * R, z1 = z0 + R / 2; s.viereck(bo(x0, z0), bo(x1, z0), bo(x1, z1), bo(x0, z1), V3(0, 1, 0), [SIMD2(x0 / R, z0 / R), SIMD2(x1 / R, z0 / R), SIMD2(x1 / R, z1 / R), SIMD2(x0 / R, z1 / R)]) } }
+                for i in 0..<3 { for j in 0..<3 { let g: Float = 2 * R / 3, x0 = Float(i) * g - R, x1 = x0 + g, z0 = Float(j) * g - R, z1 = z0 + g; s.viereck(bo(x0, z0), bo(x1, z0), bo(x1, z1), bo(x0, z1), V3(0, 1, 0), [SIMD2(x0 / R, z0 / R), SIMD2(x1 / R, z0 / R), SIMD2(x1 / R, z1 / R), SIMD2(x0 / R, z1 / R)]) } }
             }
             let a = SCNNode(geometry: l.geometrie(lampenStoff)), b = SCNNode(geometry: s.geometrie(schein)); b.castsShadow = false; b.renderingOrder = 50; b.isHidden = true; w.addChildNode(a); w.addChildNode(b); lichter.append((a, mi)); lichter.append((b, mi))
         }
