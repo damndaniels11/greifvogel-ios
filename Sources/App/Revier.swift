@@ -273,12 +273,12 @@ final class Revier {
             let i0 = (c % 22) * 125, j0 = (c / 22) * 125; var lo: Float = 1e9, hi: Float = -1e9
             @inline(__always) func h(_ i: Int, _ j: Int) -> Float { Float(w.h[min(w.ny - 1, max(0, j)) * w.nx + min(w.nx - 1, max(0, i))]) / 256 }
             func netz(_ s: Int) -> [SCNGeometrySource] {
-                let li = linienJe[s], b = li.count + 2, puffer = Grafik.puffer(b * b * 24), f = puffer.contents().bindMemory(to: Float.self, capacity: b * b * 6), e = max(1, stufen[s].schritt); var o = 0
+                let li = linienJe[s], b = li.count + 2, puffer = Grafik.puffer(b * b * 32), f = puffer.contents().bindMemory(to: Float.self, capacity: b * b * 8), e = max(1, stufen[s].schritt); var o = 0
                 for j in -1...li.count { for i in -1...li.count {
                     let ci = li[min(max(i, 0), li.count - 1)], cj = li[min(max(j, 0), li.count - 1)], rand = i < 0 || j < 0 || i == li.count || j == li.count, gi = i0 + ci, gj = j0 + cj, y = h(gi, gj), d = Float(e) * 8, nn = norm(V3(h(gi - e, gj) - h(gi + e, gj), d, -(h(gi, gj - e) - h(gi, gj + e))))
-                    lo = min(lo, y); hi = max(hi, y); f[o] = Float(gi) * 4; f[o + 1] = y - (rand ? stufen[s].schuerze : 0); f[o + 2] = -Float(gj) * 4; f[o + 3] = nn.x; f[o + 4] = nn.y; f[o + 5] = nn.z; o += 6
+                    lo = min(lo, y); hi = max(hi, y); f[o] = Float(gi) * 4; f[o + 1] = y - (rand ? stufen[s].schuerze : 0); f[o + 2] = -Float(gj) * 4; f[o + 3] = nn.x; f[o + 4] = nn.y; f[o + 5] = nn.z; f[o + 6] = Float(gi) * 4 / Welt.breite; f[o + 7] = 1 - Float(gj) * 4 / Welt.tiefe; o += 8
                 } }
-                return [SCNGeometrySource(buffer: puffer, vertexFormat: .float3, semantic: .vertex, vertexCount: b * b, dataOffset: 0, dataStride: 24), SCNGeometrySource(buffer: puffer, vertexFormat: .float3, semantic: .normal, vertexCount: b * b, dataOffset: 12, dataStride: 24)]
+                return [SCNGeometrySource(buffer: puffer, vertexFormat: .float3, semantic: .vertex, vertexCount: b * b, dataOffset: 0, dataStride: 32), SCNGeometrySource(buffer: puffer, vertexFormat: .float3, semantic: .normal, vertexCount: b * b, dataOffset: 12, dataStride: 32), SCNGeometrySource(buffer: puffer, vertexFormat: .float2, semantic: .texcoord, vertexCount: b * b, dataOffset: 24, dataStride: 32)]
             }
             let q = (0..<stufen.count).map(netz), a = V3(Float(i0) * 4, lo - 24, -Float(j0) * 4 - 500), z = V3(Float(i0) * 4 + 500, hi + 1, -Float(j0) * 4), g = q.enumerated().map { Ecken.koerper($1, [elemente[$0]], [stoff], a, z) }
             g[0].levelsOfDetail = [SCNLevelOfDetail(geometry: g[1], worldSpaceDistance: 620), SCNLevelOfDetail(geometry: g[2], worldSpaceDistance: 1500), SCNLevelOfDetail(geometry: g[3], worldSpaceDistance: 4200)]

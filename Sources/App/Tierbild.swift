@@ -42,7 +42,14 @@ final class Tiergestalt {
 /// Stellt alle Tiere der Tierwelt dar
 final class Tierdarsteller {
     private var gestalt: [String: Tiergestalt] = [:], knoten: [SCNNode] = [], eigenbau: [TierArt: SCNGeometry] = [:], wurzel: SCNNode, bild = 0
-    private var greife: [Int: Vogel] = [:], haltung: [Int: Haltung] = [:]
+    private var greife: [Int: Vogel] = [:], zweige: [Int: SCNNode] = [:]
+    private lazy var zweigform: SCNGeometry = { let c = SCNCylinder(radius: 0.016, height: 0.85), m = SCNMaterial(); m.lightingModel = .lambert; m.diffuse.contents = Lader.bild("rinde"); c.radialSegmentCount = 8; c.materials = [m]; return c }()
+    /// Schlafende Voegel sitzen auf einem kurzen Seitenzweig
+    private func zweig(_ i: Int, _ t: Tier, _ d: Float) {
+        let an = t.aktiv && t.tun == .schlaeft && d < 90; guard an || zweige[i] != nil else { return }
+        let k = zweige[i] ?? { let n = SCNNode(geometry: zweigform); wurzel.addChildNode(n); zweige[i] = n; return n }(); if k.isHidden == an { k.isHidden = !an }
+        if an { k.simdPosition = t.ort - V3(0, 0.014, 0); k.simdOrientation = simd_quatf(angle: -t.blick, axis: [0, 1, 0]) * simd_quatf(angle: 1.52, axis: [0, 0, 1]) }
+    }
     private static let boden: [TierArt: String] = [.kaninchen: "kaninchen", .hase: "hase", .reh: "reh", .rehbock: "rehbock", .fuchs: "fuchs", .iltis: "iltis", .schaf: "schaf", .kuh: "kuh", .pferd: "pferd", .kraehe: "kraehe", .taube: "taube", .star: "star", .fasan: "fasan", .kroete: "kroete", .ente: "ente", .reiher: "reiher", .rotkehlchen: "rotkehlchen", .sperling: "rotkehlchen", .lerche: "rotkehlchen", .ratte: "ratte", .igel: "igel", .hoernchen: "hoernchen", .fisch: "fisch", .aas: "hase", .schwalbe: "schwalbe_flug"]
     private static let flug: [TierArt: String] = [.kraehe: "kraehe_flug", .taube: "taube_flug", .star: "star_flug", .fasan: "fasan_flug", .ente: "ente_flug", .reiher: "reiher_flug", .rotkehlchen: "rotkehlchen_flug", .sperling: "rotkehlchen_flug", .lerche: "rotkehlchen_flug", .schwalbe: "schwalbe_flug"]
     /// Greife und Eulen werden Feder fuer Feder gebaut wie der gespielte Vogel
@@ -89,6 +96,7 @@ final class Tierdarsteller {
         while knoten.count < tiere.count { let k = SCNNode(); k.isHidden = true; wurzel.addChildNode(k); knoten.append(k) }
         bild &+= 1; var arbeit: [(Vogel, Haltung)] = []
         for (i, t) in tiere.enumerated() {
+            if Tierdaten.schlaefer.contains(t.art) { zweig(i, t, laenge(t.ort - auge)) }
             if let v = greife[i] { greif(i, t, v, auge, dt, fang, kurs, blick, &arbeit); continue }
             let k = knoten[i]; if !t.aktiv || t.tun == .imBau { if !k.isHidden { k.isHidden = true }; continue }
             let klein = t.art == .feldmaus || t.art == .waldmaus, d = laenge(t.ort - auge), weit: Float = klein ? 190 : Tierdarsteller.mass[t.art]?.2 ?? 1500, haengt = t.tun == .gefangen || t.tun == .uebergeben

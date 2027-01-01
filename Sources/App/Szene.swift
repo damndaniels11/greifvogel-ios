@@ -225,7 +225,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     }
     private lazy var proben: [Probe] = [
         Probe(name: "flug", art: "maeusebussard", std: 10, dauer: 1.2, auf: { z, s in Szene.ort(s, 5300, 3050, 32, -0.5); z.steuer.schlag = false }, kamera: nil),
-        Probe(name: "grube", art: "maeusebussard", std: 11, dauer: 0.6, auf: { z, s in Szene.ort(s, 6214, 3350, 75, 0.0) }, kamera: nil),
+        Probe(name: "grube", art: "maeusebussard", std: 11, dauer: 0.6, auf: { z, s in Szene.ort(s, 6640, 3330, 48, -0.85) }, kamera: nil),
         Probe(name: "ort", art: "rotmilan", std: 10, dauer: 0.8, auf: { z, s in Szene.ort(s, 5480, 3800, 55, 0.3) }, kamera: nil),
         Probe(name: "wald", art: "habicht", std: 12, dauer: 0.8, auf: { z, s in Szene.ort(s, 5900, 2500, 60, 2.6) }, kamera: nil),
         Probe(name: "strasse", art: "turmfalke", std: 15, dauer: 0.8, auf: { z, s in Szene.ort(s, 5560, 3600, 14, 0.5) }, kamera: nil),

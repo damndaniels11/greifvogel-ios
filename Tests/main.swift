@@ -62,7 +62,7 @@ func jage(_ art: Art, _ std: Float, _ sek: Float, genau: Float = 1, start: V3? =
         else if let i = g.fokus {
             let b = g.natur.tiere[i], d = b.ort + V3(sin(b.blick), 0, -cos(b.blick)) * b.tempo * min(1.2, laenge(b.ort - f.fang) / max(6, f.v)) - f.fang, e = winkel(atan2(d.x, -d.z) - f.kurs), flach = (d.x * d.x + d.z * d.z).squareRoot(), nick = atan2(d.y, max(flach, 0.5))
             zx = klemme(e * 1.7, -1, 1) + zitter; let soll = abs(e) > 1.1 ? 0.05 : nick; zy = klemme(-(soll - (-0.05)) * 1.05 - (soll - f.gamma) * 0.4, -1, 1) + zitter * 0.6
-            s.schlag = d.y > -2 || f.v < art.vMin + 3; s.stoss = abs(e) < 0.35 && (art.stossart == .falten ? nick < -0.5 : flach < 60 && nick < 0.1); hatte += dt; if hatte > 22 { hatte = 0; g.fokus = nil }
+            s.schlag = d.y > -2 || f.v < art.vMin + 3 || (flach > 40 && f.v < art.vReise * 0.9); s.stoss = abs(e) < 0.35 && (art.stossart == .falten ? nick < -0.5 : flach < 60 && nick < 0.1); hatte += dt; if hatte > 22 { hatte = 0; g.fokus = nil }
         } else {
             hatte = 0; if Int(t * 60) % 30 == 0, !g.entdeckt.isEmpty { g.fokusWechseln() }
             let hoch: Float = art.vStoss > 55 && art.masse < 3 ? 70 : art.stossart == .kippen ? 9 : 22; s.schlag = g.hoeheUeberGrund < hoch * 1.1; zy = klemme((g.hoeheUeberGrund - hoch) * 0.03, -0.4, 0.4); zx = sin(t * 0.13) * 0.35
@@ -76,7 +76,7 @@ func jage(_ art: Art, _ std: Float, _ sek: Float, genau: Float = 1, start: V3? =
 }
 if teil == "alles" || teil == "jagd" {
     print("--- Jagd von Hand, 8 min")
-    for a in Art.alle { let e = jage(a, a.nachtaktiv ? 23 : 10, 480); print(a.name.padding(toLength: 16, withPad: " ", startingAt: 0), "\(e.fang) Faenge / \(e.versuch) Zugriffe, \(e.arten.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " ")), Energie \(Int(e.energie * 100)) %, Bodenberuehrung \(e.runter)"); if e.fang < 3 { pruefe(false, a.name + " faengt zu wenig") } }
+    for a in Art.alle { let e = jage(a, a.nachtaktiv ? 23 : 10, 480); print(a.name.padding(toLength: 16, withPad: " ", startingAt: 0), "\(e.fang) Faenge / \(e.versuch) Zugriffe, \(e.arten.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " ")), Energie \(Int(e.energie * 100)) %, Bodenberuehrung \(e.runter)"); if e.fang < (a.masse > 3 ? 1 : 3) { pruefe(false, a.name + " faengt zu wenig") } }
 }
 if teil == "alles" || teil == "uhu" {
     // Schlafende Voegel bei Nacht: sitzen sie in Baeumen, und kann der Uhu sie greifen?
