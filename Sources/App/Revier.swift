@@ -87,6 +87,8 @@ final class Revier {
         float3 nahbild = tNah.sample(kc, un).rgb;
         float rn = min(min(un.x, 1.0 - un.x), min(un.y, 1.0 - un.y));
         luft = mix(luft, nahbild, smoothstep(0.0, 0.03, rn) * fein);
+        luft *= float3(1.10, 1.04, 0.80);
+        luft = luft * 1.16 / (1.0 + 0.85 * dot(luft, float3(0.3, 0.6, 0.1)));
         float4 m = tLand.sample(kc, uv);
         float2 bahn = tBahn.sample(kc, uv).rg;
         float rest = clamp(1.0 - m.r - m.g - m.b, 0.0, 1.0);
@@ -98,7 +100,7 @@ final class Revier {
         float3 b = tWiese.sample(ks, q / 13.0).rgb * m.r + tAcker.sample(ks, q / 15.0).rgb * m.g + tWald.sample(ks, q / 11.0).rgb * m.b + wegB * rest;
         float nah = 1.0 - smoothstep(25.0, 190.0, dist);
         float mittel = 1.0 - smoothstep(150.0, 700.0, dist);
-        float3 farbe = luft * 1.22 * mix(float3(1.0), a * 2.0, nah) * mix(float3(1.0), b * 2.0, mittel * 0.42);
+        float3 farbe = luft * mix(float3(1.0), a * 2.0, nah * 0.72) * mix(float3(1.0), b * 2.0, mittel * 0.38);
         farbe *= 1.0 + mittel * 0.20 * (gv_noise(p / 23.0) - 0.5);
         """ + (Revier.bodenStufe > 1 ? "" : """
         float rand = bahn.r * 16.0 - 6.0;
@@ -491,7 +493,7 @@ final class Revier {
                 }
                 let beweidet = b != .wald && b != .acker && wuchs < 0.40, hoehe: Float = beweidet ? (z > 0.93 ? 0.55 : 0.26) : b == .wiese || b == .obst ? 0.72 : 1; gr *= 0.75 + 0.5 * streu(i, kx + kn); if !nah { gr *= fern ? 1.55 : 1.25 }
                 let w = streu(i * 7, kx + saat) * 6.283, o = V3(x, welt.hoehe(x, n) - 0.015, -n), d = V3(cos(w), 0, sin(w)) * (0.5 * gr), kipp = V3(-sin(w), 0, cos(w)) * (0.10 * gr * (z - 0.5)), h = V3(0, 0.5 * gr * hoehe, 0)
-                var t = f * 1.22 / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.40), upperBound: SIMD3(repeating: 2.6)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.72 + SIMD3(repeating: grau) * 0.28) * (b == .wald ? 0.8 : 1.12) * (0.85 + 0.3 * streu(i, kn * 3))
+                let fb = f * V3(1.10, 1.04, 0.80), fh = fb.x * 0.3 + fb.y * 0.6 + fb.z * 0.1; var t = fb * (1.16 / (1 + 0.85 * fh)) / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.40), upperBound: SIMD3(repeating: 2.6)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.72 + SIMD3(repeating: grau) * 0.28) * (b == .wald ? 0.8 : 1.12) * (0.85 + 0.3 * streu(i, kn * 3))
                 let sp = Float(art % 2) * 0.5, r = Float(art / 2) * 0.5, u0 = sp + 0.002, u1 = sp + 0.498, um = z > 0.5
                 if !busch, art != 3 {                                  // Wiese: viele schmale Bueschel statt langer Streifen, sonst sieht man von oben Kanten
                     let br: Float = nah ? 0.16 : fern ? 0.44 : 0.24, a0 = sp + 0.004 + (0.49 - br) * streu(i * 3, kn + saat), a1 = a0 + br, q = d * (br * 2)
