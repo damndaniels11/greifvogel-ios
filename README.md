@@ -1,15 +1,15 @@
 # Greifvogel
 
-Greifvogel-Simulation im echten Revier Brenig/Bornheim (11 × 8 km). Native iOS-App, SwiftUI + SceneKit, ab iOS 17.
+Greifvogel-Simulation im echten Revier Brenig/Bornheim (11 × 8 km). Native iOS-App, SwiftUI und eine eigene Grafik-Engine in Metal, ab iOS 17.
 
 - `Sources/Kern`: Flugphysik, Thermik, Beute, Spielregeln (plattformunabhängig, Tests in `Tests/`)
-- `Sources/App`: Darstellung, Bedienung, Ton
+- `Sources/App`: Darstellung (`Metall.swift`, `Programme.metal`, `Landschaft.swift`), Bedienung, Ton
 - `Resources`: gebackene Revier- und Modelldaten
 
 IPA bauen: Actions → „Unsignierte IPA bauen“ → Run workflow.
 
 ## Quellen
-- Spielbare Greife und Eulen: 27 Arten, Feder für Feder für dieses Spiel selbst gebaut und gemalt
+- Spielbare Greife und Eulen: 23 Arten, Feder für Feder für dieses Spiel selbst gebaut und gemalt
 - Maus, Gräser, Kräuter, Boden- und Dachflächen, Rinde, Himmel: Poly Haven, CC0
 - Bäume und Zweige (Buche, Eiche, Fichte, Kiefer, Obst, Weißdorn), Fenster und Türen: für dieses Spiel selbst modelliert
 - Karte: © OpenStreetMap-Mitwirkende, ODbL
@@ -18,6 +18,9 @@ IPA bauen: Actions → „Unsignierte IPA bauen“ → Run workflow.
 - Bäume: 400.000 Standorte aus dem Luftbild erkannt, Farbe aus dem Luftbild
 - Zäune: 557 Linien, Tore, Hochsitze und Laternen aus OpenStreetMap; die Koppelzäune entlang der Wiesengrenzen sind plausibel ergänzt, nicht vermessen
 - Gebäude ohne Angaben im Freiland gelten als Hütten, Scheunen und Hallen
+
+### Tonaufnahmen
+Rufe und Gesänge sind echte Aufnahmen aus dem Tierstimmenarchiv des Museums für Naturkunde Berlin und von xeno-canto (über Wikimedia Commons), geschnitten und entrauscht. Urheber und Lizenzen je Art stehen in [`Resources/rufe_quellen.txt`](Resources/rufe_quellen.txt) und im Spiel unter Einstellungen. Ein Teil steht unter CC BY-NC-SA und darf deshalb nicht kommerziell genutzt werden.
 
 ### Tiermodelle
 Alle Modelle wurden vereinfacht, auf echte Größe gebracht und mit eigenen Bewegungen versehen.

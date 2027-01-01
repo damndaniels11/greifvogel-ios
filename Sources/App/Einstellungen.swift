@@ -72,11 +72,20 @@ struct Bearbeitungsleiste: View {
 
 struct Einstellungsbild: View {
     @ObservedObject var s: Szene; @ObservedObject var e = Einstellungen.da; let verschieben: () -> Void, zu: () -> Void
+    @State private var quellen = false
+    private static let rufe: String = Bundle.main.url(forResource: "rufe_quellen", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
     private func kopf(_ t: String) -> some View { Text(t).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8) }
     private func regler(_ t: String, _ w: Binding<Double>, _ r: ClosedRange<Double>) -> some View { HStack { Text(t); Spacer(); Slider(value: w, in: r).frame(width: 240); Text("\(Int(w.wrappedValue * 100)) %").monospacedDigit().frame(width: 56, alignment: .trailing) } }
     var body: some View {
         ZStack {
             Color.black.opacity(0.74)
+            if quellen {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack { Text("Quellen der Tonaufnahmen").font(.system(size: 28, weight: .semibold, design: .serif)); Spacer(); Button("Zurück") { quellen = false }.buttonStyle(.borderedProminent) }
+                    Text("Die Rufe sind echte Aufnahmen, geschnitten und entrauscht. Freie Lizenzen, teils nur für nichtkommerzielle Nutzung.").font(.footnote).foregroundStyle(.secondary)
+                    ScrollView { Text(Einstellungsbild.rufe).font(.caption).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 560)
+                }.frame(width: 720).tint(.yellow)
+            } else {
             VStack(alignment: .leading, spacing: 12) {
                 HStack { Text("Einstellungen").font(.system(size: 32, weight: .semibold, design: .serif)); Spacer(); Button("Fertig", action: zu).buttonStyle(.borderedProminent) }
                 kopf("BILD")
@@ -89,7 +98,9 @@ struct Einstellungsbild: View {
                 kopf("STEUERUNG")
                 regler("Empfindlichkeit des Sticks", $e.w.stick, 0.5...1.6); Toggle("Hoch und runter vertauschen (Stick nach unten = steigen)", isOn: $e.w.umgekehrt)
                 Toggle("Mit dem rechten Daumen umschauen (rechts über den Bildschirm wischen)", isOn: $e.w.umschauen); if e.w.umschauen { regler("Empfindlichkeit beim Umschauen", $e.w.schau, 0.4...2) }
+                HStack { Text("Tonaufnahmen"); Spacer(); Button("Quellen ansehen") { quellen = true }.buttonStyle(.bordered) }
             }.frame(width: 660).tint(.yellow)
+            }
         }.foregroundStyle(.white)
     }
 }

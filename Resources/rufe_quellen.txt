@@ -1,0 +1,35 @@
+Amsel: Ernst, Stephan – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Turdus_merula_DIG_169_15_1 – CC BY-NC-SA 4.0
+Baumfalke: Conrads, Klaus – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Falco_subbuteo_Co_49_4_1 – CC BY-SA 4.0
+Buchfink: Ernst, Stephan – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Fringilla_coelebs_DIG_169_9_1 – CC BY-NC-SA 4.0
+Fasan: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Phasianus_colchicus_DIG_90_2_1 – CC BY-SA 4.0
+Feldgrille: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Gryllus_campestris_DIG_161_68_1 – CC BY-SA 4.0
+Feldlerche: Schablowsky, Melissa and Krietzsch, Burkhard – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Alauda_arvensis_DIG_53_5_1 – CC BY-NC-SA 4.0
+Feldsperling: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Passer_montanus_DIG_107_11_1 – CC BY-SA 4.0
+Fischadler: Barthel, Peter – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Pandion_haliaetus_DIG0164_18 – CC BY-NC-SA 4.0; Barthel, Peter – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Pandion_haliaetus_DIG0164_21 – CC BY-NC-SA 4.0
+Goldammer: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Emberiza_citrinella_DIG_176_11_0 – CC BY-SA 4.0
+Grünes Heupferd: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Tettigonia_viridissima_DIG_105_6_1 – CC BY-SA 4.0
+Habicht: Schubert, Michael – Tierstimmenarchiv, Museum für Naturkunde Berlin, SUB:Accipiter_gentilis_Sub_CD0002_06 – CC BY-SA 4.0; Schubert, Michael – Tierstimmenarchiv, Museum für Naturkunde Berlin, SUB:Accipiter_gentilis_Sub_CD0002_07 – CC BY-SA 4.0
+Habichtskauz: Lütgens, Hans – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Strix_uralensis_Lue_58_3_1 – CC BY-SA 4.0
+Kohlmeise: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Parus_major_DIG_161_22_1 – CC BY-SA 4.0
+Mäusebussard: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Buteo_buteo_DIG_102_6_1 – CC BY-SA 4.0; Tretzel, Erwin – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Buteo_buteo_Tre_N_147_16_1 – CC BY-SA 4.0
+Mönchsgrasmücke: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Sylvia_atricapilla_DIG_137_28_1 – CC BY-SA 4.0
+Rabenkrähe: Tembrock, Günter – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Corvus_corone_V_1700_4_1 – CC BY-SA 4.0; Tembrock, Günter – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Corvus_corone_V_2064_8_1 – CC BY-SA 4.0
+Raufußkauz: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Aegolius_funereus_DIG_76_7_1 – CC BY-SA 4.0; Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Aegolius_funereus_DIG_77_11_1 – CC BY-SA 4.0
+Reh: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Capreolus_capreolus_DIG_80_4_1 – CC BY-SA 4.0
+Ringeltaube: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Columba_palumbus_DIG_118_3_1 – CC BY-SA 4.0
+Rohrweihe: Conrads, Klaus – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Circus_aeruginosus_Co_41_11_1 – CC BY-SA 4.0; Tembrock, Günter – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Circus_aeruginosus_V_1742_2_1 – CC BY-SA 4.0
+Rotmilan: Krey, Winfried – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Milvus_milvus_KrDAT_7_12_1 – CC BY-NC-SA 4.0; Krey, Winfried – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Milvus_milvus_KrDAT_7_13_1 – CC BY-NC-SA 4.0
+Schleiereule: Meyer, Hugo – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Tyto_alba_M_53_5_1 – CC BY 4.0; Tembrock, Günter – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Tyto_alba_V_757_9_1 – CC BY-SA 4.0
+Schwarzmilan: Krey, Winfried – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Milvus_migrans_KrDAT_7_14_1 – CC BY-NC-SA 4.0; Lütgens, Hans – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Milvus_migrans_Lue_60_2_1 – CC BY-SA 4.0
+Sperber: Schubert, Michael – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Accipiter_nisus_V_470_8_1 – CC BY-SA 4.0; Tembrock, Günter – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Accipiter_nisus_V_174_2_1 – CC BY-SA 4.0
+Sperlingskauz: Ernst, Stephan – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Glaucidium_passerinum_DIG_165_6_1 – CC BY-NC-SA 4.0; Krey, Winfried – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Glaucidium_passerinum_Kr_0033_6_1 – CC BY-NC-SA 4.0
+Star: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Sturnus_vulgaris_DIG_8_3_1 – CC BY-SA 4.0
+Steinkauz: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Athene_noctua_DIG_153_30_1 – CC BY-SA 4.0; Krey, Winfried – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Athene_noctua_KrDAT_3_26_1 – CC BY-NC-SA 4.0
+Stockente: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Anas_platyrhynchos_DIG_90_9_1 – CC BY-SA 4.0
+Sumpfohreule: Tembrock, Günter – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Asio_flammeus_V_1108_4_0 – CC BY-SA 4.0
+Turmfalke: Franke, Patrick – Tierstimmenarchiv, Museum für Naturkunde Berlin, FRA:Falco_tinnunculus_PF01505 – CC BY-NC-SA 4.0; Lütgens, Hans – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Falco_tinnunculus_Lue_59_9_1 – CC BY-SA 4.0
+Uhu: Brunner, Thomas – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Bubo_bubo_Bru_DAT_90_5_0 – CC BY-NC-SA 4.0; Mirko Tomasi – Bubo bubo - Eurasian Eagle-Owl XC461330 (xeno-canto, über Wikimedia Commons) – CC BY-SA 4.0
+Waldkauz: Alvaro Ortiz Troncoso – Strix aluco - Tawny Owl XC493358 (xeno-canto, über Wikimedia Commons) – CC BY-SA 4.0; Krey, Winfried – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Strix_aluco_KrDAT_7_2_1 – CC BY-NC-SA 4.0
+Waldohreule: Gnensch, Andreas – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Asio_otus_DIG_98_1_1 – CC BY-NC-SA 4.0; Krey, Winfried – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Asio_otus_Kr_0032_12_1 – CC BY-SA 4.0
+Wanderfalke: Frommolt, Karl-Heinz – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Falco_peregrinus_DIG_25_9_0 – CC BY-SA 4.0
+Wespenbussard: Lütgens, Hans – Tierstimmenarchiv, Museum für Naturkunde Berlin, TSA:Pernis_apivorus_Lue_60_1_1 – CC BY-SA 4.0
