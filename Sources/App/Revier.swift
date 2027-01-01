@@ -134,7 +134,7 @@ final class Revier {
         rindeStoff.diffuse.contents = Lader.bild("rinde"); rindeStoff.diffuse.wrapS = .repeat; rindeStoff.diffuse.wrapT = .repeat; rindeStoff.isDoubleSided = true
         // Haeuser: Putz, Klinker, Dachpfannen, echte Fenster. uv.y kodiert die Flaechenart (0 Wand, 200 Dach, 400 Flachdach, 600 Putz ohne Fenster, 800 Solar, 1000 Holz, 1200 Blech, 1400 Glas)
         hausStoff.isDoubleSided = true; hausStoff.diffuse.contents = Lader.bild("weiss", "png"); hausStoff.diffuse.wrapS = .repeat; hausStoff.diffuse.wrapT = .repeat
-        hausStoff.setValue(NSNumber(value: Float(0)), forKey: "nacht"); textur(hausStoff, "tFenster", "fenster", "png"); textur(hausStoff, "tZiegel", "d_ziegel"); textur(hausStoff, "tPutz", "d_putz"); textur(hausStoff, "tStein", "d_stein")
+        hausStoff.emission.contents = UIColor(white: 0.5, alpha: 1); for k in ["nacht", "spaet"] { hausStoff.setValue(NSNumber(value: Float(0)), forKey: k) }; textur(hausStoff, "tFenster", "fenster", "png"); textur(hausStoff, "tZiegel", "d_ziegel"); textur(hausStoff, "tPutz", "d_putz"); textur(hausStoff, "tStein", "d_stein")
         hausStoff.shaderModifiers = [.surface: """
         #pragma arguments
         texture2d<float> tFenster;
@@ -142,13 +142,14 @@ final class Revier {
         texture2d<float> tPutz;
         texture2d<float> tStein;
         float nacht;
+        float spaet;
         """ + "\n" + Revier.rauschen + """
         #pragma body
         constexpr sampler ks(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
         constexpr sampler kc(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
         float3 wp = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
         float3 wn = (scn_frame.inverseViewTransform * float4(_surface.geometryNormal, 0.0)).xyz;
-        float2 uv = _surface.diffuseTexcoord; float3 c = _surface.diffuse.rgb;
+        float2 uv = _surface.diffuseTexcoord; float3 c = _surface.diffuse.rgb; _surface.emission = float4(0.0, 0.0, 0.0, 1.0);
         float lage = wp.x * wn.z - wp.z * wn.x;
         if (uv.y < 100.0 || uv.y > 500.0 && uv.y < 700.0) {
             float stein = step(1.45, c.r / max(c.g, 0.01));
@@ -163,8 +164,8 @@ final class Revier {
                     float4 w = tFenster.sample(kc, float2((feld + clamp(f.x, 0.02, 0.98)) / 8.0, clamp(1.0 - f.y, 0.01, 0.99)), gradient2d(dfdx(uv) * g, dfdy(uv) * g));
                     c = mix(c, w.rgb, w.a);
                     // Nachts brennt hinter einem Teil der Fenster Licht
-                    float an = step(0.66, gv_hash(zelle * 3.0 + floor(wp.xz / 9.0) + 5.0)), dunkel = 1.0 - smoothstep(0.02, 0.16, dot(w.rgb, float3(0.33)));
-                    _surface.emission.rgb = mix(float3(1.0, 0.56, 0.22), float3(1.0, 0.74, 0.46), gv_hash(zelle + 41.0)) * (w.a * dunkel * an * nacht * 0.42);
+                    float an = step(mix(0.62, 0.95, spaet), gv_hash(zelle * 3.0 + floor(wp.xz / 9.0) + 5.0)), dunkel = 1.0 - smoothstep(0.02, 0.16, dot(w.rgb, float3(0.33)));
+                    _surface.emission.rgb = mix(float3(1.0, 0.56, 0.22), float3(1.0, 0.74, 0.46), gv_hash(zelle + 41.0)) * (w.a * dunkel * an * nacht * 0.60);
                 }
             }
         } else if (uv.y < 300.0) {
@@ -436,7 +437,7 @@ schloss.unlock()
             }
             let beweidet = b != .wald && kurz[min(welt.ly - 1, max(0, Int(n / 4))) * welt.lx + min(welt.lx - 1, max(0, Int(x / 4)))], hoehe: Float = beweidet ? (z > 0.93 ? 0.55 : 0.26) : b == .wiese || b == .obst ? 0.72 : 1; gr *= 0.75 + 0.5 * streu(i, kx + kn); if !nah { gr *= fern ? 1.55 : 1.25 }
             let w = streu(i * 7, kx + saat) * 6.283, o = V3(x, welt.hoehe(x, n) - 0.015, -n), d = V3(cos(w), 0, sin(w)) * (0.5 * gr), h = V3(0, 0.5 * gr * hoehe, 0), kipp = V3(-sin(w), 0, cos(w)) * (0.10 * gr * (z - 0.5))
-            var t = f / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.45), upperBound: SIMD3(repeating: 2.4)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.55 + SIMD3(repeating: grau) * 0.45) * (b == .wald ? 0.8 : b == .acker ? 1.45 : 1.42) * (0.85 + 0.3 * streu(i, kn * 3))
+            var t = f / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.45), upperBound: SIMD3(repeating: 2.4)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.55 + SIMD3(repeating: grau) * 0.45) * SIMD3(0.90, 1.10, 0.80) * (b == .wald ? 0.8 : b == .acker ? 1.45 : 1.42) * (0.85 + 0.3 * streu(i, kn * 3))
             let s = Float(art % 2) * 0.5, r = Float(art / 2) * 0.5, u0 = s + 0.002, u1 = s + 0.498, um = z > 0.5
             if !busch, art != 3 {                                      // Wiese: viele schmale Bueschel statt langer Streifen, sonst sieht man von oben Kanten
                 let br: Float = nah ? 0.16 : fern ? 0.44 : 0.24, a0 = s + 0.004 + (0.49 - br) * streu(i * 3, kn + saat), a1 = a0 + br, e = d * (br * 2)
@@ -457,5 +458,6 @@ schloss.unlock()
 
 extension Revier {
     /// Abends gehen Fenster und Laternen an
-    func nacht(_ n: Float) { hausStoff.setValue(NSNumber(value: n), forKey: "nacht"); linien.nacht(n) }
+    func nacht(_ n: Float, stunde h: Float) { hausStoff.setValue(NSNumber(value: n), forKey: "nacht"); hausStoff.setValue(NSNumber(value: h > 12 ? weich(22.5, 24, h) : weich(5.8, 4.6, h)), forKey: "spaet"); linien.nacht(n) }
+    func grasLeeren() { dichte = 0; for (_, n) in gras { n.removeFromParentNode() }; gras.removeAll() }
 }

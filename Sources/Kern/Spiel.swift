@@ -12,7 +12,7 @@ final class Spiel {
     var meldung = "", meldungZeit: Float = 0, ereignis = 0
     var deckung: Float = 0, hassen: Float = 0, gehasst = false, versteckt = false, ruheZeit: Float = 0
     var ziele: [Ziel]
-    private var fressZeit: Float = 0, zeit: Float = 0, partnerWinkel: Float = 0, altStoss = false, altSchlag = false, stossZeit: Float = 0
+    private var fressZeit: Float = 0, zeit: Float = 0, partnerWinkel: Float = 0, altStoss = false, altSchlag = false, stossZeit: Float = 0, warnTag = -1
     /// Landeplaetze im Umkreis: Wipfel, Zaunpfaehle
     var sitze: (V3, Float) -> [V3] = { _, _ in [] }
     /// Wie dicht die Deckung an einem Ort ist (0 offen, 1 dichte Krone)
@@ -40,7 +40,7 @@ final class Spiel {
         energie = klemme(energie - (0.00040 + flug.leistung * 0.0016) * dt - (lauf.raffung > 1 ? 0.00022 * lauf.raffung * dt : 0), 0.03, 1)
         if energie <= 0.05 { if meldungZeit <= 0 { melde("Zu schwach – fang etwas, bevor du weiterfliegst") }; puste = min(puste, 0.4) }
         natur.schritt(dt, flug, art, licht: lauf.licht, hassen: gehasst, deckung: deckung)
-        sehen(dt); greifen(); fressen(dt); balzflug(dt); verstecken(dt); zielePruefen()
+        sehen(dt); greifen(); fressen(dt); balzflug(dt); verstecken(dt); tageswechsel(); zielePruefen()
     }
 
     // MARK: Sehen und Anvisieren
@@ -134,6 +134,13 @@ final class Spiel {
         // Zeitraffer endet, sobald die eigene Aktivitaetszeit beginnt
         if lauf.raffung > 1, istWach { lauf.raffung = 1; melde(eule ? "Es dämmert – Zeit zu jagen" : "Der Morgen ist da") }
     }
+    /// Hinweis, wenn die eigene Aktivitaetszeit endet
+    private func tageswechsel() {
+        let t = lauf.licht, h = lauf.stunde
+        if art.nachtaktiv ? (h > 4 && h < 9 && t > 0.10) : (h > 18 && t < 0.35), warnTag != lauf.tage {
+            warnTag = lauf.tage; if flug.lage != .ansitz || (art.nachtaktiv && deckung < 0.6) { melde(art.nachtaktiv ? "Es wird hell – such dir ein Versteck in dichtem Laub" : "Es wird dunkel – such dir einen Schlafplatz") }
+        }
+    }
     private var istWach: Bool { art.nachtaktiv ? (lauf.stunde > 20.6 && lauf.stunde < 21.2) : (lauf.stunde > 6.2 && lauf.stunde < 6.8) }
     var kannRuhen: Bool { flug.lage == .ansitz && !gehasst && getragen == nil }
     func raffen(_ an: Bool) { guard !an || kannRuhen else { melde("Dafür musst du ruhig auf einem Ansitz sitzen"); return }; lauf.raffung = an ? 45 : 1 }
@@ -181,7 +188,7 @@ final class Spiel {
     }
     private func zielePruefen() {
         ziele[0].stand = "\(min(gefangen, 3))/3"; ziele[0].fertig = gefangen >= 3
-        if art.nachtaktiv { if versteckt, lauf.licht > 0.05 { ziele[1].fertig = true } } else {
+        if art.nachtaktiv { if versteckt, lauf.stunde > 4, lauf.stunde < 9 { ziele[1].fertig = true } } else {
             if hoeheUeberGrund > 300 { ziele[1].fertig = true }; ziele[1].stand = "\(Int(hoeheUeberGrund)) m"; if flug.lage == .ansitz { ziele[2].fertig = true }
         }
         ziele[3].fertig = gepaart; ziele[3].stand = "\(Int(balz * 100)) %"; ziele[4].fertig = horst != nil

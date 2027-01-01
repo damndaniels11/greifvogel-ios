@@ -116,7 +116,7 @@ struct Anzeige: View {
                         VStack(spacing: 14) { Knopf(t: "Ansitz", bild: "tree", an: false) { if $0 { s.spiel.ansitzOderStart() } }; Knopf(t: "Rütteln", bild: "eye", an: s.ruettelt) { s.steuer.ruettel = $0 } }
                     } else {
                         VStack(spacing: 14) {
-                            if s.lage == .ansitz { Knopf(t: "Springen", bild: "forward.end.fill", an: false) { if $0 { s.spiel.ueberspringen() } }; Knopf(t: "Zeit raffen", bild: "forward.fill", an: s.raffung > 1) { if $0 { s.spiel.raffen(s.raffung <= 1) } } }
+                            if s.lage == .ansitz { Knopf(t: eule ? "Bis Abend" : "Bis Morgen", bild: "forward.end.fill", an: false) { if $0 { s.spiel.ueberspringen() } }; Knopf(t: "Zeit raffen", bild: "forward.fill", an: s.raffung > 1) { if $0 { s.spiel.raffen(s.raffung <= 1) } } }
                         }
                         if s.lage == .ansitz && s.ziele.count > 4 && s.ziele[3].fertig && !s.ziele[4].fertig { Knopf(t: eule ? "Brutplatz" : "Horst", bild: "house", an: false) { if $0 { s.spiel.baueHorst() } } }
                     }

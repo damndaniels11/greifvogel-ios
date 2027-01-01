@@ -36,9 +36,9 @@ final class Linien {
         float2 gvU = _surface.diffuseTexcoord, gvQ = abs(fract(float2(gvU.x + gvU.y, gvU.x - gvU.y) / 0.11) - 0.5); float gvD = length(_surface.position);
         if (max(gvQ.x, gvQ.y) < 0.5 - clamp(0.035 + gvD * 0.0025, 0.035, 0.16) || gvD > 130.0) { discard_fragment(); }
         """]
-        lampenStoff.setValue(NSNumber(value: Float(0)), forKey: "nacht"); lampenStoff.shaderModifiers = [.surface: "#pragma arguments\nfloat nacht;\n#pragma body\nif (_surface.diffuseTexcoord.y > 50.0) { _surface.emission.rgb = float3(1.0, 0.72, 0.40) * nacht * 2.2; }"]
+        lampenStoff.emission.contents = UIColor(white: 0.5, alpha: 1); lampenStoff.setValue(NSNumber(value: Float(0)), forKey: "nacht"); lampenStoff.shaderModifiers = [.surface: "#pragma arguments\nfloat nacht;\n#pragma body\n_surface.emission = float4(0.0, 0.0, 0.0, 1.0); if (_surface.diffuseTexcoord.y > 50.0) { _surface.emission.rgb = float3(1.0, 0.72, 0.40) * nacht * 2.2; }"]
         schein.lightingModel = .constant; schein.blendMode = .add; schein.writesToDepthBuffer = false; schein.isDoubleSided = true; schein.diffuse.contents = UIColor.white; schein.setValue(NSNumber(value: Float(0)), forKey: "nacht")
-        schein.shaderModifiers = [.fragment: "#pragma arguments\nfloat nacht;\n#pragma body\nfloat gvR = length(_surface.diffuseTexcoord); float gvS = _surface.diffuseTexcoord.y > 10.0 ? 0.0 : pow(max(0.0, 1.0 - gvR), 2.2); _output.color = float4(float3(1.0, 0.66, 0.34) * gvS * nacht * 0.20, 1.0);"]
+        schein.shaderModifiers = [.fragment: "#pragma arguments\nfloat nacht;\n#pragma body\nfloat gvR = length(_surface.diffuseTexcoord); float gvS = _surface.diffuseTexcoord.y > 10.0 ? 0.0 : pow(max(0.0, 1.0 - gvR), 2.2); _output.color = float4(float3(1.0, 0.66, 0.34) * gvS * nacht * 0.34, 1.0);"]
     }
     private static let holz = SIMD4<Float>(0.215, 0.165, 0.115, 1), hell = SIMD4<Float>(0.40, 0.34, 0.26, 1), stahl = SIMD4<Float>(0.30, 0.32, 0.33, 1)
     /// Balken von a nach b mit rechteckigem Querschnitt

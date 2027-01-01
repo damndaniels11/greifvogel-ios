@@ -55,7 +55,6 @@ final class Himmel {
         c = mix(c, wc + wm, w.x * 0.92);
         // Sonnenscheibe, von Wolken gedaempft
         c += float3(1.0, 0.88, 0.70) * smoothstep(0.99986, 0.99992, cs) * 9.0 * (1.0 - w.x * 0.9) * step(-0.02, sonne.y);
-        if (d.y < 0.0) { c = mix(rand, rand * 0.72, clamp(-d.y * 6.0, 0.0, 1.0)); }
         _surface.diffuse = float4(c, 1.0);
         """]
         let g = SCNSphere(radius: 320); g.segmentCount = 40; g.materials = [stoff]; kuppel.geometry = g; kuppel.renderingOrder = -1000; kuppel.castsShadow = false; s.rootNode.addChildNode(kuppel)
@@ -83,9 +82,9 @@ final class Himmel {
         // Gerichtetes Licht: Sonne, nach der Daemmerung der Mond
         let l = licht.light!, sonnig = s > -0.045, richt = sonnig ? V3(so.x, max(so.y, 0.06), so.z) : V3(mo.x, max(mo.y, 0.12), mo.z)
         licht.simdPosition = norm(richt) * 100; licht.simdLook(at: [0, 0, 0], up: [0, 1, 0], localFront: [0, 0, -1])
-        if sonnig { l.intensity = CGFloat(1380 * weich(-0.045, 0.26, s)); l.color = Himmel.farbe(m(V3(1.0, 0.42, 0.16), V3(1.0, 0.92, 0.80), weich(0.0, 0.34, s))) } else { l.intensity = CGFloat(105 * weich(-0.02, 0.25, mo.y) * weich(-0.045, -0.16, s)); l.color = Himmel.farbe(V3(0.42, 0.55, 0.92)) }
-        let u = umgebung.light!; u.intensity = CGFloat(misch(misch(24, 150, tagw), 560, hell)); u.color = Himmel.farbe(m(m(V3(0.30, 0.42, 0.78), V3(0.46, 0.46, 0.62), tagw), V3(0.51, 0.54, 0.59), hell))
+        if sonnig { l.intensity = CGFloat(1380 * weich(-0.045, 0.26, s)); l.color = Himmel.farbe(m(V3(1.0, 0.42, 0.16), V3(1.0, 0.92, 0.80), weich(0.0, 0.34, s))) } else { l.intensity = CGFloat((eule ? 150 : 105) * weich(-0.02, 0.25, mo.y) * weich(-0.045, -0.16, s)); l.color = Himmel.farbe(V3(0.42, 0.55, 0.92)) }
+        let u = umgebung.light!; u.intensity = CGFloat(misch(misch(eule ? 42 : 26, 330, tagw), 560, hell)); u.color = Himmel.farbe(m(m(V3(0.30, 0.42, 0.78), V3(0.46, 0.46, 0.62), tagw), V3(0.51, 0.54, 0.59), hell))
         if let z = szene { z.lightingEnvironment.intensity = CGFloat(misch(misch(0.04, 0.30, tagw), 1.2, hell)); z.fogColor = Himmel.farbe(rand * 0.96 + glut * (0.10 + 0.22 * rot)); z.fogEndDistance = CGFloat(misch(7500, 10500, hell)) }
-        if let c = kamera.camera { c.exposureOffset = CGFloat(0.15 + nacht * (eule ? 2.35 : 1.25) + rot * 0.35); c.saturation = CGFloat(misch(1.06, eule ? 0.62 : 0.50, nacht)); c.bloomIntensity = CGFloat(0.12 + nacht * 0.25) }
+        if let c = kamera.camera { c.exposureOffset = CGFloat(0.15 + nacht * (eule ? 2.45 : 1.45) + rot * 0.45); c.saturation = CGFloat(misch(1.06, eule ? 0.62 : 0.50, nacht)); c.bloomIntensity = CGFloat(0.12 + nacht * 0.25) }
     }
 }
