@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(simd)
+import simd
+#endif
 
 public typealias V3 = SIMD3<Float>
 @inline(__always) func laenge(_ v: V3) -> Float { (v * v).sum().squareRoot() }
