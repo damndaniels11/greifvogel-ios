@@ -34,7 +34,7 @@ struct Leser {
 
 /// Ein Platz zum Aufsitzen: Oberkante eines Astes, Pfahls, Simses oder Balkens. `kurs`: Blickrichtung quer zum Ast, falls er eine vorgibt
 struct Sitz {
-    enum Ort { case ast, pfahl, dach, turm, scheune, kasten, falken, hoehle, boden, nest }
+    enum Ort { case ast, pfahl, dach, turm, scheune, kasten, falken, nische, hoehle, boden, nest }
     var p: V3, kurs: Float? = nil, ort = Ort.ast
 }
 
@@ -159,6 +159,8 @@ final class Bauten {
     private(set) var luken: [Luke] = []
     /// Falkenkaesten an Masten und Eulenkaesten, um sie auf der Karte zu finden
     private(set) var kaesten: [Sitz] = []
+    /// Simse in den Steilwaenden der Sandgruben
+    private(set) var nischen: [Sitz] = []
     /// 16-m-Felder, in denen der Vogel zwischen Waenden, Stufen und Balken laeuft
     private(set) var fein: Set<Int32> = []
     init(_ d: Data) {
@@ -167,6 +169,7 @@ final class Bauten {
         for (i, q) in scheunen.enumerated() { let r = q.L + q.B; for j in Int((q.c.y - r) / 64)...Int((q.c.y + r) / 64) { for k in Int((q.c.x - r) / 64)...Int((q.c.x + r) / 64) { fach[j * 1000 + k, default: []].append(i) } } }
         for i in 0..<b { let q = { (k: Int) in p[i * 5 + k] }; plaetze[Int(q(1) / 64) * 1000 + Int(q(0) / 64), default: []].append(Sitz(p: V3(q(0), q(2), -q(1)), kurs: q(3) > 8 ? nil : q(3), ort: Bauten.ort(Int(q(4))))) }
         kaesten = plaetze.values.flatMap { $0 }.filter { $0.ort == .kasten || $0.ort == .falken }
+        nischen = plaetze.values.flatMap { $0 }.filter { $0.ort == .nische }.sorted { $0.p.x < $1.p.x }
         let z = l.u32(); for i in 0..<z {
             let ring = l.u32() == 1, o = Bauten.ort(l.u32()), m = l.u32(), f = l.feld(Float.self, m * 3); var k = (0..<m).map { V3(f[$0 * 3], f[$0 * 3 + 2], -f[$0 * 3 + 1]) }; if ring { k.append(k[0]) }
             stege.append(Steg(p: k, ort: o)); var da: Set<Int> = []
@@ -176,7 +179,7 @@ final class Bauten {
             if m == 7, o == .kasten { luken.append(Luke(aussen: k[0], innen: k[1], brett: k[5])) }
         }
     }
-    private static func ort(_ i: Int) -> Sitz.Ort { [3: .turm, 4: .scheune, 5: .kasten, 6: .falken][i] ?? .dach }
+    private static func ort(_ i: Int) -> Sitz.Ort { [3: .turm, 4: .scheune, 5: .kasten, 6: .falken, 7: .nische][i] ?? .dach }
     func stege(um p: V3, _ r: Float) -> [Steg] { var da: Set<Int> = []; for j in Int((-p.z - r) / 16)...Int((-p.z + r) / 16) { for i in Int((p.x - r) / 16)...Int((p.x + r) / 16) { for k in stegFach[j * 1000 + i] ?? [] { da.insert(k) } } }; return da.sorted().map { stege[$0] } }
     /// Die Luke, durch die es zu diesem Platz in der Glockenstube geht
     func luke(_ p: V3) -> Luke? { luken.first { $0.drin(p) } }

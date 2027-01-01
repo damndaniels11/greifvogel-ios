@@ -110,6 +110,8 @@ enum Bauwerk {
         for i in 0..<UInt32(T) { for j in 0..<UInt32(k) { let a = e + i * 20 + j, b = e + i * 20 + (j + 1) % 20; m.i += [a, b, b + 20, a, b + 20, a + 20] } }
     }
     private static func misch4(_ a: SIMD4<Float>, _ b: SIMD4<Float>, _ t: Float) -> SIMD4<Float> { a + (b - a) * t }
+    /// Ein Streifen Fleisch im Schnabel
+    static let bissen: Tiergestalt = merke("bissen", rinde) { var m = Netz(), z = Zufall(3); for k in 0..<4 { zweig(&m, V3(Float(k) * 0.0025 - 0.004, 0, 0), norm(V3(z.f(-0.25, 0.25), -1, z.f(-0.3, 0.3))), z.f(0.018, 0.034), 0.0032, farbe(0.60, 0.085, 0.060, z.f(0.8, 1.25)), &z, seiten: 0, kanten: 5, glieder: 4) }; return m }
     /// Haengendes Papiernest unter dem Scheunendach
     static let papiernest: Tiergestalt = merke("papiernest") { var m = Netz(), z = Zufall(8); papier(&m, V3(0, -0.20, 0), V3(0.14, 0.20, 0.14), 0.05, &z); return m }
     /// Erdnest: 0 nur das Flugloch im Boden, 1 bis 4 immer weiter aufgegraben, bis Papierhuelle und Waben frei liegen

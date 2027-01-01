@@ -82,7 +82,7 @@ struct Netz {
     func teil(nachGroesse: Bool = false) -> Netzteil? {
         guard !p.isEmpty, !i.isEmpty else { return nil }; var folge = i, stufen = [i.count, i.count, i.count]
         if nachGroesse {
-            var t: [[UInt32]] = [[], [], []]; var k = 0; while k < i.count { let a = p[Int(i[k])], b = p[Int(i[k + 1])], c = p[Int(i[k + 2])], f = laenge(simd_cross(b - a, c - a)) * 0.5, s = f > 2.2 ? 0 : f > 0.45 ? 1 : 2; t[s].append(i[k]); t[s].append(i[k + 1]); t[s].append(i[k + 2]); k += 3 }
+            var t: [[UInt32]] = [[], [], []]; var k = 0; while k < i.count { let a = p[Int(i[k])], b = p[Int(i[k + 1])], c = p[Int(i[k + 2])], f = laenge(simd_cross(b - a, c - a)) * 0.5, s = f > 2.2 || (k < i.count && arten[Int(i[k])] >= 15) ? 0 : f > 0.45 ? 1 : 2; t[s].append(i[k]); t[s].append(i[k + 1]); t[s].append(i[k + 2]); k += 3 }
             folge = t[0] + t[1] + t[2]; stufen = [t[0].count, t[0].count + t[1].count, folge.count]
         }
         let e = Grafik.puffer(p.count * 28), q = e.contents().bindMemory(to: Ecke.self, capacity: p.count); var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9)

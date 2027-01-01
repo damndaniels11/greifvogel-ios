@@ -54,7 +54,7 @@ final class Szene: NSObject, ObservableObject {
         s.altnester = { [weak r] p, d in r?.altnester(p, d) ?? [] }; s.natur.baumSitze = { [weak r] p, d in r?.schlafaeste(p, d) ?? [] }; s.natur.ansitze = { [weak r] p, d in r?.sitze(p, d, kg: 0.3) ?? [] }; s.natur.hoehlen = r.hoehlen.values.flatMap { $0 }.sorted { $0.p.x < $1.p.x }; s.natur.besiedle(s.flug.pos); s.laub = { [weak r] p in r?.laub(p) ?? 0 }; return s
     }
     private func einsetzen(_ s: Spiel, _ v: Vogel, _ p: Vogel) {
-        spiel = s; vogel = v; partner = p; schar.voegel = [v, p] + tiere.voegel; artId = s.art.id; markenAlpha = [:]; steuer = Steuer(); landeZiel = nil
+        v.bewegung.bueck = v.form.bueck; zupferAlt = s.zupfer; gepacktAlt = s.gepackt; spiel = s; vogel = v; partner = p; schar.voegel = [v, p] + tiere.voegel; artId = s.art.id; markenAlpha = [:]; steuer = Steuer(); landeZiel = nil
         let f = s.flug.pos; pfahl = revier.linien.sitze(f, 240).first { $0.y - s.welt.hoehe($0.x, -$0.z) < 2 } ?? V3(f.x, s.welt.hoehe(f.x, -f.z), f.z)
     }
     private func kameraSetzen() { let f = spiel.flug; kamPos = f.pos - f.richtung * 2.7 * gross + [0, 0.8 * gross, 0]; kamBlick = f.pos; letztePos = f.pos; letzterBlick = f.pos }
@@ -90,30 +90,25 @@ final class Szene: NSObject, ObservableObject {
     private func stelle(_ s: Spiel, _ dt: Float, _ echt: Float) {
         let b = s.balz; var f = s.flug; if vorschau { f = Flug(pos: pfahl + V3(0, s.art.steh, 0), kurs: 0.6); f.steh = s.art.steh; f.lage = .ansitz }
         // Beute unter den Fuessen: am Boden, auf dem Dach oder im Nest steht der Vogel auf ihr, ueber einem Ast haengt sie herab
-        let beute = vorschau || !s.traegtBeute ? nil : s.getragen.map { s.natur.tiere[$0] }, kg = beute?.kg ?? 0, haengt = f.lage == .flug || f.lage == .ansitz && [.ast, .pfahl, .scheune].contains(s.sitzt), stoff = !vorschau && s.getragen != nil && beute == nil
+        let beute = vorschau || !s.traegtBeute ? nil : s.getragen.map { s.natur.tiere[$0] }, kg = beute?.kg ?? 0, haengt = f.lage == .flug || f.lage == .ansitz && [.ast, .pfahl, .scheune].contains(s.sitzt) && s.mahl == nil, stoff = !vorschau && s.getragen != nil && beute == nil
         let hubSoll: Float = beute == nil || f.lage == .flug || beute!.art == .wabe ? 0 : Schlaff.dicke(kg) * (haengt ? 0.45 : 1); hub += (hubSoll - hub) * min(1, dt * 8); if f.lage != .flug { f.pos.y += hub }
         erregt += ((vorschau ? weich(-0.2, 0.6, sin(zeit * 0.5)) : s.gehasst ? 1 : b.erregt) - erregt) * min(1, echt * 3)
         let blick = s.fokus.map { s.natur.tiere[$0].ort } ?? (f.lage != .flug && b.da(s) && laenge(b.vogel.pos - f.pos) < 40 && !vorschau ? b.vogel.pos : nil), da = b.da(s) && !vorschau && laenge(b.vogel.pos - kamPos) < 1300
-        let h = vogel.bewegung.schritt(f, dt, erregt: erregt, ziel: vorschau ? nil : zupft(s, f) ?? blick, mantelt: f.lage == .boden && s.getragen != nil && !vorschau, ruft: weich(0.6, 1, b.erregt) * (f.lage == .flug ? 0 : 1), traegt: beute != nil ? min(1, 0.30 + 1.6 * kg / s.art.masse) : stoff ? 0.35 : 0); vogel.sichtbar = true; partner.sichtbar = da; partner.gross = b.groesse
+        let h = vogel.bewegung.schritt(f, dt, erregt: erregt, ziel: vorschau ? nil : blick, mantelt: f.lage == .boden && s.getragen != nil && !vorschau, ruft: weich(0.6, 1, b.erregt) * (f.lage == .flug ? 0 : 1), traegt: beute != nil ? min(1, 0.30 + 1.6 * kg / s.art.masse) : stoff ? 0.35 : 0, picken: vorschau || f.lage == .flug ? nil : pickt(s)); vogel.sichtbar = true; partner.sichtbar = da; partner.gross = b.groesse
         if da { let h2 = partner.bewegung.schritt(b.vogel, dt, erregt: max(b.erregt, 0.0), ziel: f.pos, mantelt: false), v = vogel!, p = partner!; DispatchQueue.concurrentPerform(iterations: 2) { $0 == 0 ? v.rechne(h) : p.rechne(h2) } } else { vogel.rechne(h) }
         fluegelwind += ((f.lage == .flug && !vorschau ? f.schlagKraft * weich(4, 1, s.hoeheUeberGrund) : 0) - fluegelwind) * min(1, echt * 6); kameraFuehren(vorschau ? echt : dt, s, f); himmel.stelle(s.lauf, eule: s.art.eule); nester(s); tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, dt: probeHalt ? 0 : dt, fang: vogel.fang(stoff ? 0.02 : kg), kurs: f.kurs, blick: f.pos, haengt: haengt, hub: hub, mahl: s.mahl, schnabel: vogel.schnabel); schar.voegel = [vogel, partner] + tiere.voegel; rupfung(s, f, echt)
         marken.liste.removeAll(keepingCapacity: true); if !vorschau { markiere(s, dt); landeplatz(s, echt) }
     }
-    /// Beim Abbrechen, Scharren, Einbauen und Graben arbeitet der Kopf nach unten und ruckt wieder hoch
-    private func zupft(_ s: Spiel, _ f: Flug) -> V3? {
-        if f.lage != .flug, let m = s.mahl { return mahlzeit(f, m) }; guard f.lage != .flug, s.arbeit > 0 || s.bauZeit > 0 || s.graben > 0 else { return nil }; let t = sin(zeit * (s.graben > 0 ? 7 : 5)), v = V3(sin(f.kurs), 0, -cos(f.kurs)); return f.pos + v * 0.35 + V3(cos(f.kurs), 0, sin(f.kurs)) * (0.12 * sin(zeit * 2.3)) + V3(0, -0.42 + 0.30 * t, 0)
+    /// Was der Schnabel gerade tut: fressen nach dem Ablauf der Mahlzeit; beim Abbrechen, Einbauen, Scharren und Graben beugt sich der Vogel im Takt zur Arbeit
+    private func pickt(_ s: Spiel) -> Picken? {
+        if let m = s.mahl { return m.picken }; guard s.arbeit > 0 || s.bauZeit > 0 || s.graben > 0 else { return nil }; let w = zeit * (s.graben > 0 ? 6.5 : 4.2); return Picken(beuge: 0.72 + 0.28 * sin(w), seite: 0.22 * sin(zeit * 2.3), hoch: 0)
     }
-    /// Wohin der Kopf beim Fressen zielt: hinunter zur Beute, dann ruckt er mit dem Bueschel oder Bissen hoch. Beim Schlucken streckt er sich nach oben
-    private func mahlzeit(_ f: Flug, _ m: Spiel.Mahl) -> V3 {
-        let v = V3(sin(f.kurs), 0, -cos(f.kurs)), r = V3(cos(f.kurs), 0, sin(f.kurs)), g = f.steh
-        if m.ganz, m.schluck > 0.2 { return f.pos + v * 0.5 + V3(0, 0.10 + 0.22 * weich(0.2, 0.6, m.schluck) + 0.05 * sin(m.t * 9), 0) }
-        // takt 0...0.55 hinunter, bei 1 ruckt der Kopf hoch
-        let t = m.takt, ab = weich(0, 0.35, t) * weich(1, 0.86, t); return f.pos + v * (0.30 + 0.10 * (1 - ab)) + r * (0.06 * sin(m.t * 1.3)) + V3(0, -0.10 - (0.55 + g) * ab, 0)
-    }
-    private var hub: Float = 0, zupferAlt = 0, verzehrtAlt = 0
+    private var hub: Float = 0, zupferAlt = 0, gepacktAlt = 0, verzehrtAlt = 0
     /// Federn fliegen auf, sobald der Schnabel zieht; nach der Mahlzeit bleibt die Rupfung zurueck
     private func rupfung(_ s: Spiel, _ f: Flug, _ dt: Float) {
-        if s.zupfer != zupferAlt { zupferAlt = s.zupfer; if zupferAlt > 0, let i = s.getragen { tiere.zupfe(s.natur.tiere[i], (vogel.schnabel + vogel.fang(0.5)) * 0.5, kurs: f.kurs, welt: s.welt) } }
+        if s.gepackt != gepacktAlt { gepacktAlt = s.gepackt; if gepacktAlt > 0, let i = s.getragen { tiere.packe(s.natur.tiere[i], kurs: f.kurs) } }
+        if s.mahl?.imSchnabel == .federn { tiere.flocken.halte(vogel.schnabel, kurs: f.kurs - (s.mahl?.picken.seite ?? 0)) }
+        if s.zupfer != zupferAlt { zupferAlt = s.zupfer; tiere.flocken.wirf(kurs: f.kurs, seite: (s.mahl?.picken.seite ?? 1) < 0 ? -1 : 1, welt: s.welt) } else if s.mahl == nil { tiere.flocken.leereSchnabel() }
         if let v = s.verzehrt { if v.nr != verzehrtAlt { verzehrtAlt = v.nr; tiere.rest(v.tier, kurs: f.kurs, welt: s.welt) } } else { verzehrtAlt = 0 }
         tiere.flocken.schritt(pause || probeHalt ? 0 : dt, wind: s.welt.wind, welt: s.welt)
     }

@@ -102,10 +102,16 @@ final class Federflug {
     private struct Feder { var g: Tiergestalt, p: V3, v: V3, lage: simd_quatf, kreisel: V3, sink: Float, gross: Float, ton: SIMD4<Float>, phase: Float, boden: Float, ruht = false }
     /// Was liegen bleibt: Fluegel und Gerippe grosser Beute
     struct Rest { var g: Tiergestalt, bild: (Int, Int, Float), ort: V3, lage: simd_quatf, gross: Float, ton: SIMD4<Float> }
+    /// Bueschel im Schnabel: bewegt sich mit ihm, bis der Vogel es wegschleudert
+    private var gehalten: [(f: Feder, weg: V3)] = []
     private var federn: [Feder] = [], satz: [String: [(g: Tiergestalt, l: Float)]] = [:], z = Zufall(909); private(set) var reste: [Rest] = []
     private static let daune: Tiergestalt = {
         // Eine Dune: wirre, weiche Strahlen um einen kurzen Kiel
-        var m = Netz(); var q = Zufall(5); for k in 0..<34 { let w = Float(k) / 34 * 12.566 + q.f(-0.3, 0.3), hoch = q.f(0.1, 1.5), d = norm(V3(cos(w), hoch, sin(w))), s = norm(V3(-sin(w), 0.3, cos(w))) * 0.0008, L = q.f(0.007, 0.018), a = V3(0, 0, 0), b = d * L * 0.6 + V3(0, 0.002, 0), c = d * L + V3(0, -0.003, 0), f = SIMD4<Float>(0.50, 0.50, 0.51, 1); m.viereck(a - s * 0.4, a + s * 0.4, b + s, b - s, V3(0, 1, 0), [], f); m.viereck(b - s, b + s, c + s * 0.3, c - s * 0.3, V3(0, 1, 0), [], f) }
+        var m = Netz(); var q = Zufall(5); let f = SIMD4<Float>(0.40, 0.40, 0.41, 1); for k in 0..<72 {
+            // Jeder Strahl biegt sich in drei Gliedern; aussen nur noch ein Hauch
+            let w = Float(k) * 2.39996 + q.f(-0.3, 0.3), L = q.f(0.008, 0.017), kr = q.f(-1.4, 1.4), hebt = q.f(-0.2, 1.3); var p = V3(0, 0, q.f(-0.003, 0.003)), d = norm(V3(cos(w), hebt, sin(w)))
+            for g in 0..<3 { let s = norm(V3(-d.z, 0.35, d.x)) * (0.00042 - 0.00012 * Float(g)), e = p + d * L / 3, t = f * (1 - 0.14 * Float(g)); m.viereck(p - s, p + s, e + s * 0.72, e - s * 0.72, V3(0, 1, 0), [], SIMD4(t.x, t.y, t.z, 1)); p = e; let c = cos(kr * 0.55), n = sin(kr * 0.55); d = norm(V3(d.x * c - d.z * n, d.y - 0.30, d.x * n + d.z * c)) }
+        }
         return Tiergestalt("daune", m)
     }()
     /// Vier Federn der Beute: aus dem Bauplan der Greife und Eulen, sonst aus der Flugtextur der Art. `l` ist die Laenge
@@ -128,19 +134,28 @@ final class Federflug {
         }
         satz[name] = r; return r
     }
-    /// Der Schnabel reisst ein Bueschel aus: viel Kleingefieder und Dunen, ab und zu eine Schwungfeder
-    func zupfe(_ t: Tier, _ flug: Tiergestalt?, ort: V3, kurs: Float, ton: SIMD4<Float>, welt: Welt) {
-        let s = schnitt(t, flug), greif = t.vogel != nil || Tierdarsteller.greifart[t.art] != nil, koerper: Float = klemme(pow(t.kg / 0.5, 0.33), 0.35, 1.5), boden = welt.grund(ort.x, -ort.z, ort.y); var n = 3 + Int(z.f(0, 3.99)); if t.kg < 0.05 { n -= 1 }
+    /// Der Schnabel reisst ein Bueschel aus: Kleingefieder und Dunen, ab und zu eine Schwungfeder. Es steckt im Schnabel, bis `wirf` es freigibt
+    func packe(_ t: Tier, _ flug: Tiergestalt?, kurs: Float, ton: SIMD4<Float>) {
+        let s = schnitt(t, flug), greif = t.vogel != nil || Tierdarsteller.greifart[t.art] != nil, koerper: Float = klemme(pow(t.kg / 0.5, 0.33), 0.35, 1.5); var n = 4 + Int(z.f(0, 3.99)); if t.kg < 0.05 { n -= 1 }; gehalten = []
         for _ in 0..<n {
-            let w = kurs + z.f(-1, 1) * 2.2, was = z.f(0, 1), auf = z.f(0.25, 1.0), v = V3(sin(w) * z.f(0.3, 1.1), auf, -cos(w) * z.f(0.3, 1.1)), q = simd_quatf(angle: z.f(0, 6.28), axis: norm(V3(z.f(-1, 1), z.f(-1, 1), z.f(-1, 1) + 0.01)))
-            if was < 0.38 || s.isEmpty { federn.append(Feder(g: Federflug.daune, p: ort, v: v, lage: q, kreisel: V3(z.f(-3, 3), z.f(-3, 3), z.f(-3, 3)), sink: z.f(0.22, 0.36), gross: z.f(0.7, 1.3) * koerper, ton: SIMD4(1, 1, 1, 0), phase: z.f(0, 6), boden: boden)) }
+            // Die Kiele stecken im Schnabel, die Fahnen stehen nach vorn und zu den Seiten ab
+            let was = z.f(0, 1), ab = simd_quatf(angle: z.f(-1.0, 1.0), axis: [0, 1, 0]) * simd_quatf(angle: z.f(-0.7, 0.35), axis: [1, 0, 0]) * simd_quatf(angle: z.f(-1.2, 1.2), axis: [0, 0, 1])
+            if was < 0.45 || s.isEmpty { let g = z.f(0.7, 1.3) * koerper; gehalten.append((Feder(g: Federflug.daune, p: V3(0, 0, 0), v: V3(0, 0, 0), lage: ab, kreisel: V3(z.f(-3, 3), z.f(-3, 3), z.f(-3, 3)), sink: z.f(0.22, 0.36), gross: g, ton: SIMD4(1, 1, 1, 0), phase: z.f(0, 6), boden: 0), V3(z.f(-0.010, 0.010), z.f(-0.008, 0.004), -0.008) * koerper)) }
             else {
-                // Grosse Federn im Ganzen, Kleingefieder als kurze Federn derselben Zeichnung
-                let gr = was > 0.80, f = gr ? s[Int(z.f(0, Float(min(3, s.count)) - 0.01))] : s[s.count - 1 - Int(z.f(0, Float(min(2, s.count)) - 0.01))], klein: Float = greif ? 1 : f.l * z.f(0.24, 0.42); federn.append(Feder(g: f.g, p: ort, v: v, lage: q, kreisel: V3(z.f(-5, 5), z.f(-4, 4), z.f(-5, 5)), sink: gr ? z.f(0.65, 1.0) : z.f(0.35, 0.6), gross: gr ? (greif ? 1 : f.l * z.f(0.8, 1.05)) : klein, ton: ton, phase: z.f(0, 6), boden: boden))
+                let gr = was > 0.84, f = gr ? s[Int(z.f(0, Float(min(3, s.count)) - 0.01))] : s[s.count - 1 - Int(z.f(0, Float(min(2, s.count)) - 0.01))], klein: Float = greif ? 1 : f.l * z.f(0.24, 0.42), mass: Float = gr ? (greif ? 1 : f.l * z.f(0.8, 1.05)) : klein, lang: Float = greif ? f.l : mass
+                gehalten.append((Feder(g: f.g, p: V3(0, 0, 0), v: V3(0, 0, 0), lage: ab, kreisel: V3(z.f(-5, 5), z.f(-4, 4), z.f(-5, 5)), sink: gr ? z.f(0.65, 1.0) : z.f(0.35, 0.6), gross: mass, ton: ton, phase: z.f(0, 6), boden: 0), ab.act(V3(0, 0, -lang * 0.42))))
             }
         }
+    }
+    /// Haelt das Bueschel am Schnabel
+    func halte(_ ort: V3, kurs: Float) { let q = simd_quatf(angle: -kurs, axis: [0, 1, 0]); for i in gehalten.indices { gehalten[i].f.p = ort + q.act(gehalten[i].weg); halteLage = q } }
+    private var halteLage = simd_quatf(angle: 0, axis: [0, 1, 0])
+    /// Kopfschuetteln: das Bueschel loest sich und treibt zur Seite davon
+    func wirf(kurs: Float, seite: Float, welt: Welt) {
+        for (f0, _) in gehalten { var f = f0; f.lage = halteLage * f.lage; let w = kurs + seite * z.f(0.7, 1.7) + z.f(-0.3, 0.3), v = z.f(0.35, 1.0); f.v = V3(sin(w) * v, z.f(-0.05, 0.35), -cos(w) * v); f.boden = welt.grund(f.p.x, -f.p.z, f.p.y); federn.append(f) }; gehalten = []
         if federn.count > 900 { federn.removeFirst(federn.count - 900) }
     }
+    func leereSchnabel() { gehalten = [] }
     func lasse(_ r: Rest) { reste.append(r); if reste.count > 14 { reste.removeFirst() } }
     func schritt(_ dt: Float, wind: V3, welt: Welt) {
         guard dt > 0 else { return }
@@ -154,6 +169,7 @@ final class Federflug {
     }
     /// Alles, was in der Naehe zu sehen ist
     func zeige(_ auge: V3, _ leg: (Tiergestalt, V3, simd_quatf, Float, (Int, Int, Float), SIMD4<Float>) -> Void) {
+        for (f, _) in gehalten where laenge(f.p - auge) < 40 { leg(f.g, f.p, halteLage * f.lage, f.gross, (0, 0, 0), f.ton) }
         for f in federn where laenge(f.p - auge) < 70 { leg(f.g, f.p, f.lage, f.gross, (0, 0, 0), f.ton) }; for r in reste where laenge(r.ort - auge) < 250 { leg(r.g, r.ort, r.lage, r.gross, r.bild, r.ton) }
     }
 }

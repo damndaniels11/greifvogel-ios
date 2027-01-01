@@ -23,6 +23,8 @@ struct Haltung {
     var einzug: Float = 0
     /// Knicks im Sitzen: so viele Meter sinkt der Rumpf, die Fuesse bleiben stehen und die Beine beugen sich. `neigung`: Aufrichtung des Rumpfs
     var knicks: Float = 0, neigung: Float = 0
+    /// Neigung des Rumpfs gegen die Haltung, zu der die Beinwinkel gehoeren: die Fuesse bleiben dabei stehen. `hals`: Hals nach unten (negativ) oder oben
+    var kipp: Float = 0, hals: Float = 0
     /// Schritt je Bein beim Laufen, in Metern: nach vorn, angehoben, zur Seite
     var tritt = [SIMD3<Float>(0, 0, 0), SIMD3<Float>(0, 0, 0)]
     /// Federohren: 0 angelegt ... 1 aufgestellt
@@ -157,10 +159,13 @@ struct Gefieder {
     /// Richtung der Zehen im Stand: innen, Mitte, aussen, hinten
     func zehe(_ i: Int, _ s: Float) -> SIMD3<Float> { let w: [Float] = [-0.62, 0.02, 0.66, .pi]; return [sin(w[i]) * s, 0, -cos(w[i])] }
     /// Beinwinkel, wenn der Rumpf um `tief` sinkt und der Fuss an seinem Platz bleibt
-    private func gebeugt(_ p: SIMD4<Float>, _ tief: Float, _ neigung: Float, _ vor: Float = 0) -> SIMD4<Float> {
-        guard abs(tief) + abs(vor) > 0.0002 else { return p }; let S = m.schenkel, L = m.lauf, t1 = p.x, t2 = p.x + p.y; var y = -S * cos(t1) - L * cos(t2) + cos(neigung) * tief - sin(neigung) * vor, z = S * sin(t1) + L * sin(t2) - sin(neigung) * tief - cos(neigung) * vor
+    private func gebeugt(_ p: SIMD4<Float>, _ tief: Float, _ neigung: Float, _ vor: Float = 0, _ kipp: Float = 0) -> SIMD4<Float> {
+        guard abs(tief) + abs(vor) + abs(kipp) > 0.0002 else { return p }; let S = m.schenkel, L = m.lauf, t1 = p.x, t2 = p.x + p.y, hy = m.huefte.y, hz = m.huefte.z
+        // Fuss in Ruhe, vom Rumpf aus gesehen; kippt der Rumpf, dreht sich der Ort in seinem Rahmen zurueck
+        let Y: Float = hy - S * cos(t1) - L * cos(t2), Z: Float = hz + S * sin(t1) + L * sin(t2), ck: Float = cos(kipp), sk: Float = sin(kipp), cn: Float = cos(neigung), sn: Float = sin(neigung)
+        var y: Float = Y * ck + Z * sk - hy; y += cn * tief - sn * vor; var z: Float = Z * ck - Y * sk - hz; z -= sn * tief + cn * vor
         var D = (y * y + z * z).squareRoot(); let kurz = abs(S - L) + 0.06 * (S + L); if D < kurz { y *= kurz / D; z *= kurz / D; D = kurz }; D = min(D, (S + L) * 0.999); let phi = atan2(z, -y), sg: Float = p.y < 0 ? -1 : 1, a = acos(klemme((S * S + D * D - L * L) / (2 * S * D), -1, 1)), b = acos(klemme((L * L + D * D - S * S) / (2 * L * D), -1, 1))
-        let n1 = phi - a * sg, n2 = phi + b * sg; return SIMD4(n1, n2 - n1, t2 + p.z - n2, p.w)
+        let n1 = phi - a * sg, n2 = phi + b * sg; return SIMD4(n1, n2 - n1, t2 + p.z + kipp - n2, p.w)
     }
     /// Wie viel breiter und hoeher der Rumpf mit aufgeplustertem Gefieder wird
     static let bausch = SIMD2<Float>(0.19, 0.15)
@@ -170,10 +175,10 @@ struct Gefieder {
         func um(_ p: SIMD3<Float>, _ q: simd_quatf, _ gr: Float = 1) -> simd_float4x4 { var t = simd_float4x4(q); if gr != 1 { t.columns.0 *= gr; t.columns.1 *= gr; t.columns.2 *= gr }; let v = p - q.act(p) * gr; t.columns.3 = [v.x, v.y, v.z, 1]; return t }
         func kq(_ a: Float) -> simd_quatf { simd_quatf(angle: -h.kopf.x * a, axis: [0, 1, 0]) * simd_quatf(angle: h.kopf.y * a, axis: [1, 0, 0]) * simd_quatf(angle: -h.kopf.z * a, axis: [0, 0, 1]) }
         r[0].columns.0.x = 1 + Gefieder.bausch.x * h.plus; r[0].columns.1.y = 1 + Gefieder.bausch.y * h.plus; let gross = 1 + 0.07 * h.plus
-        if let q = h.kopfQ { let a = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), q, 0.45); r[1] = um(o[1], a, gross); r[2] = r[1] * um(o[2], a.inverse * q) } else { r[1] = um(o[1], kq(0.45), gross); r[2] = r[1] * um(o[2], kq(0.55)) }
+        if let q = h.kopfQ { let a = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), q, 0.45) * simd_quatf(angle: h.hals, axis: [1, 0, 0]); r[1] = um(o[1], a, gross); r[2] = r[1] * um(o[2], a.inverse * q) } else { r[1] = um(o[1], kq(0.45), gross); r[2] = r[1] * um(o[2], kq(0.55)) }
         for i in 0..<2 { r[25 + i] = r[2] * um(o[25 + i], simd_quatf(angle: (1 - h.ohr) * 1.18, axis: [1, 0, 0]) * simd_quatf(angle: (1 - h.ohr) * (i == 0 ? 0.25 : -0.25), axis: [0, 0, 1])) }
         for i in 0..<2 {
-            let b = 3 + i * 11, s: Float = i == 0 ? 1 : -1, tr = h.tritt[i], p = gebeugt(h.bein[i], h.knicks + tr.y, h.neigung, tr.x), x = SIMD3<Float>(1, 0, 0), seit = simd_quatf(angle: klemme(tr.z / max(0.01, m.schenkel + m.lauf), -0.5, 0.5), axis: [0, 0, 1])
+            let b = 3 + i * 11, s: Float = i == 0 ? 1 : -1, tr = h.tritt[i], p = gebeugt(h.bein[i], h.knicks + tr.y, h.neigung, tr.x, h.kipp), x = SIMD3<Float>(1, 0, 0), seit = simd_quatf(angle: klemme(tr.z / max(0.01, m.schenkel + m.lauf), -0.5, 0.5), axis: [0, 0, 1])
             r[b] = um(o[b], seit * simd_quatf(angle: -p.x, axis: x), 1 - 0.34 * h.einzug - 0.46 * weich(0.6, 1, h.einzug)); r[b].columns.3 += SIMD4(-s * 0.08, m.eule ? -0.06 : 0.06, -0.42, 0) * (h.einzug * m.rumpf); r[b + 1] = r[b] * um(o[b + 1], simd_quatf(angle: -p.y, axis: x)); r[b + 2] = r[b + 1] * um(o[b + 2], simd_quatf(angle: -p.z, axis: x))
             // Hosen: im Sitzen dicker, ohne Lauf und Fuss mitzuvergroessern
             if h.plus > 0.01 { var g = matrix_identity_float4x4; let k = 1 + 0.24 * h.plus; g.columns.0.x = k; g.columns.2.z = k; g.columns.3 = [o[b].x * (1 - k), 0, o[b].z * (1 - k), 1]; r[b] = r[b] * g }

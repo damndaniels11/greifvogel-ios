@@ -52,7 +52,7 @@ extension Spiel {
     private func stand(_ o: Sitz.Ort?) {
         let fuss = flug.pos.y - art.steh, x = flug.pos.x, n = -flug.pos.z, erde = fuss - welt.hoehe(x, n) < 0.10, hof = welt.bauten?.scheune(x, n)?.drin(flug.pos) == true
         flug.lage = erde && !hof && o == nil ? .boden : .ansitz
-        if let k = welt.bauten?.sitze(V3(x, fuss, -n), 0.55).first(where: { $0.ort == .kasten || $0.ort == .falken }) { sitzt = k.ort } else if let o = o { sitzt = o == .kasten ? (hof ? .scheune : .turm) : o } else { sitzt = flug.lage == .boden ? .boden : hof ? .scheune : welt.gebaeude?.istFein(x, n) == true ? .turm : .dach }
+        if let k = welt.bauten?.sitze(V3(x, fuss, -n), 0.55).first(where: { $0.ort == .kasten || $0.ort == .falken || $0.ort == .nische }) { sitzt = k.ort } else if let o = o { sitzt = o == .kasten ? (hof ? .scheune : .turm) : o } else { sitzt = flug.lage == .boden ? .boden : hof ? .scheune : welt.gebaeude?.istFein(x, n) == true ? .turm : .dach }
     }
     /// Hoehe des naechsten Schritts, wenn dort Platz fuer die Fuesse ist
     private func gangbar(_ p: V3, _ d: SIMD2<Float>, _ weit: Float) -> Float? {

@@ -104,7 +104,9 @@ final class Tierdarsteller: Zeichenbar {
     private var pendel = Pendel(); let flocken = Federflug()
     private static func anstrich(_ a: TierArt) -> SIMD4<Float> { a == .sperling ? SIMD4(0.34, 0.215, 0.12, 1) : a == .lerche ? SIMD4(0.40, 0.30, 0.18, 1) : SIMD4(1, 1, 1, 0) }
     /// Der Vogel reisst an der Stelle `ort` Federn aus der Beute
-    func zupfe(_ t: Tier, _ ort: V3, kurs: Float, welt: Welt) { flocken.zupfe(t, Tierdarsteller.flug[t.art].flatMap { gestalt[$0] }, ort: ort, kurs: kurs, ton: Tierdarsteller.anstrich(t.art), welt: welt) }
+func packe(_ t: Tier, kurs: Float) { flocken.packe(t, Tierdarsteller.flug[t.art].flatMap { gestalt[$0] }, kurs: kurs, ton: Tierdarsteller.anstrich(t.art)) }
+    /// Wie weit der Schnabel die Beute schon aufgenommen hat
+    private var aufnahme: Float = 0
     /// Nach dem Fressen bleiben von grossen Voegeln die Fluegel am Gerippe liegen
     func rest(_ t: Tier, kurs: Float, welt: Welt) {
         guard t.kg > 0.06, let n = Tierdarsteller.flug[t.art], let g = gestalt[n], let c = g.schlaff else { return }; var ton = Tierdarsteller.anstrich(t.art); ton.w += 2990; let eigen = Float(t.id % 89) / 89
@@ -128,7 +130,7 @@ final class Tierdarsteller: Zeichenbar {
                 else { let vogel = Tierdaten.alle[t.art]!.fliegt > 0, p = zeit / (vogel ? 1.5 + eigen : 3.4 + eigen) + eigen * 7, ruht = vogel && Int(p) % 3 == 2; nimm(f, ruht ? 1 : 0, p) }
             }
             // Erlegt: Voegel zeigen die Fluggestalt mit offenen Fluegeln, alles haengt oder liegt schlaff
-            let liegt = amFang && !haengt; var schlaff = false
+            let imMaul = mahl?.i == i && mahl?.imSchnabel == .beute, liegt = amFang && !haengt && !imMaul; var schlaff = false
             if tot { if let n = Tierdarsteller.flug[t.art], let f = gestalt[n] { g = f }; if let f = g, let c = f.schlaff { schlaff = true; nimm(f, liegt ? c + 1 : c, amFang ? pendel.phase : zeit * 0.7) } }
             switch t.art { case .kuh: if t.weide % 3 == 1 { ton.w = 2 } else if t.weide % 3 == 2 { ton = SIMD4(0.25, 0.125, 0.048, 1) }; case .pferd: ton = [SIMD4(1, 1, 1, 0), SIMD4(0.20, 0.15, 0.13, 0), SIMD4(1.75, 1.95, 2.15, 0), SIMD4(1.05, 0.62, 0.36, 0)][t.id % 4]; case .sperling, .lerche: ton = Tierdarsteller.anstrich(t.art); default: break }
             guard let f = g else { continue }; let gr: Float = t.art == .kaninchen ? 0.78 + 0.16 * eigen : t.art == .sperling ? 1.05 : t.art == .lerche ? 1.25 : t.art == .waldmaus ? 1.05 : t.art == .wespennest || t.art == .wabe ? 1 : t.art == .wespe ? 1.7 : Tierdaten.stoff.contains(t.art) ? stoffGross * (0.85 + 0.3 * eigen) : 0.93 + 0.14 * eigen
@@ -141,11 +143,16 @@ final class Tierdarsteller: Zeichenbar {
             }
             if amFang, let m = mahl, m.i == i {
                 // ton.w: +10 je Hundertstel gerupft oder angefressen, +2000 fuer Voegel, deren Fluegel heil bleiben
-                let blank = max(m.rupf, m.frass * 0.8), nackt = (blank * 99).rounded(.down) * 10; e.ton.w += nackt + (m.rupfbar ? 2000 : 0); e.gross *= 1 - 0.22 * m.frass
-                if m.ganz, m.schluck > 0 { let s = m.schluck, hin = weich(0, 0.45, s), rein = weich(0.45, 1, s), vor = V3(sin(kurs), 0, -cos(kurs)); e.ort += (schnabel + vor * 0.01 - V3(0, 0.02, 0) - e.ort) * hin; e.ort -= vor * (0.05 * rein) + V3(0, 0.02 * rein, 0); e.lage = simd_slerp(e.lage, simd_quatf(angle: -kurs, axis: [0, 1, 0]) * simd_quatf(angle: 1.2, axis: [1, 0, 0]), hin); e.gross *= 1 - 0.75 * rein; if rein > 0.92 { continue } }
+                let blank = max(m.rupf, m.frass * 0.8), nackt = (blank * 99).rounded(.down) * 10; e.ton.w += nackt + (m.rupfbar ? 2000 + (m.frass * 9).rounded(.down) * 10000 : 0); e.gross *= 1 - 0.22 * m.frass
+                if imMaul {
+                    // Der Schnabel haelt die Beute am Nacken; beim Schlucken rutscht sie Ruck um Ruck hinein
+                    let s = m.schluck, vor = V3(sin(kurs), 0, -cos(kurs)), am = schnabel - vor * (0.006 + 0.046 * s) + V3(0, -0.004 + 0.026 * s, 0), unten = fang - V3(0, hub, 0); aufnahme = min(1, aufnahme + dt * 7); e.ort = unten + (am - unten) * aufnahme
+                    e.lage = simd_quatf(angle: -kurs, axis: [0, 1, 0]) * simd_quatf(angle: (1.18 + 0.20 * sin(zeit * 8) * (1 - s)) * weich(0.2, 1, aufnahme), axis: [1, 0, 0]) * simd_quatf(angle: 0.10 * sin(zeit * 6), axis: [0, 0, 1]); e.gross *= 1 - 0.55 * weich(0.25, 1, s); if s > 0.97 { continue }
+                } else { aufnahme = 0 }
             }
             liste[f.name, default: []].append(e); if formenNach[f.name] == nil { formenNach[f.name] = f }
         }
+        if let m = mahl, m.imSchnabel == .bissen { let g = Bauwerk.bissen; if formenNach[g.name] == nil { formenNach[g.name] = g }; liste[g.name, default: []].append(Eintrag(ort: schnabel + V3(0, 0.004, 0), lage: simd_quatf(angle: -kurs, axis: [0, 1, 0]), gross: klemme(stoffGross, 0.6, 1.4), bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0))) }
         flocken.zeige(auge) { g, o, l, gr, b, t in liste[g.name, default: []].append(Eintrag(ort: o, lage: l, gross: gr, bild: b, ton: t)); if formenNach[g.name] == nil { formenNach[g.name] = g } }
         for f in fest where laenge(f.ort - auge) < 320 { liste[f.g.name, default: []].append(Eintrag(ort: f.ort, lage: simd_quatf(angle: f.kurs, axis: [0, 1, 0]), gross: f.gross, bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0))); if formenNach[f.g.name] == nil { formenNach[f.g.name] = f.g } }
         if arbeit.count == 1 { arbeit[0].0.rechne(arbeit[0].1) } else if arbeit.count > 1 { let a = arbeit; DispatchQueue.concurrentPerform(iterations: a.count) { a[$0].0.rechne(a[$0].1) } }

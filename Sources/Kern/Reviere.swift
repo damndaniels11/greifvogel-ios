@@ -83,6 +83,7 @@ final class Reviere {
         case "uhu":
             // Ein Paar bruetet in der Quarzsandgrube Brenig, das zweite an der besten Steilkante weit weg davon
             var beste: [(Float, Float, Float)] = []; for _ in 0..<2600 { let x = z.f(500, Welt.breite - 500), n = z.f(500, Welt.tiefe - 500), q = note(a, x, n); if q > 0 { beste.append((q, x, n)) } }
+            if let n = k?.nischen.first(where: { $0.p.x < 6550 }) { w.append((10, n)) }
             var brenig: (Float, Float, Float)? = nil; for _ in 0..<600 { let x = z.f(6200, 6800), n = z.f(3350, 3750), q = note(a, x, n); if q > brenig?.0 ?? -9 { brenig = (q, x, n) } }
             if let q = brenig { w.append((9, Sitz(p: V3(q.1, welt.hoehe(q.1, q.2), -q.2), ort: .boden))) }; for q in beste { w.append((q.0, Sitz(p: V3(q.1, welt.hoehe(q.1, q.2), -q.2), ort: .boden))) }
         default:
@@ -153,7 +154,7 @@ extension Tierwelt {
             // Zielflug zum Ansitz: unten herum anfliegen und zuletzt hochziehen
             let d = t.ziel - t.ort, L = laenge(d), e = winkel(atan2(d.x, -d.z) - t.blick), eng = 1.6 + 7 / max(1, L * 0.35); t.blick += klemme(e * (1.5 + eng * 0.5), -eng, eng) * dt; t.quer += (klemme(e, -0.9, 0.9) * weich(1, 6, L) - t.quer) * min(1, dt * 5)
             let soll: Float = L < 12 ? max(2.2, 1.6 + L * 0.72) : a.vReise; t.tempo += (soll - t.tempo) * min(1, dt * 2.5); let tief: Float = L > 9 ? min(3, L * 0.07) : 0, g = welt.hoehe(t.x, t.n), vy = klemme((d.y - tief) / max(0.25, L / max(2, t.tempo)), -5, 4)
-            let flach = max(0, t.tempo * t.tempo - vy * vy).squareRoot() * max(0.15, cos(e)); if L < 3 { let q = d / max(L, 0.01) * t.tempo; t.x += q.x * dt; t.y += q.y * dt; t.n -= q.z * dt } else { t.x += sin(t.blick) * flach * dt; t.n += cos(t.blick) * flach * dt; t.y = max(g + 0.8, t.y + vy * dt) }; t.neig += (atan2(vy, max(t.tempo, 3)) - t.neig) * min(1, dt * 4); t.schlag += ((vy < -1 && L > 15 ? 0 : 1) - t.schlag) * min(1, dt * 5); t.phase += dt * a.takt
+            let flach = max(0, t.tempo * t.tempo - vy * vy).squareRoot() * max(0.15, cos(e)); if L < 3 { let q = d / max(L, 0.01) * t.tempo; t.x += q.x * dt; t.n -= q.z * dt; t.y = max(t.y + q.y * dt, welt.hoehe(t.x, t.n) + 0.05) } else { t.x += sin(t.blick) * flach * dt; t.n += cos(t.blick) * flach * dt; t.y = max(g + 0.8, t.y + vy * dt) }; t.neig += (atan2(vy, max(t.tempo, 3)) - t.neig) * min(1, dt * 4); t.schlag += ((vy < -1 && L > 15 ? 0 : 1) - t.schlag) * min(1, dt * 5); t.phase += dt * a.takt
             if L < 0.25 || (L < 1 && t.zeit < 0) { t.x = t.ziel.x; t.n = -t.ziel.z; t.y = t.ziel.y - st; t.tun = munter ? .sitzt : .schlaeft; t.tempo = 0; t.quer = 0; t.neig = 0; t.schlag = 0; t.zeit = zufall(20, 90); if let k = t.zielKurs { t.blick = abs(winkel(k - t.blick)) < 1.6 ? k : k + .pi } } else if t.zeit < 0 { t.zeit = 20; t.y += 3 }
         case .ruettelt:
             t.tempo += (0.2 - t.tempo) * min(1, dt * 3); t.schlag = 1; t.phase += dt * a.taktLangsam * 1.14; t.quer *= 1 - min(1, dt * 4); t.neig = 0; t.blick += winkel(atan2(-welt.wind.x, welt.wind.z) - t.blick) * min(1, dt * 2); t.y += (welt.hoehe(t.x, t.n) + 15 + 3 * sin(Float(t.id)) - t.y) * min(1, dt * 0.5); if t.zeit < 0 { t.tun = .kreist; t.zeit = zufall(7, 14); t.bau = (klemme(t.x + zufall(-70, 70), 300, Welt.breite - 300), klemme(t.n + zufall(-70, 70), 300, Welt.tiefe - 300)) }

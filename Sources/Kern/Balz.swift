@@ -13,6 +13,8 @@ final class Balz {
     var spielerRuft = 0, partnerRuft = 0
     let ablauf: [[Balzschritt]]
     private var w: Float = 0, zeit: Float = 0, rufPause: Float = 0, antwort: Float = -1, naechsterRuf: Float = 6, tauchte: Float = 0, steilTief = false, sitzPause: Float = 0, pause: Float = 0, pauseTag = -1, letzteAntwort: Float = -99
+    /// Nur fuer Kontrollbilder: als riefe der Vogel gerade
+    func ruf() { erregt = 1 }
     private(set) var erregt: Float = 0, uebergabe: (i: Int, t: Float, von: V3)? = nil
     static let tage = 3, ruhe: Float = 240
 

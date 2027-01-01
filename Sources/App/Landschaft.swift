@@ -86,7 +86,7 @@ final class Landschaft: Zeichenbar {
                 func lin(_ v: UInt8) -> Float { pow(Float(v) / 255, 2.2) }
                 let f = SIMD4<Float>(lin(bytes[i + 6]), lin(bytes[i + 7]), lin(bytes[i + 8]), 1), e = UInt32(m.p.count), y0 = q.map { $0.y }.min()!, y1 = q.map { $0.y }.max()!, wand = abs(nn.y) < 0.1
                 if art > 0 {
-                    m.art = [0, 5, 6, 7, 3, 8, 9, 10, 11, 12, 13, 14][min(11, art)]; let quer = wand ? norm(V3(q[1].x - q[0].x, 0, q[1].z - q[0].z) + V3(1e-5, 0, 0)) : norm(V3(nn.z, 0, -nn.x) + V3(0.0001, 0, 0)), ab = simd_cross(nn, quer)
+                    m.art = [0, 5, 6, 7, 3, 8, 9, 10, 11, 12, 13, 14, 15, 16][min(13, art)]; let quer = wand ? norm(V3(q[1].x - q[0].x, 0, q[1].z - q[0].z) + V3(1e-5, 0, 0)) : norm(V3(nn.z, 0, -nn.x) + V3(0.0001, 0, 0)), ab = simd_cross(nn, quer)
                     for p in q { m.uv.append(SIMD2(((p - q[0]) * quer).sum() + streu(i, c) * 7, wand ? p.y - y0 : abs(((p - q[0]) * ab).sum()))) }
                 } else if wand, k == 4 {
                     // Wand: ganze Geschosse und Fensterachsen, damit nichts angeschnitten wird
@@ -94,7 +94,10 @@ final class Landschaft: Zeichenbar {
                 } else if wand { m.art = 3; for _ in q { m.uv.append(SIMD2(0, 0)) } }
                 else if nn.y < 0.985 { m.art = 1; let quer = norm(V3(nn.z, 0, -nn.x)), steil = max(0.05, (1 - nn.y * nn.y).squareRoot()); for p in q { m.uv.append(SIMD2(((p - q[0]) * quer).sum(), (y1 - p.y) / steil)) } }
                 else { m.art = 2; for _ in q { m.uv.append(SIMD2(0, 0)) } }
-                m.p += q; for _ in 0..<k { m.n.append(nn); m.f.append(f); m.arten.append(m.art) }; m.i += k == 4 ? [e, e + 1, e + 2, e, e + 2, e + 3] : [e, e + 1, e + 2]
+                m.p += q; if art >= 12 {
+                    // Steilwand: jede Ecke traegt Ton, Kennwert und Tiefe unter der Kante
+                    for v in 0..<k { let o = i + v * 9; m.n.append(nn); m.f.append(art == 13 && v == 0 ? SIMD4(f.x, Float(bytes[o + 7]) / 255, Float(bytes[o + 8]) / 255, 1) : SIMD4(art == 13 ? f.x : Float(bytes[i + 6]) / 255, Float(bytes[o + 7]) / 255, Float(bytes[o + 8]) / 255, 1)); m.arten.append(m.art) }
+                } else { for _ in 0..<k { m.n.append(nn); m.f.append(f); m.arten.append(m.art) } }; m.i += k == 4 ? [e, e + 1, e + 2, e, e + 2, e + 3] : [e, e + 1, e + 2]
                 if art == 0, wand, k == 4 { anbauten(&m, q, nn, y0, y1, f, i &+ c &* 7919) }
                 guard art == 0, k == 4, nn.y > 0.4, nn.y < 0.96 else { return }
                 let zu = streu(Int(q[0].x * 3), Int(q[0].z * 3)), un = (q[0] + q[1]) / 2, ob = (q[2] + q[3]) / 2, br = q[1] - q[0], B = laenge(br), H = laenge(ob - un); if B < 5 || H < 3 { return }; let ex = norm(br), ey = norm(ob - un), mi = (un + ob) / 2
@@ -109,7 +112,11 @@ final class Landschaft: Zeichenbar {
                     let vv: V3 = v * 0.25, eq: V3 = ex * 0.2, r0: V3 = d2 + vv - eq, r1: V3 = c2 + vv + eq, h1: V3 = oben + V3(0, 0.30, 0) - v * 0.5; m.viereck(r0, r1, h1 + ex * (b2 + 0.2), h1 - ex * (b2 + 0.2), norm(V3(0, 1, 0) + v * 0.15), [SIMD2(0, 2), SIMD2(2.7, 2), SIMD2(2.7, 0), SIMD2(0, 0)], f)
                 }
             }
-            for i in 0..<nq { flaeche(i * 36, 4) }; for i in 0..<nt { flaeche(nq * 36 + i * 27, 3) }; let t = m.teil(nachGroesse: true); riegel.lock(); haus[c] = t; riegel.unlock()
+            for i in 0..<nq { flaeche(i * 36, 4) }; for i in 0..<nt { flaeche(nq * 36 + i * 27, 3) }
+            // Steilwaende weich schattieren: benachbarte Flaechen teilen sich die Normale ihrer gemeinsamen Ecken
+            var mittel: [SIMD4<Int32>: V3] = [:]; func ecke(_ v: Int) -> SIMD4<Int32> { let p = m.p[v] * 50; return SIMD4(Int32(p.x.rounded()), Int32(p.y.rounded()), Int32(p.z.rounded()), Int32(m.arten[v])) }
+            for v in m.p.indices where m.arten[v] >= 15 { mittel[ecke(v), default: V3(0, 0, 0)] += m.n[v] }; if !mittel.isEmpty { for v in m.p.indices where m.arten[v] >= 15 { m.n[v] = norm(mittel[ecke(v)]! + m.n[v] * 0.6) } }
+            let t = m.teil(nachGroesse: true); riegel.lock(); haus[c] = t; riegel.unlock()
         }
         waende = Grafik.stapel(["d_putz", "d_stein", "d_ziegel"], 512); fenster = Grafik.bild("fenster", "png")
     }

@@ -195,9 +195,27 @@ fragment float4 fs_haus(HausAus e [[stage_in]], constant Rahmen& r [[buffer(0)]]
         // Bruchstein und Tuffquader mit Fugen
         float ry = floor(wp.y / 0.42), v = fract(wp.y / 0.42), qx = lage / 0.85 + 0.5 * fract(ry * 0.5) * 2.0 + 0.3 * wuerfel(float2(ry, 1.0)), u = fract(qx); if (abs(e.n.y) > 0.5) { qx = wp.x / 0.8; u = fract(qx); v = fract(wp.z / 0.8); ry = floor(wp.z / 0.8); }
         float weit = weich(260.0, 60.0, dist), fuge = weich(0.0, 0.05, min(min(u, 1.0 - u) * 2.0, min(v, 1.0 - v))); float3 t = tWand.sample(kachel, float2(lage, wp.y) / 1.7, 0).rgb; c *= t * 2.0; c *= mix(1.0, 0.74 + 0.50 * wuerfel(float2(floor(qx), ry)), weit); c *= mix(0.9, 0.55 + 0.45 * fuge, weit); c *= 0.78 + 0.36 * rausch(float2(lage * 0.25, wp.y * 0.12)); h = fuge * 0.7 + hell(t) * 0.5; rt = 0.035 * nah;
+    } else if (art >= 15) {
+        // Steilwand der Sandgrube: oben Humus und Flusskies der Hauptterrasse, darunter heller Quarzsand in Schichten; 16 ist die Grasnarbe auf der Kante
+        float tief = e.f.z * 12.75, mark = e.f.y, weit = weich(160.0, 20.0, dist), q = abs(e.n.x) > abs(e.n.z) ? wp.z : wp.x; float2 wq = float2(q, wp.y);
+        if (art == 16) {
+            float fl = rausch(wp.xz * 0.9) * 0.6 + rausch(wp.xz * 3.7) * 0.4, kahl = weich(0.55, 0.92, mark * 0.95 + (fl - 0.5) * 0.9), halm = rausch(wp.xz * float2(31.0, 13.0)) * 0.5 + rausch(wp.xz * float2(9.0, 37.0)) * 0.5;
+            float3 gras = mix(float3(0.060, 0.088, 0.020), float3(0.130, 0.145, 0.040), rausch(wp.xz * 0.45)) * (0.55 + 0.9 * halm), erde = mix(float3(0.30, 0.215, 0.125), float3(0.42, 0.33, 0.21), rausch(wp.xz * 2.3)) * (0.72 + 0.5 * rausch(wp.xz * 21.0)); c = mix(gras, erde, kahl); if (tief > 0.02) { float wu = rausch(float2(q * 14.0, wp.y * 2.5)); c = mix(float3(0.055, 0.040, 0.025), float3(0.15, 0.105, 0.06), wu); h = wu; rt = 0.03; } else { h = mix(halm, rausch(wp.xz * 21.0), kahl); rt = 0.02 * weit; }
+        } else {
+            float wolke = rausch(wp.xz * 0.16), y = wp.y + 0.55 * wolke + 0.10 * rausch(wq * 1.1), grenze = 2.2 + 1.1 * (wolke - 0.5) * 2.0, kies = weich(grenze + 0.18, grenze - 0.18, tief + 0.25 * (rausch(wq * 2.2) - 0.5)) * (1.0 - mark * 1.2);
+            // Quarzsand: weiss bis ocker in Baendern, feine Linien, senkrechte Rinnsale
+            float band = rausch(float2(y * 1.15, 3.0)), fein = rausch(float2(y * 11.0, q * 0.25)), rinn = rausch(float2(q * 2.9 + 0.7 * rausch(wq * 0.8), wp.y * 0.16)); float3 sand = mix(float3(0.80, 0.745, 0.62), float3(0.66, 0.47, 0.25), 0.85 * weich(0.60, 0.80, band) * (0.55 + 0.45 * rausch(wq * float2(0.35, 1.3)))); sand = mix(sand, float3(0.60, 0.53, 0.43), 0.5 * weich(0.70, 0.9, fein)); sand *= 0.62 + 0.16 * fein + 0.34 * rinn + 0.12 * rausch(wq * 5.0);
+            // Kies: gerundete Gerölle in brauner Matrix
+            float2 kz = wq * float2(11.0, 15.0) + float2(0.5 * floor(wp.y * 15.0), 0.0), ki = floor(kz), kf = fract(kz) - 0.5; float kw = wuerfel(ki + 3.0), stein = weich(0.46, 0.30, length(kf * float2(1.0, 1.25)) + 0.16 * kw) * step(0.28, kw); float3 kiesF = mix(float3(0.27, 0.185, 0.105), mix(float3(0.40, 0.33, 0.25), float3(0.60, 0.55, 0.48), wuerfel(ki + 17.0)), stein * weit) * (0.70 + 0.45 * rausch(wq * 1.7)); kiesF = mix(kiesF, float3(0.085, 0.058, 0.036), weich(0.75, 0.30, tief));
+            c = mix(sand, kiesF, kies); h = mix(fein * 0.5 + rinn * 0.8, stein, kies); rt = mix(0.030, 0.035, kies) * weit;
+            // Schuttkegel: nachgerutschter Sand, glatter, mit einzelnen Steinen
+            float korn = rausch(wp.xz * 17.0); float3 schutt = mix(float3(0.70, 0.63, 0.49), float3(0.56, 0.43, 0.26), rausch(wp.xz * 0.5)) * (0.80 + 0.25 * korn); c = mix(c, schutt, weich(0.1, 0.45, mark)); c *= 0.86 + 0.16 * rausch(wp.xz * 0.35 + wp.y * 0.2);
+            ao = drin ? 0.5 : 0.80 + 0.20 * weich(0.0, 1.2, tief);
+        }
     } else if (art == 12) { glanz = 0.8; c *= 0.8 + 0.3 * rausch(wp.xz * 9.0 + wp.y * 7.0); }
     else { float ry = floor(wp.y / 0.22), v = fract(wp.y / 0.22), qx = (lage + wp.x * 0.3) / 0.30 + 0.5 * fract(ry * 0.5) * 2.0, u = fract(qx), weit = weich(300.0, 60.0, dist); c *= mix(0.95, (0.70 + 0.55 * wuerfel(float2(floor(qx), ry))) * (0.55 + 0.45 * weich(0.0, 0.14, v)) * (0.8 + 0.2 * weich(0.0, 0.06, min(u, 1.0 - u))), weit); h = v; rt = 0.02 * nah; glanz = 0.18; }
     if (nah > 0.0 && rt > 0.0) { n = relief(e.rel, n, h, rt * nah); }
+    if (art >= 15) { rt = 0.0; }
     float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy); float3 v = -e.rel / dist, l = r.licht.xyz; float unten = mix(0.72, 1.0, weich(0.0, 3.0, art == 0 ? uv.y * 2.8 : 3.0));
     float3 k = c * (r.lichtFarbe.rgb * max(dot(n, l), 0.0) * sch + umlicht(r, n) * ao * unten); float3 hv = normalize(l + v); float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
     k += glanz * (r.lichtFarbe.rgb * pow(max(dot(n, hv), 0.0), 180.0) * 3.0 * sch + mix(r.rand.rgb, r.zenit.rgb, 0.4) * (0.06 + 0.7 * fres) * ao); return ausgabe(r, dunst(r, k + leucht, e.rel), 1.0, e.pos.xy);
@@ -341,8 +359,11 @@ vertex SchattenAus vs_tier_s(uint vid [[vertex_id]], uint iid [[instance_id]], c
 fragment float4 fs_tier(TierAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> t [[texture(0)]], depth2d_array<float> tSchatten [[texture(1)]]) {
     float4 t4 = t.sample(kachel, e.uv); if (t4.a < 0.45) { discard_fragment(); } float3 q = t4.rgb * e.f; q = mix(float3(hell(q)), q, q.r > q.g * 1.9 ? 0.52 : 0.80); float3 n = normalize(e.n), v = -normalize(e.rel), l = r.licht.xyz; if (dot(n, v) < -0.2) { n = -n; } float g = hell(q);
     // ton.w: 0 nur faerben, 1 ganz neu faerben nach Helligkeit, 2 schwarzbunte Kuh; dazu +10 je Hundertstel, das gerupft oder angefressen ist, +2000 bei Voegeln: dort bleiben die Fluegel heil
-    float art = e.ton.w, blank = 0.0; bool vogel = art > 1500.0; if (vogel) { art -= 2000.0; } blank = floor((art + 0.05) / 10.0); art -= blank * 10.0; blank /= 99.0;
-    float3 c = art > 1.5 ? mix(q, float3(0.018, 0.016, 0.015) + q.g * 0.12, weich(1.25, 1.7, q.r / max(q.b, 0.01))) : mix(q * e.ton.rgb, e.ton.rgb * (0.35 + 2.2 * g), min(max(art, 0.0), 1.0)); if (blank > 0.005 && (!vogel || (e.uv.x > max(0.69, 0.85 - (e.uv.y - 0.19) * 0.382) && e.uv.y > 0.28 && e.uv.y < 0.88))) { float fl = rausch(e.uv * 46.0) * 0.6 + rausch(e.uv * 130.0) * 0.4; c = mix(c, mix(float3(0.30, 0.075, 0.055), float3(0.42, 0.20, 0.15), rausch(e.uv * 75.0)) * (0.55 + 0.45 * blank), weich(fl - 0.10, fl + 0.06, blank * (vogel ? 1.15 : 0.62))); } float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy), nl = dot(n, l), rnd = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+    float art = e.ton.w, blank = 0.0, offen = floor((art + 0.05) / 10000.0); art -= offen * 10000.0; offen /= 9.0; bool vogel = art > 1500.0; if (vogel) { art -= 2000.0; } blank = floor((art + 0.05) / 10.0); art -= blank * 10.0; blank /= 99.0;
+    float3 c = art > 1.5 ? mix(q, float3(0.018, 0.016, 0.015) + q.g * 0.12, weich(1.25, 1.7, q.r / max(q.b, 0.01))) : mix(q * e.ton.rgb, e.ton.rgb * (0.35 + 2.2 * g), min(max(art, 0.0), 1.0)); if (blank > 0.005 && (!vogel || (e.uv.x > max(0.69, 0.85 - (e.uv.y - 0.19) * 0.382) && e.uv.y > 0.28 && e.uv.y < 0.88))) { float fl = rausch(e.uv * 46.0) * 0.6 + rausch(e.uv * 130.0) * 0.4; float3 fleisch = mix(float3(0.190, 0.022, 0.018), float3(0.34, 0.075, 0.055), rausch(e.uv * 75.0)); if (vogel) {
+            // Gerupft: blasse, grobporige Haut; wo der Schnabel schon Fleisch abgerissen hat, liegt dunkler Muskel frei
+            float pore = weich(0.60, 0.80, rausch(e.uv * 190.0)); float3 haut = mix(float3(0.50, 0.315, 0.255), float3(0.38, 0.225, 0.215), rausch(e.uv * 21.0)) * (1.0 - 0.28 * pore); fleisch = mix(haut, fleisch, weich(fl - 0.06, fl + 0.05, offen * 0.92)); } else { fleisch *= 0.55 + 0.45 * blank; }
+        c = mix(c, fleisch, weich(fl - 0.10, fl + 0.06, blank * (vogel ? 1.15 : 0.62))); } float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy), nl = dot(n, l), rnd = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
     return ausgabe(r, dunst(r, c * (r.lichtFarbe.rgb * clamp((nl + 0.2) / 1.2, 0.0, 1.0) * sch + umlicht(r, n)) + umlicht(r, n) * rnd * 0.10 * (0.2 + g), e.rel), 1.0, e.pos.xy);
 }
 

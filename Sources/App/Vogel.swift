@@ -9,6 +9,11 @@ final class Vogelform {
     let auge: AugeFarbe
     /// Schnabelspitze in Ruhelage: der vorderste Punkt des Kopfs auf der Mittellinie
     private(set) var schnabel = V3(0, 0, 0)
+    /// Haltung, in der der Schnabel die Beute unter den Fuessen erreicht. Einmal je Art gesucht
+    private(set) lazy var bueck: Bueckform = {
+        var b = Bewegung(art, sitzt: true), f = Flug(pos: V3(0, 0, 0), kurs: 0); f.lage = .ansitz; f.steh = art.steh; var h = b.schritt(f, 0.001); h.kopfQ = nil; h.plus = 0; h.kipp = 0
+        return g.bueckform(h, nick: b.nick, steh: art.steh, schnabel: schnabel, vor: art.steh * 0.16, hoch: 0)
+    }()
     private static var lager: [String: Vogelform] = [:]; private static let schloss = NSLock()
     /// `fein`: volle Zeichnung fuer den gespielten Vogel, sonst halbe Aufloesung
     static func fuer(_ id: String, fein: Bool) -> Vogelform {

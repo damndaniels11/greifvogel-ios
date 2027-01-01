@@ -18,18 +18,10 @@ final class Spiel {
     private(set) var zugriff: Int? = nil
     var balz: Balz, nest: Nest? = nil
     var horst: V3? { nest?.ort }
-    /// Eine Mahlzeit: Voegel werden erst gerupft, dann gefressen; Kleines schluckt der Vogel ganz
-    struct Mahl {
-        var i: Int, id: Int, dauer: Float, t: Float = 0, rupfbar: Bool, ganz: Bool, takt: Float = 0
-        /// Anteil gerupft und gefressen, 0...1
-        var rupf: Float { rupfbar ? min(1, t / (dauer * 0.58)) : 0 }
-        var frass: Float { let a = rupfbar ? dauer * 0.50 : 0; return max(0, min(1, (t - a) / (dauer - a))) }
-        /// Beim Schlucken wandert die Beute vom Fuss in den Schnabel
-        var schluck: Float { ganz ? max(0, min(1, (t / dauer - 0.25) / 0.75)) : 0 }
-    }
+    /// Was der Vogel gerade frisst, siehe Mahlzeit.swift
     private(set) var mahl: Mahl? = nil
     /// Zaehlt jedes Mal hoch, wenn der Schnabel Federn ausreisst, und wenn eine Beute verzehrt ist
-    private(set) var zupfer = 0, verzehrt: (nr: Int, tier: Tier)? = nil
+    private(set) var zupfer = 0, gepackt = 0, verzehrt: (nr: Int, tier: Tier)? = nil
     /// Laufende Arbeit: abbrechen, rupfen, scharren, einbauen, graben
     var arbeit: Float = 0, arbeitArt: TierArt? = nil, bauZeit: Float = 0, nestGemeldet = false
     private(set) var graben: Float = 0
@@ -182,12 +174,12 @@ final class Spiel {
         if balz.wartetAufBeute(self) { return }
         var t = natur.tiere[i]
         if mahl?.id != t.id || mahl?.i != i {
-            let rupfbar = t.vogel != nil || Tierdaten.federn.contains(t.art), ganz = !rupfbar && t.art != .wabe && t.art != .aas && t.kg < max(0.012, art.masse * (art.eule ? 0.16 : 0.05)), dauer: Float = ganz ? 3.2 : rupfbar ? 6 + min(11, t.kg * 14) : t.art == .wabe ? 9 : 4.5 + min(8, t.kg * 6)
-            mahl = Mahl(i: i, id: t.id, dauer: dauer, rupfbar: rupfbar, ganz: ganz); melde(rupfbar ? "Du rupfst: \(t.name)" : ganz ? "\(t.name) wird am Stück geschluckt" : "Du frisst: \(t.name)")
+            let rupfbar = t.vogel != nil || Tierdaten.federn.contains(t.art), ganz = !rupfbar && t.art != .wabe && t.art != .aas && t.kg < max(0.012, art.masse * (art.eule ? 0.16 : 0.05))
+            mahl = Mahl(i: i, id: t.id, kg: t.kg, rupfbar: rupfbar, ganz: ganz); melde(rupfbar ? "Du rupfst: \(t.name)" : ganz ? "\(t.name) wird am Stück geschluckt" : "Du frisst: \(t.name)")
         }
-        var m = mahl!; let vorher = m.frass; m.t += dt; m.takt += dt * (m.rupf < 1 && m.rupfbar ? 1.9 : 1.15); if m.takt >= 1 { m.takt -= 1; if m.rupfbar, m.rupf < 1 { zupfer += 1 } }; mahl = m
+        var m = mahl!; let vorher = m.frass, e = m.schritt(dt) { wuerfel.f(0, 1) }; if e.gepackt { gepackt += 1 }; if e.los { zupfer += 1 }; mahl = m
         energie = min(1, energie + (m.frass - vorher) * max(0.05, min(0.85, t.kg / (0.19 * pow(art.masse, 0.7)))))
-        if m.t >= m.dauer { t.x = flug.pos.x; t.n = -flug.pos.z; t.y = flug.pos.y - art.steh; verzehrt = ((verzehrt?.nr ?? 0) + 1, t); mahl = nil; getragen = nil; natur.neu(i, flug.pos); melde(energie > 0.95 ? "Satt" : "Gefressen – Energie aufgefüllt") }
+        if m.fertig { t.x = flug.pos.x; t.n = -flug.pos.z; t.y = flug.pos.y - art.steh; verzehrt = ((verzehrt?.nr ?? 0) + 1, t); mahl = nil; getragen = nil; natur.neu(i, flug.pos); melde(energie > 0.95 ? "Satt" : "Gefressen – Energie aufgefüllt") }
     }
 
     // MARK: Landen und Abheben
@@ -272,6 +264,7 @@ final class Spiel {
             let g = klemme(min(1, offen * 1.6) * 0.8 - stoer * 0.4 + 0.1, 0, 1) * (hoch > 4 && dach == nil ? 1 : 0.2); return (g, g > 0.5 ? "Altes Krähennest mit freiem Blick über die Felder" : hoch < 4 ? "Such dir einen Baum am Feldrand" : "Hier fehlt offenes Jagdgebiet")
         case .fels:
             if sitzt == .falken, flug.lage == .ansitz { return (1, "Der Wanderfalkenkasten am Funkmast – Kiesboden, freier Anflug, kein Marder kommt hin") }
+            if sitzt == .nische, flug.lage == .ansitz { return (1, "Sims in der Steilwand der Sandgrube – hier kommt kein Fuchs hin") }
             let turm = dach != nil && hoch > 11, g = turm && art.id == "wanderfalke" ? 0.9 : klemme((hang - 0.25) * 2.2, 0, 1) - stoer * 0.15; return (g, g > 0.45 ? (turm ? "Ein hoher Turm – wie ein Felsen für dich" : "Steile Abbruchkante – ein sicherer Platz") : "Zu flach. Such eine Steilwand, zum Beispiel in der Sandgrube")
         case .gebaeude:
             if sitzt == .scheune, flug.lage == .ansitz { return (0.75, "Balken in der offenen Scheune – trocken und ruhig") }

@@ -12,6 +12,9 @@ struct Bewegung {
     private(set) var ort = V3(0, 0, 0), lage = simd_quatf(angle: 0, axis: [0, 1, 0]), nick: Float = 0
     private var zeit: Float, blickSoll = SIMD2<Float>(0, 0), blick = SIMD2<Float>(0, 0), blickZeit: Float = 0, ohr: Float = 0, beinVor: Float = 0, schuetteln: Float = 0, mantel: Float = 0, trag: Float = 0, knicks: Float = 0, rollen: Float = 0, geht: Float = 0, huepf: Float = 0, trippel: Float = 0
     private var z: Zufall
+    /// Wie sich diese Art zur Beute buecken muss; rechnet `Vogel` einmal aus
+    var bueck: Bueckform? = nil
+    private var gebueckt = Picken()
 
     init(_ a: Art, sitzt: Bool, saat: UInt64 = 7) { art = a; sitz = sitzt ? 1 : 0; z = Zufall(saat); zeit = Float(saat % 97) * 0.7 }
 
@@ -31,7 +34,7 @@ struct Bewegung {
     }
 
     /// `erregt` stellt die Federohren auf, `ziel` ist ein Punkt, den der Vogel ansieht, `mantelt`: schirmt Beute am Boden ab, `traegt`: 0 leere Faenge ... 1 schwere Beute
-    mutating func schritt(_ f: Flug, _ dt: Float, erregt: Float = 0, ziel: V3? = nil, mantelt: Bool = false, ruft: Float = 0, traegt: Float = 0) -> Haltung {
+    mutating func schritt(_ f: Flug, _ dt: Float, erregt: Float = 0, ziel: V3? = nil, mantelt: Bool = false, ruft: Float = 0, traegt: Float = 0, picken: Picken? = nil) -> Haltung {
         zeit += dt; func k(_ r: Float) -> Float { 1 - exp(-dt * r) }
         let steht = f.lage != .flug; sitz += ((steht ? 1 : 0) - sitz) * k(9); if abs(sitz - (steht ? 1 : 0)) < 0.004 { sitz = steht ? 1 : 0 }
         mantel += ((mantelt && steht ? 1 : 0) - mantel) * k(4); rollen += (f.rollen - rollen) * k(10); trag += (traegt - trag) * k(7)
@@ -81,8 +84,16 @@ struct Bewegung {
         // Rumpf
         let hub = -0.026 * sin((f.schlagPhase - f.schlagPhase.rounded(.down)) * 6.283) * art.spannweite * 0.85 * kraft * frei
         let flugNick = f.gamma * 0.9 + 0.05 + gr * 0.55 + rt * 0.36 + kraft * langsam * 0.24 * (1 - rt)
-        if art.id == "steinkauz" || art.id == "sperlingskauz", erregt > 0.3, sitz > 0.9 { knicks += dt } else { knicks = 0 }
-        nick = misch(flugNick, aufrecht - 0.12 * ruft, sitz); let tiefer = knicks > 0 ? max(0, sin(knicks * 5)) * 0.24 * art.steh : 0; h.knicks = tiefer; h.neigung = nick
+        // Rufen: die Fuesse stehen fest, der Koerper arbeitet. Der Sperlingskauz beugt sich bei jedem Ruf vor, blaeht die Kehle und schlaegt mit dem Schwanz; der Steinkauz duckt sich und schnellt wieder hoch
+        var kippen: Float = -0.12 * ruft * sitz, tiefer: Float = 0
+        if art.id == "steinkauz" || art.id == "sperlingskauz", erregt > 0.3, sitz > 0.9 {
+            knicks += dt; if art.eule, art.id == "sperlingskauz" { let p = knicks.truncatingRemainder(dividingBy: 1.55), puls = weich(0, 0.10, p) * weich(0.62, 0.20, p), nachher = weich(0.25, 0.40, p) * weich(0.95, 0.55, p); kippen = -0.30 * puls + 0.07 * nachher; h.plus += 0.55 * puls; h.sNick -= 0.42 * puls + 0.16 * nachher; h.sRoll += 0.55 * nachher * sin(knicks * 9); h.hals = 0.20 * puls }
+            else { let p = knicks.truncatingRemainder(dividingBy: 1.25), ab = weich(0, 0.16, p) * weich(0.50, 0.28, p), auf = weich(0.40, 0.55, p) * weich(1.0, 0.75, p); kippen = -0.42 * ab + 0.20 * auf; tiefer = (0.10 * ab - 0.05 * auf) * art.steh; h.hals = -0.15 * ab + 0.25 * auf; h.sNick -= 0.20 * ab }
+        } else { knicks = 0 }
+        nick = misch(flugNick, aufrecht + kippen, sitz); h.knicks = tiefer
+        // Zupacken: erst neigt sich der Rumpf ueber die Beute, dann holt der Hals den Rest
+        let pk = picken ?? Picken(); gebueckt.beuge += (pk.beuge - gebueckt.beuge) * (picken == nil ? k(6) : k(40)); gebueckt.seite += (pk.seite - gebueckt.seite) * k(30); gebueckt.hoch += (pk.hoch - gebueckt.hoch) * k(18); let bu = gebueckt.beuge * sitz
+        if bu > 0.003, let q = bueck { let r = weich(0, 1, bu * 0.5) * 2; nick += (q.nick - nick) * min(1, r); tiefer += (q.tief - tiefer) * min(1, r); h.knicks = tiefer; h.hals += (q.hals - h.hals) * bu; h.faecher = max(h.faecher, 0.10 * bu) }
         // Laufen: ein Fuss steht und wandert unter dem Koerper nach hinten, der andere hebt ab und setzt vorn wieder auf. Der Rumpf neigt sich vor und wiegt ueber das Standbein
         let tempo = 0.25 + 2.4 * art.steh; geht += ((f.gehV > 0.015 && steht ? 1 : 0) - geht) * k(9); huepf += (f.huepf - huepf) * k(20); trippel += (f.seitwaerts - trippel) * k(8); var wiegen: Float = 0, senken: Float = 0, vorNeigen: Float = 0
         if geht > 0.01 {
@@ -93,7 +104,7 @@ struct Bewegung {
             let w = (f.gehPhase - f.gehPhase.rounded(.down)) * 6.283; wiegen = sin(w - 1.9) * 0.075 * geht; senken = art.steh * (0.045 + 0.022 * cos(2 * w)) * geht; vorNeigen = -0.20 * weit * geht * (1 - min(1, abs(trippel) * 20))
         }
         if huepf > 0.01 { let a = Haltung.Seite(ext: 0.72, flap: 0.62 - 0.9 * sin(zeit * 17), hand: 0.02, inc: 0, dreh: 0, pfeil: 0, last: 0.5); h.l = m(h.l, a, huepf); h.r = m(h.r, a, huepf); h.an *= 1 - huepf; h.faecher = max(h.faecher, 0.6 * huepf); vorNeigen -= 0.25 * huepf }
-        h.knicks += senken; nick += vorNeigen; h.neigung = nick
+        h.knicks += senken; nick += vorNeigen; h.neigung = nick; h.kipp = (nick - aufrecht) * sitz
         ort = f.pos + V3(cos(f.kurs), 0, sin(f.kurs)) * (wiegen * art.steh * 0.5) + V3(0, hub - tiefer - senken, 0)
         lage = simd_quatf(angle: -f.kurs, axis: [0, 1, 0]) * simd_quatf(angle: nick, axis: [1, 0, 0]) * simd_quatf(angle: -f.quer * 1.02 + wiegen, axis: [0, 0, 1])
 
@@ -105,7 +116,8 @@ struct Bewegung {
         let grenze: Float = art.eule ? 2.35 : 1.35, gier = klemme(blick.x + q * 0.28 * frei, -grenze, grenze), heben = klemme(misch(nick * 0.10, 0, sitz) + blick.y + ruft * 0.12, -1.2, 0.5), neigung = -q * 0.38 * frei + (art.eule && sitz > 0.9 ? sin(zeit * 0.23) * 0.10 : 0)
         // Kopf im Raum ausrichten (gieren um die Senkrechte), dann in den Rumpf zurueckrechnen
         let welt = simd_quatf(angle: -gier, axis: [0, 1, 0]) * simd_quatf(angle: heben, axis: [1, 0, 0]) * simd_quatf(angle: neigung + schuetteln * 2, axis: [0, 0, 1]), rumpf = simd_quatf(angle: nick, axis: [1, 0, 0]) * simd_quatf(angle: -f.quer * 1.02 + wiegen, axis: [0, 0, 1])
-        var kq = rumpf.inverse * welt; if kq.real < 0 { kq = simd_quatf(ix: -kq.imag.x, iy: -kq.imag.y, iz: -kq.imag.z, r: -kq.real) }; let wi = 2 * acos(min(1, kq.real)); if wi > grenze + 0.35 { kq = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), kq, (grenze + 0.35) / wi) }; h.kopfQ = kq
+        var kopf = welt; if bu > 0.003 { let w = simd_quatf(angle: -gebueckt.seite, axis: [0, 1, 0]) * simd_quatf(angle: misch(0.04 + gebueckt.hoch, bueck?.kopf ?? -1.3, weich(0.05, 0.95, bu)), axis: [1, 0, 0]) * simd_quatf(angle: gebueckt.seite * 0.5, axis: [0, 0, 1]); kopf = simd_slerp(welt, w, max(picken == nil ? 0 : 0.85, weich(0, 0.25, bu))) } else if picken != nil { kopf = welt * simd_quatf(angle: gebueckt.hoch, axis: [1, 0, 0]) }
+        var kq = rumpf.inverse * kopf; if kq.real < 0 { kq = simd_quatf(ix: -kq.imag.x, iy: -kq.imag.y, iz: -kq.imag.z, r: -kq.real) }; let wi = 2 * acos(min(1, kq.real)); if wi > grenze + 0.35 { kq = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), kq, (grenze + 0.35) / wi) }; h.kopfQ = kq
         if sitz > 0.9 { let t = zeit.truncatingRemainder(dividingBy: 23); schuetteln = t < 0.7 ? sin(t * 50) * 0.05 * sin(t / 0.7 * .pi) : 0; h.l.flap += schuetteln; h.r.flap -= schuetteln }
         ohr += ((sitz > 0.5 ? klemme(erregt * 1.6, 0, 1) : 0) - ohr) * k(3.5); h.ohr = ohr
         return h
