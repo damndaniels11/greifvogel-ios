@@ -28,7 +28,9 @@ final class Revier {
     let baumStoff = SCNMaterial(), grasStoff = SCNMaterial(), kronenStoff = SCNMaterial(), hausStoff = SCNMaterial(), bodenStoff = SCNMaterial(), nahStoff = SCNMaterial(), rindeStoff = SCNMaterial()
     /// Breite und Hoehe der zehn Baumformen in Metern: Eiche, Buche, Eiche, Buche, Buche, Fichte, Kiefer, Obst, Obst, Weissdorn
     static let mass: [SIMD2<Float>] = [/*MASS*/SIMD2(13.91, 19.64), SIMD2(12.69, 21.81), SIMD2(14.34, 17.85), SIMD2(13.51, 23.37), SIMD2(10.72, 15.84), SIMD2(7.88, 22.00), SIMD2(7.85, 18.82), SIMD2(5.31, 5.51), SIMD2(4.92, 4.68), SIMD2(5.18, 4.50)/*ENDE*/]
-    static let waldradius: Float = 1250
+    static let waldradius: Float = 1400
+    /// Wird bei niedriger Bildrate vom Spiel gesenkt
+    var dichte: Float = 1, nahZahl = 56
 
     static let rauschen = """
     #pragma declaration
@@ -80,7 +82,15 @@ final class Revier {
         #pragma body
         float2 gvMitte = _geometry.position.xz - (_geometry.color.rg - 0.5) * 40.0;
         if (distance(gvMitte, float2(nahX, nahZ)) < nahR) { _geometry.position = float4(gvMitte.x, -900.0, gvMitte.y, 1.0); }
-        if (_geometry.normal.y > 0.995) { float3 gvK = scn_frame.inverseViewTransform[3].xyz - _geometry.position.xyz; if (abs(gvK.y) < length(gvK) * 0.16) { _geometry.position = float4(gvMitte.x, -900.0, gvMitte.y, 1.0); } }
+        float3 gvK = scn_frame.inverseViewTransform[3].xyz - float3(gvMitte.x, _geometry.position.y, gvMitte.y);
+        if (_geometry.normal.y > 0.995) {
+            // Draufsicht nur, wenn man wirklich von oben schaut
+            if (abs(gvK.y) < length(gvK) * 0.40) { _geometry.position = float4(gvMitte.x, -900.0, gvMitte.y, 1.0); }
+        } else {
+            // Seitenansicht dreht sich zum Betrachter, so gibt es keine gekreuzten Flaechen
+            float2 gvR = normalize(gvK.xz + float2(0.0001, 0.0)); float gvS = step(0.5, fract(_geometry.texcoords[0].x * 10.0)) * 2.0 - 1.0;
+            _geometry.position.xz = gvMitte + float2(gvR.y, -gvR.x) * gvS * length(_geometry.position.xz - gvMitte);
+        }
         _geometry.color = float4(float3(_geometry.color.b), 1.0);
         """, .fragment: Revier.alphaSchnitt]
         // Gras im Wind
@@ -242,10 +252,8 @@ final class Revier {
                 for p in q { m.n.append(nn); m.f.append(SIMD4((p.x - t.p.x) / 40 + 0.5, (p.z - t.p.z) / 40 + 0.5, hell, 1)) }
                 m.i += [k, k + 1, k + 2, k, k + 2, k + 3]
             }
-            for q in 0..<2 {
-                let a = w + Float(q) * 1.5708, d = V3(cos(a), 0, sin(a)) * (s / 2), u = V3(0, s, 0), o = t.p + V3(0, h / 2 - s / 2, 0)
-                karte([o - d, o + d, o + d + u, o - d + u], norm(V3(-sin(a) * 0.35, 1, cos(a) * 0.35)), Float(q))
-            }
+            let d = V3(s / 2, 0, 0), u = V3(0, s, 0), o = t.p + V3(0, h / 2 - s / 2, 0)
+            karte([o - d, o + d, o + d + u, o - d + u], norm(V3(0.14, 1, 0.14)), Float(i % 2))
             if mass.y > 3 {
                 let r = mass.x * 0.51 * t.s, e = V3(cos(w), 0, sin(w)) * r, g = V3(-sin(w), 0, cos(w)) * r, o = t.p + V3(0, h * (t.art == 5 ? 0.33 : t.art == 6 ? 0.78 : 0.70), 0)
                 karte([o - e - g, o + e - g, o + e + g, o - e + g], V3(0, 1, 0), 2)
@@ -337,7 +345,7 @@ final class Revier {
         schloss.lock(); for (c, n) in fertig { if let alt = baumKnoten[c] { alt.removeFromParentNode() }; baumKnoten[c] = n; inArbeit.remove(c) }; fertig.removeAll()
         for (k, n) in grasFertig { gras[k] = n; grasInArbeit.remove(k) }; grasFertig.removeAll(); schloss.unlock()
         // Nahbaeume: die naechsten voll modelliert, genau diese fehlen in der Fernansicht
-        let sortiert = baeume(um: p, 95).map { t -> (Float, Baum) in let d = t.p - p; return ((d.x * d.x + d.z * d.z).squareRoot(), t) }.sorted { $0.0 < $1.0 }, nah = sortiert.prefix(nahKnoten.count)
+        let sortiert = baeume(um: p, 95).map { t -> (Float, Baum) in let d = t.p - p; return ((d.x * d.x + d.z * d.z).squareRoot(), t) }.sorted { $0.0 < $1.0 }, nah = sortiert.prefix(min(nahZahl, nahKnoten.count))
         let grenze = sortiert.count > nah.count ? (nah.last!.0 + sortiert[nah.count].0) / 2 : 95
         for (w, k) in [(p.x, "nahX"), (p.z, "nahZ"), (grenze, "nahR")] { baumStoff.setValue(NSNumber(value: w), forKey: k) }
         for (k, n) in nahKnoten.enumerated() {
@@ -357,8 +365,8 @@ final class Revier {
     private var fertig: [(Int, SCNNode)] = [], grasFertig: [(SIMD3<Int32>, SCNNode)] = []
     private func grasstueck(_ k: SIMD3<Int32>) -> SCNNode {
         var m = Netz(); let kx = Int(k.x), kn = Int(k.y), nah = k.z == 0, g: Float = nah ? 6 : 15, saat = nah ? 0 : 5000
-        let mittel = SIMD3<Float>(0.088, 0.118, 0.032)
-        for i in 0..<(nah ? 190 : 520) {
+        let mittel = SIMD3<Float>(0.118, 0.150, 0.044)
+        for i in 0..<Int(Float(nah ? 560 : 900) * dichte) {
             let x = (Float(kx) + streu(kx * 977 + i, kn + saat)) * g, n = (Float(kn) + streu(kx + saat, kn * 977 + i)) * g, b = welt.boden(x, n), z = streu(i * 31 + saat, kx * 7 + kn)
             var art = 0, gr: Float = 0.75, busch = false
             let f = luft.farbe(x, n), gruen = f.y / max(0.002, (f.x + f.z) * 0.5), hoch = sin(x * 0.045) + cos(n * 0.061 + x * 0.02)
@@ -375,6 +383,10 @@ final class Revier {
             let w = streu(i * 7, kx + saat) * 6.283, o = V3(x, welt.hoehe(x, n) - 0.015, -n), d = V3(cos(w), 0, sin(w)) * (0.5 * gr), h = V3(0, 0.5 * gr, 0), kipp = V3(-sin(w), 0, cos(w)) * (0.10 * gr * (z - 0.5))
             var t = f / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.45), upperBound: SIMD3(repeating: 2.4)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.55 + SIMD3(repeating: grau) * 0.45) * (b == .wald ? 0.8 : b == .acker ? 1.30 : 1.12) * (0.85 + 0.3 * streu(i, kn * 3))
             let s = Float(art % 2) * 0.5, r = Float(art / 2) * 0.5, u0 = s + 0.002, u1 = s + 0.498, um = z > 0.5
+            if !busch, art != 3 {                                      // Wiese: viele schmale Bueschel statt langer Streifen, sonst sieht man von oben Kanten
+                let br: Float = nah ? 0.16 : 0.24, a0 = s + 0.004 + (0.49 - br) * streu(i * 3, kn + saat), a1 = a0 + br, e = d * (br * 2)
+                m.viereck(o - e, o + e, o + e + h + kipp, o - e + h + kipp, V3(0, 1, 0), [SIMD2(um ? a1 : a0, r + 0.497), SIMD2(um ? a0 : a1, r + 0.497), SIMD2(um ? a0 : a1, r + 0.003), SIMD2(um ? a1 : a0, r + 0.003)], SIMD4(t, 1)); continue
+            }
             if busch {                                                  // einzelne Kraeuter auf offenem Boden: schmaler Ausschnitt, gekreuzt
                 let a0 = s + 0.01 + 0.38 * streu(i * 3, kn), a1 = a0 + 0.10
                 for q in 0..<2 { let e = (q == 0 ? d : V3(-d.z, 0, d.x)) * 0.20; m.viereck(o - e, o + e, o + e + h, o - e + h, V3(0, 1, 0), [SIMD2(a0, r + 0.497), SIMD2(a1, r + 0.497), SIMD2(a1, r + 0.003), SIMD2(a0, r + 0.003)], SIMD4(t, 1)) }

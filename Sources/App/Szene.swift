@@ -83,7 +83,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime t: TimeInterval) {
         guard let s = spiel, bereit else { letzteZeit = t; return }
         let dt = pause ? 0 : Float(min(0.05, max(0, t - letzteZeit))); letzteZeit = t
-        zeit += dt; s.steuer = steuer
+        zeit += dt; s.steuer = steuer; if dt > 0, demo == nil { regle(dt) }
         let halt = demo != nil && zeit > (demo == 2 ? 0.55 : demo == 6 || demo == 7 ? 0.02 : 1.2)
         if !halt && dt > 0 { let n = max(1, Int((dt / 0.0125).rounded(.up))); for _ in 0..<n { s.schritt(dt / Float(n)) } }
         SCNTransaction.begin(); SCNTransaction.disableActions = true
@@ -96,6 +96,17 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         kameraFuehren(dt, s); SCNTransaction.commit()
         revier.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund); ton.mische(s.flug)
         if t - anzeigeZeit > 0.066 { anzeigeZeit = t; zeige(s, renderer) }
+    }
+    private var mittelDt: Float = 1 / 60, ruhe: Float = 6, stufe = 0
+    /// Senkt schrittweise Aufloesung, Gras und Nahbaeume, falls das Geraet nicht mitkommt
+    private func regle(_ dt: Float) {
+        mittelDt += (dt - mittelDt) * 0.03; ruhe -= dt
+        guard ruhe < 0, mittelDt > 1 / 34, stufe < 3 else { return }
+        stufe += 1; ruhe = 4; mittelDt = 1 / 60; revier.dichte = [1, 0.7, 0.45, 0.3][stufe]; revier.nahZahl = [56, 40, 26, 16][stufe]; let st = stufe
+        DispatchQueue.main.async { [self] in
+            if let v = sicht { v.contentScaleFactor = min(v.contentScaleFactor, [3, 1.7, 1.4, 1.1][st]) }
+            sonne.light?.maximumShadowDistance = [220, 160, 110, 70][st]; if st >= 2 { sonne.light?.shadowSampleCount = 4; sicht?.antialiasingMode = .none }
+        }
     }
     private func kameraFuehren(_ dt: Float, _ s: Spiel) {
         let f = s.flug, w = s.welt; let vor = V3(sin(f.kurs), 0, -cos(f.kurs)), k = 1 - exp(-dt * 6)
