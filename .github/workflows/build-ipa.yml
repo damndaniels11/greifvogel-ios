@@ -41,7 +41,7 @@ jobs:
           xcodebuild -project Greifvogel.xcodeproj -scheme Greifvogel -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep error: sim.log | head; exit 1; }
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPad Pro 11' in x['name'] or 'iPad Air 11' in x['name']][-1])")
           xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b >/dev/null; xcrun simctl install $ID sim/Build/Products/Release-iphonesimulator/Greifvogel.app; mkdir -p bilder
-          for d in 22 11; do xcrun simctl launch --console-pty $ID de.marcrox.greifvogel -demo $d > bilder/log$d.txt 2>&1 & sleep 50; xcrun simctl io $ID screenshot bilder/demo$d.png || true; xcrun simctl terminate $ID de.marcrox.greifvogel || true; done
+          for d in 22; do xcrun simctl launch --console-pty $ID de.marcrox.greifvogel -demo $d > bilder/log$d.txt 2>&1 & sleep 50; xcrun simctl io $ID screenshot bilder/demo$d.png || true; xcrun simctl terminate $ID de.marcrox.greifvogel || true; done
           ls -la bilder; cp ~/Library/Logs/DiagnosticReports/Greifvogel* bilder/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: inputs.bilder && always()

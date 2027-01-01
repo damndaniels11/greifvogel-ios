@@ -12,7 +12,7 @@ final class Spiel {
     var meldung = "", meldungZeit: Float = 0, ereignis = 0
     var deckung: Float = 0, hassen: Float = 0, gehasst = false, versteckt = false, ruheZeit: Float = 0
     var ziele: [Ziel]
-    private var fressZeit: Float = 0, zeit: Float = 0, partnerWinkel: Float = 0, altStoss = false, altSchlag = false, stossSperre = false, tragZeit: Float = 0, stossZeit: Float = 0, warnTag = -1
+    private var fressZeit: Float = 0, zeit: Float = 0, partnerWinkel: Float = 0, altStoss = false, altSchlag = false, stossSperre = false, tragZeit: Float = 0, stossGrenze: Float = 9, stossZeit: Float = 0, warnTag = -1
     /// Landeplaetze im Umkreis: Wipfel, Zaunpfaehle
     var sitze: (V3, Float) -> [V3] = { _, _ in [] }
     /// Wie dicht die Deckung an einem Ort ist (0 offen, 1 dichte Krone)
@@ -75,7 +75,7 @@ final class Spiel {
         defer { altStoss = steuer.stoss; altSchlag = steuer.schlag }; if !steuer.stoss { stossSperre = false }; stossZeit += dt
         if steuer.stoss && !altStoss && getragen == nil {
             if fokus == nil, let n = entdeckt.min(by: { rang($0) < rang($1) }), rang(n) < 130 { fokus = n }
-            if let f = fokus, natur.tiere[f].tun != .imBau, laenge(natur.tiere[f].ort - flug.pos) < 190 { stossSperre = true; if flug.lage != .flug { flug.abheben(art); flug.start = 0 }; stoesst = true; stossZeit = 0; versuche += 1 }
+            if let f = fokus, natur.tiere[f].tun != .imBau, laenge(natur.tiere[f].ort - flug.pos) < 190 { stossSperre = true; if flug.lage != .flug { flug.abheben(art); flug.start = 0 }; stoesst = true; stossZeit = 0; stossGrenze = 4 + laenge(natur.tiere[f].ort - flug.pos) / 8; versuche += 1 }
         }
         guard stoesst else { return }
         guard let f = fokus, natur.tiere[f].tun != .imBau, natur.tiere[f].aktiv else { stoesst = false; flug.hochziehen(); return }
@@ -83,7 +83,7 @@ final class Spiel {
         if steuer.schlag && !altSchlag || (steuer.y < -0.75 && stossZeit > 0.4) { stoesst = false; flug.hochziehen(); return }
         // Aufgeflogene Voegel holt ein Bussard nicht mehr ein, ausser er ist schon fast dran
         if natur.tiere[f].tun == .fliegt, laenge(natur.tiere[f].ort - flug.fang) > 7 { stoesst = false; fokus = nil; flug.hochziehen(); melde("Aufgeflogen!"); return }
-        if stossZeit > 9 { stoesst = false; flug.hochziehen(); melde("Entwischt"); return }
+        if stossZeit > stossGrenze { stoesst = false; flug.hochziehen(); melde("Entwischt"); return }
         let t = natur.tiere[f], L = laenge(t.ort - flug.fang), vor = min(0.5, L / max(8, flug.v)) * t.tempo
         flug.fuehrung = .beute(t.ort + V3(sin(t.blick) * vor, 0.02, -cos(t.blick) * vor))
     }
