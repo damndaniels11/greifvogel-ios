@@ -78,12 +78,18 @@ struct Netz {
         let k = UInt32(p.count); p += [a, b, c, d]; n += [nn, nn, nn, nn]; uv += u.isEmpty ? [SIMD2(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)] : u; let q = farbe ?? SIMD4(1, 1, 1, 1); f += [q, q, q, q]; arten += [art, art, art, art]; i += [k, k + 1, k + 2, k, k + 2, k + 3]
     }
     /// Farben liegen als Wurzel vor, damit dunkle Toene genug Stufen haben
-    func teil() -> Netzteil? {
-        guard !p.isEmpty, !i.isEmpty else { return nil }; let e = Grafik.puffer(p.count * 28), q = e.contents().bindMemory(to: Ecke.self, capacity: p.count); var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9)
+    func teil(nachGroesse: Bool = false) -> Netzteil? {
+        guard !p.isEmpty, !i.isEmpty else { return nil }; var folge = i, stufen = [i.count, i.count, i.count]
+        if nachGroesse {
+            var t: [[UInt32]] = [[], [], []]; var k = 0; while k < i.count { let a = p[Int(i[k])], b = p[Int(i[k + 1])], c = p[Int(i[k + 2])], f = laenge(simd_cross(b - a, c - a)) * 0.5, s = f > 2.2 ? 0 : f > 0.45 ? 1 : 2; t[s].append(i[k]); t[s].append(i[k + 1]); t[s].append(i[k + 2]); k += 3 }
+            folge = t[0] + t[1] + t[2]; stufen = [t[0].count, t[0].count + t[1].count, folge.count]
+        }
+        let e = Grafik.puffer(p.count * 28), q = e.contents().bindMemory(to: Ecke.self, capacity: p.count); var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9)
         for k in p.indices { let a = p[k], m = norm(n[k]) * 127, c = f[k]; func w(_ x: Float) -> UInt8 { UInt8(klemme(max(x, 0).squareRoot() * 255, 0, 255)) }; q[k] = Ecke(x: a.x, y: a.y, z: a.z, nx: Int8(klemme(m.x, -127, 127)), ny: Int8(klemme(m.y, -127, 127)), nz: Int8(klemme(m.z, -127, 127)), art: k < arten.count ? arten[k] : 0, u: uv[k].x, v: uv[k].y, r: w(c.x), g: w(c.y), b: w(c.z), a: w(c.w)); lo = pointwiseMin(lo, a); hi = pointwiseMax(hi, a) }
-        return Netzteil(ecken: e, folge: Grafik.folge(i), zahl: i.count, lo: lo, hi: hi)
+        return Netzteil(ecken: e, folge: Grafik.folge(folge), zahl: i.count, lo: lo, hi: hi, stufen: stufen)
     }
 }
-struct Netzteil { let ecken: MTLBuffer, folge: MTLBuffer, zahl: Int, lo: V3, hi: V3; var mitte: V3 { (lo + hi) * 0.5 } }
+/// `stufen`: wie viele Ecken fuer grobe, mittlere und volle Feinheit zu zeichnen sind, wenn nach Groesse geordnet wurde
+struct Netzteil { let ecken: MTLBuffer, folge: MTLBuffer, zahl: Int, lo: V3, hi: V3, stufen: [Int]; var mitte: V3 { (lo + hi) * 0.5 } }
 
 func streu(_ a: Int, _ b: Int) -> Float { var h = UInt32(truncatingIfNeeded: a &* 374761393 &+ b &* 668265263); h = (h ^ (h >> 13)) &* 1274126177; return Float((h ^ (h >> 16)) & 0xFFFF) / 65535 }

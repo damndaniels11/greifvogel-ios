@@ -32,7 +32,7 @@ final class Szene: NSObject, ObservableObject {
     /// 60 oder 120 Bilder je Sekunde, bleibt gespeichert
     @Published var bilderZiel: Int = UserDefaults.standard.object(forKey: "bilder") == nil ? (UIScreen.main.maximumFramesPerSecond > 60 ? 120 : 60) : UserDefaults.standard.integer(forKey: "bilder") { didSet { UserDefaults.standard.set(bilderZiel, forKey: "bilder"); sicht?.bilderZiel = bilderZiel; stufe = gemerkteStufe; ruhe = 4; stufeSetzen(stufe) } }
     /// Zuletzt gefundene Guetestufe je Bildrate; 120 Bilder beginnen mit leicht verringerter Aufloesung
-    private var gemerkteStufe: Int { get { let k = "guete\(bilderZiel)"; return UserDefaults.standard.object(forKey: k) == nil ? (bilderZiel == 120 ? 1 : 0) : UserDefaults.standard.integer(forKey: k) } set { UserDefaults.standard.set(newValue, forKey: "guete\(bilderZiel)") } }
+    private var gemerkteStufe: Int { get { let k = "guete3_\(bilderZiel)"; return UserDefaults.standard.object(forKey: k) == nil ? (bilderZiel == 120 ? 1 : 0) : UserDefaults.standard.integer(forKey: k) } set { UserDefaults.standard.set(newValue, forKey: "guete3_\(bilderZiel)") } }
 
     override init() {
         super.init(); let gemerkt = UserDefaults.standard.string(forKey: "art") ?? "maeusebussard", wahl = Art.mit(demo != nil ? "maeusebussard" : gemerkt)
@@ -81,7 +81,7 @@ final class Szene: NSObject, ObservableObject {
         male(z, ziel); rechenzeit += (Float((CACurrentMediaTime() - anfang) * 1000) - rechenzeit) * 0.05; if t - anzeigeZeit > 0.08 { anzeigeZeit = t; zeige(s) }
     }
     private var teile: [Zeichenbar] { [schar, tiere, revier, himmel, marken] }
-    private func rahmen() -> Rahmen { var r = himmel.werte; r.kamera.w = zeit.truncatingRemainder(dividingBy: 3600); r.stufen = [SIMD4(10, 46, 190, 950), SIMD4(10, 42, 160, 900), SIMD4(9, 38, 130, 800), SIMD4(9, 34, 110, 700), SIMD4(8, 30, 90, 600), SIMD4(8, 26, 70, 500)][stufe]; r.vogel = SIMD4(vogel.bewegung.ort - blickJetzt.ort, fluegelwind); r.baum = revier.baumWerte; return r }
+    private func rahmen() -> Rahmen { var r = himmel.werte; r.kamera.w = zeit.truncatingRemainder(dividingBy: 3600); r.stufen = [SIMD4(10, 36, 120, 900), SIMD4(10, 34, 110, 800), SIMD4(9, 32, 100, 700), SIMD4(9, 30, 90, 600), SIMD4(8, 28, 80, 500), SIMD4(8, 26, 70, 420)][stufe]; r.vogel = SIMD4(vogel.bewegung.ort - blickJetzt.ort, fluegelwind); r.baum = revier.baumWerte; return r }
     private func male(_ z: Zeichner, _ ziel: @escaping () -> CAMetalDrawable?) { let g = bildGroesse(); var d: CAMetalDrawable?; z.bild(blickJetzt, rahmen(), teile, breite: g.x, hoehe: g.y, hole: { d = ziel(); return d?.texture }, zeige: { c in if let q = d { c.present(q) } }) }
     /// Bildpunkte, in denen gerechnet wird; der Bildschirm vergroessert weich auf seine volle Aufloesung
     func bildGroesse() -> SIMD2<Int> { let k = Szene.schaerfe[stufe]; return SIMD2(Int(Float(flaeche.x) * k) / 8 * 8, Int(Float(flaeche.y) * k) / 8 * 8) }
@@ -117,21 +117,28 @@ final class Szene: NSObject, ObservableObject {
     private var rechenzeit: Float = 0
     /// Anteil der vollen Bildschirmaufloesung je Guetestufe
     private static let schaerfe: [Float] = [1, 0.86, 0.75, 0.66, 0.58, 0.50]
-    private var mittel: Float = 1 / 60, ruhe: Float = 6, stufe = 0, leicht: Float = 0
-    /// Misst, wie lange die Grafikkarte fuer ein Bild braucht, und passt die Guete an, bevor Bilder ausfallen. Ist genug Luft, wird es wieder schaerfer
+    private var mittel: Float = 1 / 60, ruhe: Float = 6, stufe = 0, leicht: Float = 0, schwer: Float = 0, probiert = -1, probeUhr: Float = 0, sperrUhr: Float = 0
+    /// Passt die Guete an. Massgeblich ist, ob wirklich Bilder ausfallen: die gemessene Grafikzeit taeuscht, weil der Chip bei wenig Last langsamer taktet.
+    /// Laeuft es eine Weile glatt, wird die naechstschaerfere Stufe ausprobiert; reicht sie nicht, geht es zurueck und erst nach einer Minute gibt es einen neuen Versuch
     private func regle(_ dt: Float) {
-        ruhe -= dt; guard ruhe < 0, !vorschau, !pause else { return }; let platz = 1000 / Float(bilderZiel), g = zeichner.grafikzeitLesen()
-        if g > platz * 0.82 || (mittel > 1.12 / Float(bilderZiel) && g > platz * 0.6), stufe < 5 { stufe += 1; ruhe = 2.5; leicht = 0; gemerkteStufe = stufe; stufeSetzen(stufe) }
-        else if g < platz * 0.42, stufe > 0 { leicht += dt; if leicht > 12 { stufe -= 1; ruhe = 6; leicht = 0; gemerkteStufe = stufe; stufeSetzen(stufe) } } else { leicht = 0 }
+        ruhe -= dt; sperrUhr -= dt; guard !vorschau, !pause else { schwer = 0; leicht = 0; return }; guard ruhe < 0 else { return }; let soll = 1 / Float(bilderZiel), g = zeichner.grafikzeitLesen() / 1000
+        if probiert >= 0 { probeUhr += dt; if probeUhr > 5 { probiert = -1 } }
+        if mittel > soll * 1.14, g > soll * 0.5 || mittel > soll * 1.6 {
+            schwer += dt; leicht = 0; guard schwer > (mittel > soll * 1.6 ? 0.35 : 0.9), stufe < 5 else { return }
+            if probiert >= 0 { sperrUhr = 60; probiert = -1 }; stufe += mittel > soll * 2 && stufe < 4 ? 2 : 1; schwer = 0; ruhe = 1.2; gemerkteStufe = stufe; stufeSetzen(stufe)
+        } else {
+            schwer = max(0, schwer - dt); leicht += dt; let frei = g < soll * 0.55; guard stufe > 0, sperrUhr < 0 || frei, leicht > (frei ? 3 : 8) else { return }
+            stufe -= 1; probiert = stufe; probeUhr = 0; leicht = 0; ruhe = 0.8; gemerkteStufe = stufe; stufeSetzen(stufe)
+        }
     }
-    private func stufeSetzen(_ st: Int) { guard let r = revier else { return }; r.grasDichte = [1, 1, 0.9, 0.75, 0.6, 0.45][st]; r.nahWeite = [72, 68, 60, 52, 44, 36][st]; r.nahZahl = [260, 220, 180, 140, 100, 70][st] }
+    private func stufeSetzen(_ st: Int) { guard let r = revier else { return }; r.grasDichte = [1, 0.95, 0.85, 0.75, 0.6, 0.45][st]; r.nahWeite = [58, 54, 50, 44, 38, 32][st]; r.nahZahl = [150, 130, 110, 90, 70, 50][st] }
     /// Markierungen stehen direkt im Raum am Tier
     private func markiere(_ s: Spiel, _ dt: Float) {
         let f = s.flug, liste = s.getragen == nil ? s.entdeckt : [], fk = s.fokus, mass = tan(kamFov * .pi / 360), seiten = blickJetzt.tx / blickJetzt.ty
         if let p = tipp {
             tipp = nil; var best: (Float, Int)? = nil; for i in liste { if let q = blickJetzt.bild(s.natur.tiere[i].ort + V3(0, 0.1, 0)) { let d = hypot((q.x - p.x) * seiten, q.y - p.y); if d < 0.055, d < best?.0 ?? 9 { best = (d, s.natur.tiere[i].id) } } }
             // Antippen heisst: genau dort landen
-            if let b = best { s.fokussiere(id: b.1) } else if f.lage == .flug { if let z = platz(s, kamPos, blickJetzt.strahl(p), 200, 0.045) { landeZiel = z; s.landen(z) } } else if let z = platz(s, kamPos, blickJetzt.strahl(p), 60, 0.05), f.lage == .ansitz, laenge(z.p - f.pos) > 0.6 { s.starten(); landeZiel = z; s.landen(z) }
+            if let b = best { s.fokussiere(id: b.1) } else if f.lage == .flug { if let z = platz(s, blickJetzt.ort, blickJetzt.strahl(p), 200, 0.045) { landeZiel = z; s.landen(z) } } else if let z = platz(s, blickJetzt.ort, blickJetzt.strahl(p), 60, 0.05), f.lage == .ansitz, laenge(z.p - f.pos) > 0.6 { s.starten(); landeZiel = z; s.landen(z) }
         }
         var zahl = 0, schwarm: [TierArt: Int] = [:]
         for i in liste.sorted(by: { laenge(s.natur.tiere[$0].ort - f.pos) < laenge(s.natur.tiere[$1].ort - f.pos) }) {
@@ -192,15 +199,26 @@ final class Szene: NSObject, ObservableObject {
         kamPos += (f.pos - letztePos) * (f.lage == .flug ? 1 : 0); letztePos = f.pos
         kamPos += (ziel - kamPos) * k; kamBlick += (f.pos - letzterBlick); letzterBlick = f.pos; kamBlick += (blick - kamBlick) * (1 - exp(-dt * 9)); kamFov += (fov - kamFov) * k
         kamPos.y = max(kamPos.y, w.grund(kamPos.x, -kamPos.z, f.pos.y) + 0.22); var auf = norm(V3(0, 1, 0) + V3(cos(f.kurs), 0, sin(f.kurs)) * f.quer * 0.20)
-        if let p = probeKamera { kamPos = p.0; kamBlick = p.1; kamFov = p.2; auf = [0, 1, 0] }
-        blicke(kamPos, kamBlick, auf, kamFov)
+        // Umschauen mit dem rechten Daumen: die Kamera kreist um den Vogel, der Flug geht unveraendert weiter
+        if !schauHaelt { schauPause -= dt; if schauPause < 0 { schauSoll *= exp(-dt * 5) } }; schauIst += (schauSoll - schauIst) * (1 - exp(-dt * 14)); var auge = kamPos, punkt = kamBlick
+        if abs(schauIst.x) + abs(schauIst.y) > 0.003, probeKamera == nil {
+            let c = cos(schauIst.x), n = sin(schauIst.x); func dreh(_ v: V3) -> V3 { V3(v.x * c - v.z * n, v.y, v.x * n + v.z * c) }; var d = dreh(kamPos - f.pos), b = dreh(kamBlick - f.pos); let L = laenge(d), h = klemme(schauIst.y, -0.9, 1.1)
+            let flach = V3(d.x, 0, d.z), hin = atan2(d.y, max(0.01, laenge(flach))) + h * 0.9, r = norm(flach); d = (r * cos(klemme(hin, -0.5, 1.35)) + V3(0, sin(klemme(hin, -0.5, 1.35)), 0)) * L; b.y -= h * laenge(b) * 0.55
+            auge = f.pos + d; punkt = f.pos + b; auge.y = max(auge.y, w.grund(auge.x, -auge.z, f.pos.y) + 0.22); auf = V3(0, 1, 0)
+        }
+        if let p = probeKamera { kamPos = p.0; kamBlick = p.1; kamFov = p.2; auf = [0, 1, 0]; auge = kamPos; punkt = kamBlick }
+        blicke(auge, punkt, auf, kamFov)
     }
+    /// Umschauen: Drehung um den Vogel, folgt dem Daumen und kehrt nach dem Loslassen weich zurueck
+    private var schauSoll = SIMD2<Float>(0, 0), schauIst = SIMD2<Float>(0, 0), schauHaelt = false, schauPause: Float = 0
+    func umschauen(_ w: CGSize, _ k: Double) { schauHaelt = true; let q = Float(k); schauSoll = SIMD2(klemme(Float(w.width) * 0.0062 * q, -3.14, 3.14), klemme(Float(w.height) * 0.0045 * q, -0.9, 1.1)) }
+    func umschauenEnde() { schauHaelt = false; schauPause = 0.5 }
     func tippe(_ p: CGPoint) { let g = sicht?.bounds.size ?? CGSize(width: 1366, height: 1024); tipp = SIMD2(Float(p.x / g.width), Float(p.y / g.height)) }
     private func zeige(_ s: Spiel) {
         let f = s.flug, b = s.balz; var n = Stand()
         n.tempo = Int((f.angelegt > 0.5 ? f.v : f.v) * 3.6); n.hoehe = max(0, Int(s.hoeheUeberGrund)); n.steigen = (f.steigen * 10).rounded() / 10; n.puste = (s.puste * 100).rounded() / 100; n.energie = (s.energie * 100).rounded() / 100; n.meldung = s.meldungZeit > 0 ? s.meldung : ""; n.lage = f.lage; n.traegt = s.getragen != nil; n.ziele = s.ziele; n.kurs = (f.kurs * 60).rounded() / 60; n.ort = [f.pos.x.rounded(), -f.pos.z.rounded()]
         n.ruettelt = f.ruetteln > 0.3; n.partnerOrt = b.da(s) && b.bekannt ? [b.vogel.pos.x.rounded(), -b.vogel.pos.z.rounded()] : nil; n.horstOrt = s.horst.map { [$0.x, -$0.z] }; n.uhr = s.lauf.uhr; n.tageszeit = s.lauf.name; n.licht = (s.lauf.licht * 20).rounded() / 20; n.deckung = s.deckung; n.hassen = (s.hassen * 50).rounded() / 50; n.gehasst = s.gehasst; n.raffung = s.lauf.raffung
-        n.fokusText = s.fokus.map { let t = s.natur.tiere[$0]; return "\(Tierdaten.alle[t.art]!.name) · \(Int(laenge(t.ort - f.pos))) m" + (t.tun == .schlaeft ? " · schläft" : "") }; n.beuteDa = !s.entdeckt.isEmpty; n.bildrate = Int((1 / max(0.002, mittel)).rounded()); n.uebergabe = b.bereit(s); if case .klatschen? = b.jetzt { n.klatschen = true }; n.gepaart = b.gepaart; n.horstDa = s.nest != nil; n.sammelt = s.sammelbar != nil; n.scharrt = s.amNest && s.nest?.plan == nil && s.nest?.fertig == false; n.stoff = s.getragen.map { Tierdaten.stoff.contains(s.natur.tiere[$0].art) } ?? false; n.lauscht = s.lauschen; n.landbar = landeZiel != nil; n.stoss = steuer.stoss; n.grafik = (zeichner.grafikzeitLesen() * 10).rounded() / 10; n.rechnen = (rechenzeit * 10).rounded() / 10; n.schaerfe = Int(Szene.schaerfe[stufe] * 100)
+        n.fokusText = s.fokus.map { let t = s.natur.tiere[$0]; return "\(t.name) · \(Int(laenge(t.ort - f.pos))) m" + (t.tun == .schlaeft ? (t.vogel.map { Art.mit($0).eule } ?? (t.art == .swaldohreule) ? " · sitzt" : " · schläft") : t.art == .wespe ? " · folge ihr zum Nest" : "") }; n.beuteDa = !s.entdeckt.isEmpty; n.bildrate = Int((1 / max(0.002, mittel)).rounded()); n.uebergabe = b.bereit(s); if case .klatschen? = b.jetzt { n.klatschen = true }; n.gepaart = b.gepaart; n.horstDa = s.nest != nil; n.sammelt = s.sammelbar != nil; n.scharrt = s.amNest && s.nest?.plan == nil && s.nest?.fertig == false; n.stoff = s.getragen.map { Tierdaten.stoff.contains(s.natur.tiere[$0].art) } ?? false; n.lauscht = s.lauschen; n.landbar = landeZiel != nil; n.stoss = steuer.stoss; n.grafik = (zeichner.grafikzeitLesen() * 10).rounded() / 10; n.rechnen = (rechenzeit * 10).rounded() / 10; n.schaerfe = Int(Szene.schaerfe[stufe] * 100)
         DispatchQueue.main.async { [self] in if stand != n { stand = n } }
     }
 
@@ -230,6 +248,7 @@ final class Szene: NSObject, ObservableObject {
         Probe(name: "nestbau", art: "maeusebussard", std: 11, dauer: 1.2, auf: { z, s in Szene.ort(s, 5230, 2850, 20, 0.9); if let b = s.sitze(s.flug.pos, 60).filter({ $0.ort == .ast }).min(by: { z.revier.laub($0.p) < z.revier.laub($1.p) }) { s.flug.pos = b.p + V3(0, s.art.steh, 0); s.flug.lage = .ansitz; s.flug.v = 0; if let k = b.kurs { s.flug.kurs = k }; let n = Nest(ort: b.p, art: s.art, alt: false); for _ in 0..<7 { n.lege() }; s.nest = n; s.nestGemeldet = true } }, kamera: { z, s in let f = s.flug; return (f.pos + V3(1.25, 0.62, 1.25), f.pos - V3(0, 0.10, 0), 50) }),
         Probe(name: "wespen", art: "wespenbussard", std: 12, dauer: 7.5, auf: { z, s in Szene.ort(s, 5066, 3300, 9, 0); let i = s.natur.tiere.firstIndex { $0.art == .wespennest }!; Szene.setze(s, .wespennest, 0, 5066, 3330, 0, .frisst); s.natur.tiere[i].tun = .gefangen; s.flug.lage = .boden; s.flug.v = 0; s.flug.pos = V3(5066, s.welt.hoehe(5066, 3329.6) + s.art.steh, -3329.6); s.greife(i) }, kamera: { z, s in let f = s.flug; return (f.pos + V3(0.95, 0.42, -0.75), f.pos + V3(0, -0.12, -0.25), 46) }),
         Probe(name: "altnest", art: "baumfalke", std: 11, dauer: 0.6, auf: { z, s in Szene.ort(s, 5300, 3050, 30, 0); if let q = s.altnester(s.flug.pos, 500).min(by: { laenge($0 - s.flug.pos) < laenge($1 - s.flug.pos) }) { z.schau = SIMD2(q.x, -q.z); s.flug.pos = q + V3(0, s.art.steh, 0); s.flug.lage = .ansitz; s.flug.v = 0 }; print("ALTNESTER", s.altnester(s.flug.pos, 500).count) }, kamera: { z, s in let f = s.flug; return (f.pos + V3(1.1, 0.5, 1.0), f.pos - V3(0, 0.1, 0), 48) }),
+        Probe(name: "waldtief", art: "habicht", std: 12, dauer: 0.8, auf: { z, s in Szene.ort(s, 5900, 2500, 13, 2.6) }, kamera: nil),
         Probe(name: "tempo", art: "maeusebussard", std: 10, dauer: 4, auf: { z, s in Szene.ort(s, 5150, 3250, 25, 0.55); z.steuer.schlag = true; z.steuer.x = 0.2 }, kamera: nil)
     ]
     private func probe(_ s: Spiel, _ dt: Float) {
@@ -241,7 +260,7 @@ final class Szene: NSObject, ObservableObject {
     /// Zeichnet das aktuelle Bild in eine lesbare Textur und speichert es
     private func foto(_ name: String) {
         let g = bildGroesse(), d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: g.x, height: g.y, mipmapped: false); d.usage = [.renderTarget, .shaderRead]; d.storageMode = .shared; let t = Grafik.geraet.makeTexture(descriptor: d)!; var cb: MTLCommandBuffer?
-        zeichner.warte(); zeichner.bild(blickJetzt, rahmen(), teile, breite: g.x, hoehe: g.y, hole: { t }, zeige: { cb = $0 }); cb?.waitUntilCompleted(); var b = [UInt8](repeating: 0, count: g.x * g.y * 4); t.getBytes(&b, bytesPerRow: g.x * 4, from: MTLRegionMake2D(0, 0, g.x, g.y), mipmapLevel: 0)
+        zeichner.warte(); zeichner.alleSchatten = true; zeichner.bild(blickJetzt, rahmen(), teile, breite: g.x, hoehe: g.y, hole: { t }, zeige: { cb = $0 }); cb?.waitUntilCompleted(); zeichner.alleSchatten = false; var b = [UInt8](repeating: 0, count: g.x * g.y * 4); t.getBytes(&b, bytesPerRow: g.x * 4, from: MTLRegionMake2D(0, 0, g.x, g.y), mipmapLevel: 0)
         let i: CGImage? = b.withUnsafeMutableBytes { q in CGContext(data: q.baseAddress, width: g.x, height: g.y, bitsPerComponent: 8, bytesPerRow: g.x * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.makeImage() }
         if let i = i, let j = UIImage(cgImage: i).jpegData(compressionQuality: 0.9) { try? j.write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(name + ".jpg")) }
     }

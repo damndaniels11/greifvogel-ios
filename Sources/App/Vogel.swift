@@ -62,7 +62,7 @@ final class Vogelschar: Zeichenbar {
         liste.removeAll(keepingCapacity: true); for v in voegel where v.sichtbar && v.gestellt { let r = V3(repeating: v.form.art.spannweite * 0.7 * v.gross), d = laenge(v.bewegung.ort - b.ort); if d < 30 || b.sieht(v.bewegung.ort - r, v.bewegung.ort + r) { liste.append((v, v.matrix(b.ort), d)) } }; liste.sort { $0.2 < $1.2 }
     }
     func schatten(_ z: Zeichner, _ e: MTLRenderCommandEncoder, _ stufe: Int) {
-        z.nimmSchatten(e, "vs_vogel_s", "fs_blatt_s"); let weit: Float = stufe == 0 ? 16 : stufe == 1 ? 70 : 200
+        z.nimmSchatten(e, "vs_vogel_s", "fs_blatt_s"); let weit: Float = stufe == 0 ? 16 : stufe == 1 ? 45 : 80
         for (v, m, d) in liste where d < weit { var q = m; v.lege(e); e.setVertexBuffer(v.form.tex, offset: 0, index: 2); e.setVertexBytes(&q, length: 64, index: 5); e.setFragmentTexture(v.form.tafel, index: 0); e.drawIndexedPrimitives(type: .triangle, indexCount: v.form.folgeZahl, indexType: .uint32, indexBuffer: v.form.folge, indexBufferOffset: 0) }
     }
     func male(_ z: Zeichner, _ e: MTLRenderCommandEncoder) {

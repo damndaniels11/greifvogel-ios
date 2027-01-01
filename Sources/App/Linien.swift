@@ -91,7 +91,7 @@ final class Linien {
     }
     private func zeichne(_ e: MTLRenderCommandEncoder, _ t: Netzteil) { e.setVertexBuffer(t.ecken, offset: 0, index: 1); e.drawIndexedPrimitives(type: .triangle, indexCount: t.zahl, indexType: .uint32, indexBuffer: t.folge, indexBufferOffset: 0) }
     /// Nutzt den Schattenweg der Haeuser
-    func schatten(_ z: Zeichner, _ e: MTLRenderCommandEncoder, _ stufe: Int) { let am = V3(z.rahmen.kamera.x, z.rahmen.kamera.y, z.rahmen.kamera.z), weit: Float = stufe == 0 ? 20 : stufe == 1 ? 60 : 170; for t in teile where laenge(pointwiseMax(pointwiseMin(am, t.hi), t.lo) - am) < weit { zeichne(e, t) } }
+    func schatten(_ z: Zeichner, _ e: MTLRenderCommandEncoder, _ stufe: Int) { let am = V3(z.rahmen.kamera.x, z.rahmen.kamera.y, z.rahmen.kamera.z), weit: Float = stufe == 0 ? 20 : stufe == 1 ? 50 : 100; for t in teile where laenge(pointwiseMax(pointwiseMin(am, t.hi), t.lo) - am) < weit { zeichne(e, t) } }
     func male(_ z: Zeichner, _ e: MTLRenderCommandEncoder) {
         z.nimm(e, "vs_linie", "fs_linie", .schnitt); z.setzeSchatten(e, 0); for i in sichtbar { zeichne(e, teile[i]) }; if let h = hochsitze { zeichne(e, h) }; for i in lampenSicht { zeichne(e, lampen[i].0) }
     }

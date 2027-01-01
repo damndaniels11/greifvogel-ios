@@ -44,12 +44,23 @@ static float schattenwert(constant Rahmen& r, depth2d_array<float> t, float3 rel
     e += t.sample_compare(schattenProbe, uv + a, k, q.z); e += t.sample_compare(schattenProbe, uv - a, k, q.z); e += t.sample_compare(schattenProbe, uv + b, k, q.z); e += t.sample_compare(schattenProbe, uv - b, k, q.z);
     return mix(e * 0.25, 1.0, weich(r.stufen.z * 0.82, r.stufen.z, d));
 }
+/// Dasselbe an einer Ecke statt an jedem Bildpunkt: fuer Laub und Gras, von denen viele Schichten hintereinander liegen
+static float schattenecke(constant Rahmen& r, depth2d_array<float> t, float3 rel, float3 n) {
+    float d = length(rel); if (d > r.stufen.z) { return 1.0; } float4 q = float4(0.0); float2 uv = float2(0.0); uint k = d < r.stufen.x ? 0 : d < r.stufen.y ? 1 : 2;
+    for (; k < 3; k++) { float weit = k == 0 ? 0.05 : k == 1 ? 0.12 : 0.30; q = r.schatten[k] * float4(rel + n * weit + r.licht.xyz * weit, 1.0); uv = float2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); if (uv.x > 0.002 && uv.y > 0.002 && uv.x < 0.998 && uv.y < 0.998 && q.z < 1.0) { break; } }
+    if (k > 2) { return 1.0; } return mix(t.sample_compare(schattenProbe, uv, k, q.z, level(0.0)), 1.0, weich(r.stufen.z * 0.82, r.stufen.z, d));
+}
 static float3 umlicht(constant Rahmen& r, float3 n) { return mix(r.umUnten.rgb, r.umOben.rgb, n.y * 0.5 + 0.5); }
 /// Luftperspektive: in Bodennaehe dichter, zur Sonne hin waermer
 static float3 dunst(constant Rahmen& r, float3 c, float3 rel) {
     float d = length(rel); float3 v = rel / max(d, 0.001); float hoch = clamp((r.kamera.y + rel.y * 0.5 - 60.0) / 260.0, 0.0, 1.0);
     float f = 1.0 - exp(-pow(d * r.nebel.w, 1.25) * mix(1.15, 0.75, hoch)); float zur = pow(max(dot(v, r.sonne.xyz), 0.0), 6.0);
     return mix(c, r.nebel.rgb + r.glut.rgb * zur * 0.35, f * 0.94);
+}
+/// Luftperspektive als Zusatz (xyz) und Restanteil (w), damit sie je Ecke gerechnet werden kann
+static float4 dunstwert(constant Rahmen& r, float3 rel) {
+    float d = length(rel); float3 v = rel / max(d, 0.001); float hoch = clamp((r.kamera.y + rel.y * 0.5 - 60.0) / 260.0, 0.0, 1.0); float f = (1.0 - exp(-pow(d * r.nebel.w, 1.25) * mix(1.15, 0.75, hoch))) * 0.94;
+    return float4((r.nebel.rgb + r.glut.rgb * pow(max(dot(v, r.sonne.xyz), 0.0), 6.0) * 0.35) * f, 1.0 - f);
 }
 /// Filmkurve, Saettigung, feines Korn gegen Streifen im Himmel
 static float4 ausgabe(constant Rahmen& r, float3 c, float a, float2 bild) {
@@ -194,24 +205,24 @@ fragment float4 fs_haus(HausAus e [[stage_in]], constant Rahmen& r [[buffer(0)]]
 
 // MARK: Baeume
 struct BaumI { float x, y, z, s; uint f; };
-struct FernAus { float4 pos [[position]]; float3 rel; float3 n; float2 uv; float3 f; float ao; float blende; };
+struct FernAus { float4 pos [[position]]; float2 uv; float3 licht; float4 nebel; float blende; };
 constant float2 baumMass[10] = { float2(13.91, 19.64), float2(12.69, 21.81), float2(14.34, 17.85), float2(13.51, 23.37), float2(10.72, 15.84), float2(7.88, 22.00), float2(7.85, 18.82), float2(5.31, 5.51), float2(4.92, 4.68), float2(5.18, 4.50) };
 static float3 baumton(uint f, uint art, float z) { float3 t = float3(float((f >> 8) & 255), float((f >> 16) & 255), float((f >> 24) & 255)) / 100.0; float g = (t.x + t.y + t.z) / 3.0; if (art == 5 || art == 6) { t = float3(1.02, 1.12, 0.80) * g * 1.95; } else { t *= float3(1.15, 1.10, 0.90); } return t * (1.0 + 0.24 * z); }
 /// Ferne Baeume: eine Karte je Baum, die sich zum Betrachter dreht; steil von oben zeigt sie die Krone
 vertex FernAus vs_fernbaum(uint vid [[vertex_id]], uint iid [[instance_id]], constant Rahmen& r [[buffer(0)]], const device BaumI* b [[buffer(1)]], constant float4& sp [[buffer(2)]]) {
     BaumI t = b[iid]; FernAus a; float3 fuss = float3(t.x * sp.x + sp.y, t.y, t.z * sp.z + sp.w) - r.kamera.xyz; uint art = t.f & 15; float dicht = float((t.f >> 4) & 15) / 15.0, z = wuerfel(float2(t.x, t.z) * 0.37), d = length(fuss), dh = length(fuss.xz);
-    a.blende = sp.x > 0.0 && sp.z > 0.0 ? weich(r.baum.x - r.baum.y, r.baum.x, dh) : 1.0; a.pos = float4(9.0, 9.0, 9.0, 1.0); a.rel = fuss; a.n = float3(0.0, 1.0, 0.0); a.uv = float2(0.0); a.f = float3(0.0); a.ao = 1.0;
+    a.blende = sp.x > 0.0 && sp.z > 0.0 ? weich(r.baum.x - r.baum.y, r.baum.x, dh) : 1.0; a.pos = float4(9.0, 9.0, 9.0, 1.0); a.uv = float2(0.0); a.licht = float3(0.0); a.nebel = float4(0.0); float ao = 1.0;
     // Weit draussen wird der Bestand ausgeduennt, die uebrigen Kronen wachsen entsprechend; jeder Baum an seiner eigenen Entfernung
     float rang = fract(z * 7.31 + 0.13), anteil = mix(1.0, 0.42, weich(2600.0, 7500.0, d)), s = t.s * weich(anteil, anteil - 0.07, rang * 0.93) * mix(1.0, 1.34, weich(2600.0, 7500.0, d)); if (a.blende <= 0.0 || s < 0.02) { return a; }
     float2 m = baumMass[art] * s * float2(1.0 + 0.22 * dicht + 0.16 * (fract(z * 13.7) - 0.5), 1.0 + 0.20 * (fract(z * 29.3) - 0.5)); float3 mitte = fuss + float3(0.0, m.y * 0.55, 0.0), v = normalize(-mitte); bool oben = v.y > 0.56 + 0.16 * z; float2 q = float2(float(vid & 1) * 2.0 - 1.0, float(vid >> 1) * 2.0 - 1.0); float z2 = fract(z * 17.9);
     float3 re = normalize(float3(v.z + 0.0001, 0.0, -v.x)), ho = oben ? cross(v, re) : normalize(float3(0.0, 1.0, 0.0) - v * v.y * 0.75), o; float u = (float(art) + 0.015 + 0.97 * (q.x * 0.5 + 0.5)) / 10.0, reihe = oben ? 2.0 : z < 0.5 ? 0.0 : 1.0;
-    if (oben) { float ra = m.x * 0.53; o = mitte + re * (q.x * ra) + ho * (q.y * ra); a.ao = 1.0; } else { float2 S = float2(m.x / baumMass[art].x, m.y / baumMass[art].y) * max(baumMass[art].x, baumMass[art].y) * 0.51; o = fuss + re * (q.x * S.x * (z2 > 0.5 ? 1.0 : -1.0)) + ho * (m.y * 0.5 + q.y * S.y); a.ao = mix(mix(0.42, 0.10, dicht), 1.0, weich(-0.9 + 0.35 * dicht, 0.60, q.y)); }
-    a.uv = float2(u, (reihe + 0.997 - 0.994 * (q.y * 0.5 + 0.5)) / 3.0); a.n = normalize(re * (q.x * 0.85) + float3(0.0, 1.0, 0.0) * (q.y * 0.45 + 0.55) + v * 0.55); a.rel = o; a.f = baumton(t.f, art, z); a.pos = r.sicht * float4(o, 1.0); return a;
+    if (oben) { float ra = m.x * 0.53; o = mitte + re * (q.x * ra) + ho * (q.y * ra); } else { float2 S = float2(m.x / baumMass[art].x, m.y / baumMass[art].y) * max(baumMass[art].x, baumMass[art].y) * 0.51; o = fuss + re * (q.x * S.x * (z2 > 0.5 ? 1.0 : -1.0)) + ho * (m.y * 0.5 + q.y * S.y); ao = mix(mix(0.42, 0.10, dicht), 1.0, weich(-0.9 + 0.35 * dicht, 0.60, q.y)); }
+    a.uv = float2(u, (reihe + 0.997 - 0.994 * (q.y * 0.5 + 0.5)) / 3.0); float3 n = normalize(re * (q.x * 0.85) + float3(0.0, 1.0, 0.0) * (q.y * 0.45 + 0.55) + v * 0.55); float l = dot(n, r.licht.xyz), durch = pow(max(dot(normalize(o), r.licht.xyz), 0.0), 3.0) * 0.30;
+    a.licht = baumton(t.f, art, z) * (r.lichtFarbe.rgb * (max(l * 0.80 + 0.20, 0.0) * mix(0.55, 1.0, ao) + durch) + umlicht(r, n) * ao); a.nebel = dunstwert(r, o); a.pos = r.sicht * float4(o, 1.0); return a;
 }
-fragment float4 fs_fernbaum(FernAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> tBaum [[texture(0)]], depth2d_array<float> tSchatten [[texture(1)]]) {
+fragment float4 fs_fernbaum(FernAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> tBaum [[texture(0)]]) {
     float4 t = tBaum.sample(klemm, e.uv); float a = kante(t.a, 0.40); if (e.blende < 0.999) { a *= step(raster(e.pos.xy), e.blende); } if (a < 0.02) { discard_fragment(); }
-    float3 n = normalize(e.n); float l = dot(n, r.licht.xyz), d = length(e.rel), durch = pow(max(dot(e.rel / d, r.licht.xyz), 0.0), 3.0) * 0.30;
-    float3 c = t.rgb * e.f * (r.lichtFarbe.rgb * (max(l * 0.80 + 0.20, 0.0) * mix(0.55, 1.0, e.ao) + durch) + umlicht(r, n) * e.ao); return ausgabe(r, dunst(r, c, e.rel), a, e.pos.xy);
+    return ausgabe(r, t.rgb * e.licht * e.nebel.w + e.nebel.rgb, a, e.pos.xy);
 }
 struct NahI { float4 ort; float4 ton; };                 // Ort, Groesse; Farbe, Drehung
 struct FormEcke { packed_float3 p; char4 n; packed_float2 uv; uchar4 f; };
@@ -225,13 +236,19 @@ vertex SchattenAus vs_nahbaum_s(uint vid [[vertex_id]], uint iid [[instance_id]]
     FormEcke v = e[vid]; NahI i = in[iid]; float c = cos(i.ton.w), s = sin(i.ton.w); float3 p = float3(v.p) * i.ort.w; p = float3(p.x * c + p.z * s, p.y, p.z * c - p.x * s); float3 w = p + i.ort.xyz; SchattenAus a; a.pos = m * float4(w - r.kamera.xyz + wiege(p, w, r.kamera.w, r.baum.z) * float(v.f.w) / 255.0, 1.0); a.uv = float2(v.uv); a.a = 1.0; return a;
 }
 fragment void fs_blatt_s(SchattenAus e [[stage_in]], texture2d<float> t [[texture(0)]]) { if (t.sample(klemm, e.uv).a < 0.4) { discard_fragment(); } }
-fragment float4 fs_blatt(NahAus e [[stage_in]], bool vorn [[front_facing]], constant Rahmen& r [[buffer(0)]], texture2d<float> tZweig [[texture(0)]], depth2d_array<float> tSchatten [[texture(1)]]) {
-    float4 t = tZweig.sample(klemm, e.uv); float a = kante(t.a, 0.42), d = length(e.rel), g = raster(e.pos.xy);
+struct LaubAus { float4 pos [[position]]; float2 uv; float3 licht; float4 nebel; float sicht; };
+/// Laub: Licht und Schatten je Ecke. Viele Blaetter liegen hintereinander, darum bleibt fuer den Bildpunkt nur die Textur
+vertex LaubAus vs_laub(uint vid [[vertex_id]], uint iid [[instance_id]], constant Rahmen& r [[buffer(0)]], const device FormEcke* e [[buffer(1)]], const device NahI* in [[buffer(2)]], depth2d_array<float> tSchatten [[texture(0)]]) {
+    FormEcke q = e[vid]; NahI i = in[iid]; float c = cos(i.ton.w), s = sin(i.ton.w); float3 p = float3(q.p) * i.ort.w, n = float3(float(q.n.x), float(q.n.y), float(q.n.z)) / 127.0; p = float3(p.x * c + p.z * s, p.y, p.z * c - p.x * s); n = normalize(float3(n.x * c + n.z * s, n.y, n.z * c - n.x * s));
+    float3 w = p + i.ort.xyz, rel = w - r.kamera.xyz + wiege(p, w, r.kamera.w, r.baum.z), l = r.licht.xyz; LaubAus a; a.pos = r.sicht * float4(rel, 1.0); a.uv = float2(q.uv); float d = length(rel); float3 v = rel / max(d, 0.01);
     // Sicht auf den Vogel frei halten: Laub zwischen Kamera und Vogel loest sich auf
-    float3 v = e.rel / d; float dv = length(r.vogel.xyz), ab = length(cross(v, r.vogel.xyz)); if (d < dv + 0.2) { a *= step(g, weich(0.16, 0.50, ab / max(0.4, dv) * 2.2) + weich(dv - 0.6, dv + 0.1, d)); } a *= step(g, weich(0.5, 1.6, d)) * step(g, e.blende); if (a < 0.02) { discard_fragment(); }
-    float3 n = normalize(e.n), l = r.licht.xyz; float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy), nl = dot(n, l), gegen = pow(max(dot(v, l), 0.0), 2.0);
-    float3 c = t.rgb * e.f; float3 k = c * (r.lichtFarbe.rgb * sch * (max(nl, 0.0) * 0.85 + 0.15) + umlicht(r, n) * 0.85) + c * float3(1.15, 1.25, 0.45) * r.lichtFarbe.rgb * sch * (0.22 * max(-nl, 0.0) + 0.35 * gegen); k += r.lichtFarbe.rgb * sch * pow(max(dot(n, normalize(l - v)), 0.0), 24.0) * 0.10;
-    return ausgabe(r, dunst(r, k, e.rel), a, e.pos.xy);
+    float dv = length(r.vogel.xyz), ab = length(cross(v, r.vogel.xyz)); a.sicht = weich(0.5, 1.6, d) * (1.0 - weich(r.baum.x - r.baum.y, r.baum.x, length(i.ort.xz - r.kamera.xz))); if (d < dv + 0.2) { a.sicht *= min(1.0, weich(0.16, 0.50, ab / max(0.4, dv) * 2.2) + weich(dv - 0.6, dv + 0.1, d)); }
+    float sch = schattenecke(r, tSchatten, rel, n), nl = dot(n, l), gegen = max(dot(v, l), 0.0); gegen *= gegen; float3 f = float3(float(q.f.x), float(q.f.y), float(q.f.z)) / 255.0 * 2.0 * i.ton.rgb;
+    a.licht = f * (r.lichtFarbe.rgb * sch * (max(nl, 0.0) * 0.85 + 0.15) + umlicht(r, n) * 0.85 + float3(1.15, 1.25, 0.45) * r.lichtFarbe.rgb * sch * (0.22 * max(-nl, 0.0) + 0.35 * gegen)); a.nebel = dunstwert(r, rel); a.nebel.rgb += r.lichtFarbe.rgb * sch * pow(max(dot(n, normalize(l - v)), 0.0), 24.0) * 0.05; return a;
+}
+fragment float4 fs_blatt(LaubAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> tZweig [[texture(0)]]) {
+    float4 t = tZweig.sample(klemm, e.uv); float a = kante(t.a, 0.42); if (e.sicht < 0.999) { a *= step(raster(e.pos.xy), e.sicht); } if (a < 0.02) { discard_fragment(); }
+    return ausgabe(r, t.rgb * e.licht * e.nebel.w + e.nebel.rgb, a, e.pos.xy);
 }
 fragment float4 fs_rinde(NahAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> tRinde [[texture(0)]], depth2d_array<float> tSchatten [[texture(1)]]) {
     float d = length(e.rel); if (raster(e.pos.xy) > e.blende || d < 0.4) { discard_fragment(); } float3 t = tRinde.sample(kachel, e.uv).rgb, n = normalize(e.n); n = d < 30.0 ? relief(e.rel, n, hell(t), 0.03) : n; float3 wp = e.rel + r.kamera.xyz; float moos = weich(0.55, 0.8, rausch(wp.xz * 3.0 + wp.y * 0.8)) * weich(0.2, 0.9, n.y * 0.5 + 0.5);
@@ -240,11 +257,11 @@ fragment float4 fs_rinde(NahAus e [[stage_in]], constant Rahmen& r [[buffer(0)]]
 
 // MARK: Gras. Jedes Bueschel entsteht auf der Grafikkarte aus seiner Nummer: nichts wird geladen, nichts ploppt auf
 struct GrasRing { float kachel, weite, zahl, gross, breit, hochGrenze, saat, x; };
-struct GrasAus { float4 pos [[position]]; float3 rel; float2 uv; float3 f; float h; };
+struct GrasAus { float4 pos [[position]]; float2 uv; float3 licht; float4 nebel; float sicht; };
 static float zufall(thread uint& s) { s = s * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28) + 4)) ^ s) * 277803737u; w = (w >> 22) ^ w; return float(w) / 4294967296.0; }
-vertex GrasAus vs_gras(uint vid [[vertex_id]], uint iid [[instance_id]], constant Rahmen& r [[buffer(0)]], constant GrasRing& g [[buffer(1)]], const device float2* orte [[buffer(2)]], texture2d<ushort> th [[texture(0)]], texture2d<uint> tArt [[texture(1)]], texture2d<float> tWuchs [[texture(2)]], texture2d<float> tLuft [[texture(3)]], texture2d<float> tNah [[texture(4)]], texture2d<float> tBahn [[texture(5)]]) {
+vertex GrasAus vs_gras(uint vid [[vertex_id]], uint iid [[instance_id]], constant Rahmen& r [[buffer(0)]], constant GrasRing& g [[buffer(1)]], const device float2* orte [[buffer(2)]], texture2d<ushort> th [[texture(0)]], texture2d<uint> tArt [[texture(1)]], texture2d<float> tWuchs [[texture(2)]], texture2d<float> tLuft [[texture(3)]], texture2d<float> tNah [[texture(4)]], texture2d<float> tBahn [[texture(5)]], depth2d_array<float> tSchatten [[texture(6)]]) {
     uint zahl = uint(g.zahl), kz = iid / zahl, i = iid % zahl; float2 ko = orte[kz]; uint s = uint(ko.x / g.kachel + 4096.0) * 73856093u ^ uint(ko.y / g.kachel + 4096.0) * 19349663u ^ (i * 83492791u + uint(g.saat)); zufall(s);
-    float2 p = ko + float2(zufall(s), zufall(s)) * g.kachel; float z = zufall(s), z2 = zufall(s), w = zufall(s) * 6.283, z3 = zufall(s), rang = (float(i) + 0.5) / g.zahl; GrasAus a; a.pos = float4(9.0, 9.0, 9.0, 1.0); a.rel = float3(0.0); a.uv = float2(0.0); a.f = float3(0.0); a.h = 0.0;
+    float2 p = ko + float2(zufall(s), zufall(s)) * g.kachel; float z = zufall(s), z2 = zufall(s), w = zufall(s) * 6.283, z3 = zufall(s), rang = (float(i) + 0.5) / g.zahl; GrasAus a; a.pos = float4(9.0, 9.0, 9.0, 1.0); a.uv = float2(0.0); a.licht = float3(0.0); a.nebel = float4(0.0); a.sicht = 1.0;
     float2 kp = float2(r.kamera.x, -r.kamera.z); float d = length(p - kp), da = weich(1.0 - rang * 0.55, 0.80 - rang * 0.55, d / g.weite) * r.baum.w; if (rang > r.baum.w || da < 0.03 || p.x < 4.0 || p.y < 4.0 || p.x > 10992.0 || p.y > 7992.0) { return a; }
     float2 pv = clamp(p + (float2(zufall(s), zufall(s)) - 0.5) * 5.0, float2(4.0), float2(10990.0, 7990.0)); uint b = tArt.read(uint2(uint(pv.x / 4.0), uint(pv.y / 4.0))).r; float wuchs = tWuchs.sample(klemm, float2(p.x / 11000.0, 1.0 - p.y / 8000.0), level(0.0)).r; float2 uv = float2(p.x / 11000.0, 1.0 - p.y / 8000.0), un = float2((p.x - 4400.0) / 2800.0, (5000.0 - p.y) / 2400.0);
     float3 f = tLuft.sample(karte, uv, level(2.0)).rgb; if (min(min(un.x, 1.0 - un.x), min(un.y, 1.0 - un.y)) > 0.02) { f = tNah.sample(klemm, un, level(2.0)).rgb; }
@@ -259,12 +276,12 @@ vertex GrasAus vs_gras(uint vid [[vertex_id]], uint iid [[instance_id]], constan
     float zt = r.kamera.w, wi = (sin(zt * 1.5 + o.x * 0.35 + o.z * 0.22) * 0.6 + sin(zt * 3.7 + o.x * 1.9 + o.z * 1.3) * 0.25) * r.baum.z; float3 bi = float3(wi * 0.10 + (z - 0.5) * 0.3, 0.0, -wi * 0.065 + (z2 - 0.5) * 0.3) * hh;
     // Fluegelwind drueckt das Gras unter dem Vogel zur Seite
     float3 zv = o - r.kamera.xyz - r.vogel.xyz; float dv = length(zv); if (r.vogel.w > 0.01 && dv < 3.0) { bi += normalize(float3(zv.x, 0.0, zv.z) + 0.001) * hh * 0.9 * r.vogel.w * weich(3.0, 0.5, dv); hh *= 1.0 - 0.45 * r.vogel.w * weich(3.0, 0.5, dv); }
-    o += (float3(0.0, hh, 0.0) + bi) * q.y; a.h = q.y; a.f = t; a.uv = float2(u, re + 0.497 - 0.494 * q.y); a.rel = o - r.kamera.xyz; a.pos = r.sicht * float4(a.rel, 1.0); return a;
+    o += (float3(0.0, hh, 0.0) + bi) * q.y; a.uv = float2(u, re + 0.497 - 0.494 * q.y); float3 rel = o - r.kamera.xyz, n = float3(0.0, 1.0, 0.0); a.pos = r.sicht * float4(rel, 1.0); float dk = length(rel); a.sicht = weich(0.35, 1.0, dk);
+    float sch = schattenecke(r, tSchatten, rel, n), gegen = pow(max(dot(rel / dk, r.licht.xyz), 0.0), 3.0) * q.y; a.licht = t * mix(0.80, 1.16, q.y) * (r.lichtFarbe.rgb * sch * (max(r.licht.y, 0.0) * 0.95 + gegen * 0.8) + umlicht(r, n) * mix(0.65, 1.0, q.y)); a.nebel = dunstwert(r, rel); return a;
 }
-fragment float4 fs_gras(GrasAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> tGras [[texture(0)]], depth2d_array<float> tSchatten [[texture(1)]]) {
-    float4 t = tGras.sample(klemm, e.uv); float d = length(e.rel), a = kante(t.a, 0.36) * step(raster(e.pos.xy), weich(0.35, 1.0, d)); if (a < 0.02) { discard_fragment(); }
-    float3 n = float3(0.0, 1.0, 0.0), v = e.rel / d, c = t.rgb * e.f * mix(0.80, 1.16, e.h); float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy), gegen = pow(max(dot(v, r.licht.xyz), 0.0), 3.0) * e.h;
-    return ausgabe(r, dunst(r, c * (r.lichtFarbe.rgb * sch * (max(r.licht.y, 0.0) * 0.95 + gegen * 0.8) + umlicht(r, n) * mix(0.65, 1.0, e.h)), e.rel), a, e.pos.xy);
+fragment float4 fs_gras(GrasAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> tGras [[texture(0)]]) {
+    float4 t = tGras.sample(klemm, e.uv); float a = kante(t.a, 0.36); if (e.sicht < 0.999) { a *= step(raster(e.pos.xy), e.sicht); } if (a < 0.02) { discard_fragment(); }
+    return ausgabe(r, t.rgb * e.licht * e.nebel.w + e.nebel.rgb, a, e.pos.xy);
 }
 
 // MARK: Zaeune, Masten, Leitungen, Laternen. n.w: 0 Holz, 1 Draht, 2 Gitter, 3 Laterne

@@ -35,7 +35,7 @@ final class Spiel {
     private(set) var sitzt: Sitz.Ort = .boden
 
     init(welt: Welt, art: Art = .alle[0], weiden: [Weide] = []) {
-        self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden); beute = Set(art.beute)
+        self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden, uhu: art.id == "uhu"); beute = Set(art.beute)
         // Fischjaeger starten am Wasser, alle anderen ueber den Wiesen suedwestlich von Brenig
         let wasser = art.beute.first == .fisch, x: Float = wasser ? 9430 : 5150, n: Float = wasser ? 5760 : 3250
         flug = Flug(pos: V3(x, welt.hoehe(x, n) + (art.nachtaktiv ? 34 : 70), -n), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh
@@ -78,7 +78,7 @@ final class Spiel {
             if L < w * (t.gesehen >= 1 ? 1.5 : 1), vor > (t.gesehen >= 1 ? -0.6 : rund) { natur.tiere[i].gesehen = min(1, t.gesehen + dt * (0.8 + 2.6 * (1 - L / (w * 1.5)))); natur.tiere[i].blind = 0 }
             else { natur.tiere[i].blind += dt; if natur.tiere[i].blind > (i == fokus ? 5 : 2.5) { natur.tiere[i].gesehen = max(0, t.gesehen - dt * 1.5) } }
         }
-        if let f = fokus, natur.tiere[f].gesehen < 0.3 || !natur.tiere[f].aktiv { let t = natur.tiere[f]; fokus = nil; if t.tun == .imBau { melde(t.art == .wespe ? "Hier ist die Wespe im Boden verschwunden – da muss das Nest sein" : "\(Tierdaten.alle[t.art]!.name) ist verschwunden") } }
+        if let f = fokus, natur.tiere[f].gesehen < 0.3 || !natur.tiere[f].aktiv { let t = natur.tiere[f]; fokus = nil; if t.tun == .imBau { melde(t.art == .wespe ? "Hier ist die Wespe im Boden verschwunden – da muss das Nest sein" : "\(t.name) ist verschwunden") } }
     }
     private func rang(_ i: Int) -> Float { let d = natur.tiere[i].ort - flug.pos, h = V3(d.x, 0, d.z), e = abs(winkel(atan2(h.x, -h.z) - flug.kurs)), wunsch = Float(art.beute.firstIndex(of: natur.tiere[i].art) ?? 9); return laenge(d) * (1 + e * 1.2) * (1 + 0.14 * wunsch) }
     var entdeckt: [Int] { let arten = beutearten.union(beute.contains(.wespennest) ? [.wespe] : []); return natur.tiere.indices.filter { natur.tiere[$0].gesehen >= 1 && natur.tiere[$0].aktiv && arten.contains(natur.tiere[$0].art) && natur.tiere[$0].tun != .gefangen && natur.tiere[$0].tun != .hasst } }
@@ -126,14 +126,14 @@ final class Spiel {
         }
         if abs(flug.quer) > 1.0 { p -= 0.08 }
         if wuerfel.f(0, 1) > p { zugSperre = 1.1; flug.hochziehen(); melde("Knapp daneben"); if d.fliegt > 0 { natur.scheuche(i, flug.pos) } else if t.tun != .flieht, !Tierdaten.still.contains(t.art) { natur.tiere[i].tun = .flieht; natur.tiere[i].zeit = 4 }; return }
-        if Tierdaten.stoff.contains(t.art) { fokus = nil; natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; ereignis += 1; flug.hochziehen(); melde("\(d.name) gegriffen – bring ihn zum Nest".replacingOccurrences(of: "ihn", with: t.art == .halm || t.art == .fetzen ? "sie" : "ihn")); return }
+        if Tierdaten.stoff.contains(t.art) { fokus = nil; natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; ereignis += 1; flug.hochziehen(); melde("\(t.name) gegriffen – bring ihn zum Nest".replacingOccurrences(of: "ihn", with: t.art == .halm || t.art == .fetzen ? "sie" : "ihn")); return }
         gefangen += 1; ereignis += 1; fokus = nil; if art.stossart == .sprint, steuer.stoss || flug.v > art.vReise * 1.1 { sprintFang = true }
-        natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; fressZeit = 2.4 + min(5, d.kg * 5)
-        let boden = t.y < welt.hoehe(t.x, t.n) + 0.6, leicht = d.kg <= art.traglast && !Tierdaten.still.contains(t.art)
-        if d.kg < 0.007 { energie = min(1, energie + 0.04); getragen = nil; natur.neu(i, flug.pos); melde("\(d.name) im Flug gefressen"); flug.hochziehen(); return }
-        if leicht { flug.hochziehen(); melde("\(d.name) gefangen! " + (gefangen == 1 ? "Lande, um zu fressen, oder bring sie dem Partner" : "")) }
-        else if boden { flug.lage = .boden; flug.pos.y = welt.hoehe(flug.pos.x, -flug.pos.z) + art.steh + 0.01; flug.v = 0; flug.gamma = 0; graben = 0; melde(t.art == .wespennest ? "Du gräbst das Wespennest aus. Dein dichtes Gesichtsgefieder schützt dich vor den Stichen" : t.art == .aas ? "Aas gefunden" : d.kg > art.traglast ? "\(d.name) geschlagen – zu schwer zum Tragen, du frisst hier" : "\(d.name) gefangen") }
-        else { flug.hochziehen(); flug.gamma = -0.25; flug.start = 0; melde("\(d.name) gefangen – schwere Beute, lande bald") }
+        natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; fressZeit = 2.4 + min(5, t.kg * 5)
+        let boden = t.y < welt.hoehe(t.x, t.n) + 0.6, leicht = t.kg <= art.traglast && !Tierdaten.still.contains(t.art)
+        if t.kg < 0.007 { energie = min(1, energie + 0.04); getragen = nil; natur.neu(i, flug.pos); melde("\(t.name) im Flug gefressen"); flug.hochziehen(); return }
+        if leicht { flug.hochziehen(); melde("\(t.name) gefangen! " + (gefangen == 1 ? "Lande, um zu fressen, oder bring sie dem Partner" : "")) }
+        else if boden { flug.lage = .boden; flug.pos.y = welt.hoehe(flug.pos.x, -flug.pos.z) + art.steh + 0.01; flug.v = 0; flug.gamma = 0; graben = 0; melde(t.art == .wespennest ? "Du gräbst das Wespennest aus. Dein dichtes Gesichtsgefieder schützt dich vor den Stichen" : t.art == .aas ? "Aas gefunden" : t.kg > art.traglast ? "\(t.name) geschlagen – zu schwer zum Tragen, du frisst hier" : "\(t.name) gefangen") }
+        else { flug.hochziehen(); flug.gamma = -0.25; flug.start = 0; melde("\(t.name) gefangen – schwere Beute, lande bald") }
     }
     private func fressen(_ dt: Float) {
         guard let i = getragen else { tragZeit = 0; return }
@@ -144,7 +144,7 @@ final class Spiel {
         if natur.tiere[i].art == .wespennest { graben += dt / 13; natur.tiere[i].schlag = graben; if graben >= 1 { graben = 0; energie = min(1, energie + 0.22); natur.tiere[i].art = .wabe; natur.tiere[i].schlag = 0; fressZeit = 9; ereignis += 1; melde("Waben voller Larven! Friss hier oder flieg mit der Wabe zu deinem Partner") }; return }
         if balz.wartetAufBeute(self) { return }
         fressZeit -= dt
-        if fressZeit < 0 { let d = Tierdaten.alle[natur.tiere[i].art]!; energie = min(1, energie + max(0.05, min(0.85, d.kg / (0.19 * pow(art.masse, 0.7))))); getragen = nil; natur.neu(i, flug.pos); melde(energie > 0.95 ? "Satt" : "Gefressen – Energie aufgefüllt") }
+        if fressZeit < 0 { let d = natur.tiere[i]; energie = min(1, energie + max(0.05, min(0.85, d.kg / (0.19 * pow(art.masse, 0.7))))); getragen = nil; natur.neu(i, flug.pos); melde(energie > 0.95 ? "Satt" : "Gefressen – Energie aufgefüllt") }
     }
 
     // MARK: Landen und Abheben

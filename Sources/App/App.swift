@@ -102,19 +102,27 @@ struct Startbild: View {
 struct Knopf: View {
     let t: String, bild: String, an: Bool; var farbe: Color = .white; let halten: (Bool) -> Void; @State private var unten = false; @ObservedObject private var e = Einstellungen.da
     var body: some View {
-        let g = e.w.gross
+        let g = e.w.gross * e.groesse(t)
         VStack(spacing: 3) { Image(systemName: bild).font(.system(size: 22 * g, weight: .medium)); Text(t).font(.system(size: 11 * g, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4) }.frame(width: 78 * g, height: 78 * g).background(.black.opacity(unten || an ? 0.62 : 0.34), in: Circle()).overlay(Circle().stroke(farbe.opacity(unten || an ? 0.95 : 0.40), lineWidth: 1.5)).foregroundStyle(farbe)
-            .contentShape(Circle()).gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !unten { unten = true; halten(true) } }.onEnded { _ in unten = false; halten(false) }).opacity(e.w.deckung).versetzbar(t)
+            .contentShape(Circle()).gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !unten { unten = true; halten(true) } }.onEnded { _ in unten = false; halten(false) }).opacity(e.w.deckung).versetzbar(t, skaliert: false)
     }
 }
 struct Stick: View {
     let aendere: (CGSize) -> Void; @State private var v = CGSize.zero; @ObservedObject private var e = Einstellungen.da
     @State private var mitte: CGPoint? = nil
+    private func ziehe(_ d: DragGesture.Value, _ weg: CGFloat) {
+        if mitte == nil { mitte = d.startLocation }; var x = (d.location.x - d.startLocation.x) / weg, y = (d.location.y - d.startLocation.y) / weg; let l = sqrt(x * x + y * y); if l > 1 { x /= l; y /= l }; v = CGSize(width: x, height: y); aendere(v)
+    }
     var body: some View {
         GeometryReader { g in
-            let o = e.ort("stick", UIScreen.main.bounds.height), ruhe = CGPoint(x: 130 + o.width, y: g.size.height - 125 + o.height), m = mitte ?? ruhe
-            ZStack { Color.white.opacity(0.001); Circle().stroke(.white.opacity(0.30), lineWidth: 1.5).background(Circle().fill(.black.opacity(0.16))).frame(width: 136, height: 136).position(m); Circle().fill(.white.opacity(0.72)).frame(width: 50, height: 50).position(x: m.x + v.width * 62, y: m.y + v.height * 62); if e.bearbeiten { Color.clear.frame(width: 136, height: 136).versetzbar("stick").position(x: 130, y: g.size.height - 125) } }.opacity(e.w.deckung)
-                .gesture(DragGesture(minimumDistance: 0).onChanged { d in if mitte == nil { mitte = d.startLocation }; var x = (d.location.x - d.startLocation.x) / 62, y = (d.location.y - d.startLocation.y) / 62; let l = sqrt(x * x + y * y); if l > 1 { x /= l; y /= l }; v = CGSize(width: x, height: y); aendere(v) }.onEnded { _ in v = .zero; mitte = nil; aendere(.zero) }, including: e.bearbeiten ? .subviews : .all)
+            let k = CGFloat(e.groesse("stick")), o = e.ort("stick", UIScreen.main.bounds.height), ruhe = CGPoint(x: 130 + o.width, y: g.size.height - 125 + o.height), m = mitte ?? ruhe, weg = 62 * k
+            ZStack {
+                Color.white.opacity(0.001)
+                Circle().stroke(.white.opacity(0.30), lineWidth: 1.5).background(Circle().fill(.black.opacity(0.16))).frame(width: 136 * k, height: 136 * k).position(m)
+                Circle().fill(.white.opacity(0.72)).frame(width: 50 * k, height: 50 * k).position(x: m.x + v.width * weg, y: m.y + v.height * weg)
+                if e.bearbeiten { Color.clear.frame(width: 136 * k, height: 136 * k).versetzbar("stick", skaliert: false).position(x: 130, y: g.size.height - 125) }
+            }.opacity(e.w.deckung)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { ziehe($0, weg) }.onEnded { _ in v = .zero; mitte = nil; aendere(.zero) }, including: e.bearbeiten ? .subviews : .all)
         }
     }
 }
@@ -127,7 +135,8 @@ struct Anzeige: View {
         let h = s.stand
         ZStack {
             // Rechte Haelfte: Beute oder Landeplatz antippen. Linke Haelfte: Stick
-            Color.white.opacity(0.001).onTapGesture(coordinateSpace: .global) { s.tippe($0) }.allowsHitTesting(!e.bearbeiten)
+            Color.white.opacity(0.001).onTapGesture(coordinateSpace: .global) { s.tippe($0) }
+                .simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onChanged { d in if e.w.umschauen { s.umschauen(d.translation, e.w.schau) } }.onEnded { _ in s.umschauenEnde() }).allowsHitTesting(!e.bearbeiten)
             HStack(spacing: 0) { Stick { v in let f = { (a: CGFloat) -> Float in let x = Float(a); return abs(x) < 0.06 ? 0 : x * abs(x) * 0.45 + x * 0.55 }; let k = Float(e.w.stick); s.steuer.x = max(-1, min(1, f(v.width) * k)); s.steuer.y = max(-1, min(1, f(-v.height) * k * (e.w.umgekehrt ? -1 : 1))) }.frame(width: 360); Color.clear.allowsHitTesting(false) }
             VStack {
                 HStack(alignment: .top) {
@@ -140,7 +149,7 @@ struct Anzeige: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
                         HStack(spacing: 12) {
-                            HStack(spacing: 6) { Image(systemName: h.licht > 0.6 ? "sun.max.fill" : h.licht > 0.02 ? "sun.horizon.fill" : "moon.stars.fill").foregroundStyle(h.licht > 0.02 ? .yellow : .white); Text(h.uhr).monospacedDigit().fontWeight(.semibold); Text(h.tageszeit).foregroundStyle(.secondary); if h.raffung > 1 { Image(systemName: "forward.fill").foregroundStyle(.orange) } }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.35), in: Capsule())
+                            HStack(spacing: 6) { Image(systemName: h.licht > 0.6 ? "sun.max.fill" : h.licht > 0.02 ? "sun.horizon.fill" : "moon.stars.fill").foregroundStyle(h.licht > 0.02 ? .yellow : .white); Text(h.uhr).monospacedDigit().fontWeight(.semibold); Text(h.tageszeit).foregroundStyle(.secondary); if h.raffung > 1 { Image(systemName: "forward.fill").foregroundStyle(.orange) } }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.35), in: Capsule()).versetzbar("uhr").allowsHitTesting(e.bearbeiten)
                             Button { pause = true; s.pause = true } label: { Image(systemName: "pause.fill").padding(12).background(.black.opacity(0.35), in: Circle()) }
                         }
                         if e.w.ziele || e.bearbeiten { VStack(alignment: .trailing, spacing: 4) { ForEach(Array(h.ziele.enumerated()), id: \.offset) { _, z in HStack(spacing: 6) { Text(z.titel); if !z.fertig { Text(z.stand).foregroundStyle(.secondary) }; Image(systemName: z.fertig ? "checkmark.circle.fill" : "circle").foregroundStyle(z.fertig ? .green : .white.opacity(0.5)) }.font(.caption) } }.padding(8).background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10)).versetzbar("ziele").allowsHitTesting(e.bearbeiten) }
@@ -203,7 +212,8 @@ struct Pausenbild: View {
                 Text("Pause").font(.system(size: 34, weight: .semibold, design: .serif))
                 VStack(alignment: .leading, spacing: 8) {
                     zeile("l.joystick", "Stick: lenken, steigen, sinken. Auf dem Ansitz drehst du damit den Blick."); zeile("hare", "Jagen: flieg die Beute selbst an. Kommst du nah genug heran, greifen die Fänge von allein zu."); zeile("arrow.down.to.line", "Landen: der grüne Ring zeigt, wo du landest. Du kannst auch jeden Ast, Balken, Turmsims, jedes Dach und jede Wiese antippen.")
-                    zeile("scope", "Blick: markiert Beute und hält sie im Auge. Lenken musst du selbst."); zeile("music.note", "Ruf: das Weibchen antwortet aus seinem Revier, dann steht es als gelber Punkt auf der Karte. Die Balz dauert drei Tage.")
+                    if s.artId == "wespenbussard" { zeile("ant", "Wespen: folge einer heimfliegenden Wespe, dann findest du ihr Nest im Boden. Lande darauf, um es auszugraben.") }
+                zeile("scope", "Blick: markiert Beute und hält sie im Auge. Lenken musst du selbst."); zeile("arrow.left.and.right", "Umschauen: wisch mit dem rechten Daumen über den Bildschirm."); zeile("leaf", "Nest: setz dich auf einen guten Platz und drück „Brutplatz“. Dann Äste im Baum abbrechen oder Fallholz greifen und damit am Nest landen."); zeile("music.note", "Ruf: das Weibchen antwortet aus seinem Revier, dann steht es als gelber Punkt auf der Karte. Die Balz dauert drei Tage.")
                 }.font(.subheadline).frame(width: 560, alignment: .leading)
                 Text("Gerade: \(s.stand.bildrate) Bilder pro Sekunde · Grafik \(s.stand.grafik, specifier: "%.1f") ms · Rechnen \(s.stand.rechnen, specifier: "%.1f") ms · Schärfe \(s.stand.schaerfe) %").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                 HStack(spacing: 16) { Button("Anderer Vogel", action: wahl).buttonStyle(.bordered); Button("Einstellungen", action: einstellen).buttonStyle(.bordered); Button("Weiterfliegen", action: weiter).buttonStyle(.borderedProminent) }

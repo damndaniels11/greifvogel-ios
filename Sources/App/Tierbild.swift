@@ -6,6 +6,13 @@ import simd
 final class Tiergestalt {
     private struct TierEcke { var x: Int16, y: Int16, z: Int16, nx: Int8, nz: Int8 }
     let name: String; private(set) var clips: [(erstes: Int, zahl: Int)] = []; let ecken: MTLBuffer, uv: MTLBuffer, farbe: MTLBuffer, folge: MTLBuffer, zahl: Int, eckZahl: Int, massstab: Float, tafel: MTLTexture
+    /// Vereinfachte Form fuer die Ferne: dieselben Ecken, nur wenige davon
+    let folgeFern: MTLBuffer, zahlFern: Int, gross: Float
+    private static func grob(_ p: [V3], _ i: [UInt32]) -> ([UInt32], Float) {
+        var lo = V3(repeating: 1e9), hi = V3(repeating: -1e9); for q in p { lo = pointwiseMin(lo, q); hi = pointwiseMax(hi, q) }; let L = max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z); if i.count < 1500 { return (i, L) }; let c = L / 26; var fach: [SIMD3<Int32>: UInt32] = [:], steht = [UInt32](repeating: 0, count: p.count)
+        for (k, q) in p.enumerated() { let f = (q - lo) / c, s = SIMD3<Int32>(Int32(f.x), Int32(f.y), Int32(f.z)); if let a = fach[s] { steht[k] = a } else { fach[s] = UInt32(k); steht[k] = UInt32(k) } }
+        var r: [UInt32] = [], k = 0; while k < i.count { let a = steht[Int(i[k])], b = steht[Int(i[k + 1])], d = steht[Int(i[k + 2])]; if a != b, b != d, a != d { r += [a, b, d] }; k += 3 }; return (r, L)
+    }
     private static var weiss: MTLTexture = { let w = [UInt8](repeating: 255, count: 64); return w.withUnsafeBytes { Grafik.textur($0.baseAddress!, 4, 4, .rgba8Unorm_srgb, 4) } }()
     private static func lege(_ a: [Float]) -> MTLBuffer { let b = Grafik.puffer(a.count * 4); a.withUnsafeBytes { b.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }; return b }
     private static func okta(_ n: V3) -> (Int8, Int8) { let s = abs(n.x) + abs(n.y) + abs(n.z) + 1e-9; var x = n.x / s, z = n.z / s; if n.y < 0 { let a = x, b = z; x = (1 - abs(b)) * (a >= 0 ? 1 : -1); z = (1 - abs(a)) * (b >= 0 ? 1 : -1) }; return (Int8(klemme(x * 127, -127, 127)), Int8(klemme(z * 127, -127, 127))) }
@@ -13,17 +20,19 @@ final class Tiergestalt {
         func text(_ l: inout Leser) -> String { let n = l.u32(), b = l.feld(UInt8.self, 24); return String(decoding: b[0..<n], as: UTF8.self) }
         name = text(&l); let tex = text(&l), nv = l.u32(), ni = l.u32(), nc = l.u32(), sk = l.feld(Float.self, 1)[0], bilder = (0..<nc).map { _ in l.u32() }, idx = l.feld(UInt32.self, ni), weld = l.feld(UInt32.self, nv); var u = l.feld(Float.self, nv * 2); let col = l.feld(Float.self, nv * 3); for k in 0..<nv { u[k * 2 + 1] = 1 - u[k * 2 + 1] }
         eckZahl = nv; zahl = ni; massstab = sk; uv = Tiergestalt.lege(u); farbe = Tiergestalt.lege(col); folge = Grafik.folge(idx); tafel = tex.isEmpty ? Tiergestalt.weiss : Grafik.bild("t_" + tex); let alle = bilder.reduce(0, +), nw = Int(weld.max() ?? 0) + 1; ecken = Grafik.puffer(alle * nv * 8); let e = ecken.contents().bindMemory(to: TierEcke.self, capacity: alle * nv); var b0 = 0
+        var fern: [UInt32] = idx, L: Float = 1
         for n in bilder { clips.append((b0, n)); for _ in 0..<n {
-            let q = l.feld(Int16.self, nv * 3); var nn = [V3](repeating: V3(0, 0, 0), count: nw), t = 0; func p(_ i: Int) -> V3 { V3(Float(q[i * 3]), Float(q[i * 3 + 1]), Float(q[i * 3 + 2])) * sk }
+            let q = l.feld(Int16.self, nv * 3); if b0 == 0 { (fern, L) = Tiergestalt.grob((0..<nv).map { V3(Float(q[$0 * 3]), Float(q[$0 * 3 + 1]), Float(q[$0 * 3 + 2])) * sk }, idx) }; var nn = [V3](repeating: V3(0, 0, 0), count: nw), t = 0; func p(_ i: Int) -> V3 { V3(Float(q[i * 3]), Float(q[i * 3 + 1]), Float(q[i * 3 + 2])) * sk }
             while t < ni { let a = Int(idx[t]), b = Int(idx[t + 1]), d = Int(idx[t + 2]), pa = p(a), m = simd_cross(p(b) - pa, p(d) - pa); nn[Int(weld[a])] += m; nn[Int(weld[b])] += m; nn[Int(weld[d])] += m; t += 3 }
             for k in 0..<nv { let (x, z) = Tiergestalt.okta(norm(nn[Int(weld[k])])); e[b0 * nv + k] = TierEcke(x: q[k * 3], y: q[k * 3 + 1], z: q[k * 3 + 2], nx: x, nz: z) }; b0 += 1
         } }
+        folgeFern = Grafik.folge(fern); zahlFern = fern.count; gross = L
     }
     /// Starre Gestalt aus einem Netz
     init(_ n: String, _ m: Netz, tafel t: MTLTexture? = nil) {
         name = n; eckZahl = m.p.count; zahl = m.i.count; let r = m.p.map { max(abs($0.x), abs($0.y), abs($0.z)) }.max() ?? 1; massstab = r / 32000; clips = [(0, 1)]; ecken = Grafik.puffer(m.p.count * 8); let e = ecken.contents().bindMemory(to: TierEcke.self, capacity: m.p.count)
         for k in m.p.indices { let p = m.p[k] / massstab, (x, z) = Tiergestalt.okta(norm(m.n[k])); e[k] = TierEcke(x: Int16(p.x), y: Int16(p.y), z: Int16(p.z), nx: x, nz: z) }
-        uv = Tiergestalt.lege(m.uv.flatMap { [$0.x, $0.y] }); farbe = Tiergestalt.lege(m.f.flatMap { [$0.x, $0.y, $0.z] }); folge = Grafik.folge(m.i); tafel = t ?? Tiergestalt.weiss
+        uv = Tiergestalt.lege(m.uv.flatMap { [$0.x, $0.y] }); farbe = Tiergestalt.lege(m.f.flatMap { [$0.x, $0.y, $0.z] }); folge = Grafik.folge(m.i); tafel = t ?? Tiergestalt.weiss; let g = Tiergestalt.grob(m.p, m.i); folgeFern = Grafik.folge(g.0); zahlFern = g.0.count; gross = g.1
     }
     /// Zwei Bilder und ihr Mischungsanteil zu einer Zeit in Umlaeufen
     func lage(_ c: Int, _ t: Float) -> (Int, Int, Float) { let (e, n) = clips[min(c, clips.count - 1)]; if n < 2 { return (e, e, 0) }; let f = (t - t.rounded(.down)) * Float(n), i = Int(f) % n; return (e + i, e + (i + 1) % n, f - f.rounded(.down)) }
@@ -33,7 +42,7 @@ final class Tiergestalt {
 final class Tierdarsteller: Zeichenbar {
     private struct TierI { var m: simd_float4x4, ton: SIMD4<Float>, mix: SIMD4<Float> }
     private struct Eintrag { var ort: V3, lage: simd_quatf, gross: Float, bild: (Int, Int, Float), ton: SIMD4<Float> }
-    private var gestalt: [String: Tiergestalt] = [:], eigenbau: [TierArt: Tiergestalt] = [:], greife: [Int: Vogel] = [:], bild = 0, liste: [String: [Eintrag]] = [:], fertig: [(g: Tiergestalt, b: MTLBuffer, o: Int, n: Int, nah: Float)] = []
+    private var gestalt: [String: Tiergestalt] = [:], eigenbau: [TierArt: Tiergestalt] = [:], greife: [Int: Vogel] = [:], bild = 0, liste: [String: [Eintrag]] = [:], fertig: [(g: Tiergestalt, b: MTLBuffer, o: Int, n: Int, nah: Float, fern: Bool)] = []
     /// Die Greife und Eulen der Landschaft, gezeichnet mit der Vogelschar
     var voegel: [Vogel] { Array(greife.values) }
     private static let boden: [TierArt: String] = [.kaninchen: "kaninchen", .hase: "hase", .reh: "reh", .rehbock: "rehbock", .fuchs: "fuchs", .iltis: "iltis", .schaf: "schaf", .kuh: "kuh", .pferd: "pferd", .kraehe: "kraehe", .taube: "taube", .star: "star", .fasan: "fasan", .kroete: "kroete", .ente: "ente", .reiher: "reiher", .rotkehlchen: "rotkehlchen", .sperling: "rotkehlchen", .lerche: "rotkehlchen", .ratte: "ratte", .igel: "igel", .hoernchen: "hoernchen", .fisch: "fisch", .aas: "hase", .schwalbe: "schwalbe_flug"]
@@ -53,7 +62,8 @@ final class Tierdarsteller: Zeichenbar {
     }
     /// Greife der Tierwelt schon beim Laden anlegen
     func greifeAnlegen(_ tiere: [Tier]) {
-        for (i, t) in tiere.enumerated() { if let a = Tierdarsteller.greifart[t.art], greife[i] == nil { let sitzt = Tierdaten.schlaefer.contains(t.art), v = Vogel(Vogelform.fuer(a, fein: false), sitzt: sitzt, saat: UInt64(i + 3)); var f = Flug(pos: V3(0, 0, 0), kurs: 0); f.lage = sitzt ? .ansitz : .flug; v.rechne(v.bewegung.schritt(f, 0.01)); greife[i] = v } }
+        for i in greife.keys where i >= tiere.count || (tiere[i].vogel ?? Tierdarsteller.greifart[tiere[i].art]) == nil { greife[i] = nil }
+        for (i, t) in tiere.enumerated() { if let a = t.vogel ?? Tierdarsteller.greifart[t.art], greife[i]?.form.id != a { let sitzt = Tierdaten.schlaefer.contains(t.art), v = Vogel(Vogelform.fuer(a, fein: false), sitzt: sitzt, saat: UInt64(i + 3)); var f = Flug(pos: V3(0, 0, 0), kurs: 0); f.lage = sitzt ? .ansitz : .flug; v.rechne(v.bewegung.schritt(f, 0.01)); greife[i] = v } }
     }
     private static func rohr(_ m: inout Netz, _ p: [V3], _ r: [Float], _ f: (Int) -> SIMD4<Float>) {
         let k = 7; for (i, q) in p.enumerated() { let d = norm(p[min(p.count - 1, i + 1)] - p[max(0, i - 1)]), s = norm(V3(d.z, 0.001, -d.x)), o = V3(s.y * d.z - s.z * d.y, s.z * d.x - s.x * d.z, s.x * d.y - s.y * d.x); for j in 0..<k { let w = Float(j) / Float(k) * 6.2832, n = s * cos(w) + o * sin(w); m.p.append(q + n * r[i]); m.n.append(n); m.uv.append(SIMD2(0, 0)); m.f.append(f(i)) } }
@@ -114,9 +124,9 @@ final class Tierdarsteller: Zeichenbar {
     }
     func bereite(_ z: Zeichner, _ b: Blick) {
         fertig.removeAll(keepingCapacity: true)
-        for (n, l) in liste where !l.isEmpty { let g = formenNach[n]!; var a: [TierI] = [], nah: Float = 999; for e in l { let d = laenge(e.ort - b.ort); if d > 20, !b.sieht(e.ort - V3(1.5, 1, 1.5), e.ort + V3(1.5, 2.5, 1.5)) { continue }; nah = min(nah, d); var m = simd_float4x4(e.lage); m.columns.0 *= e.gross; m.columns.1 *= e.gross; m.columns.2 *= e.gross; m.columns.3 = SIMD4(e.ort - b.ort, 1); a.append(TierI(m: m, ton: e.ton, mix: SIMD4(Float(e.bild.0), Float(e.bild.1), e.bild.2, g.massstab))) }; if a.isEmpty { continue }; let r = z.ring.lege(a); fertig.append((g, r.b, r.o, a.count, nah)) }
+        for (n, l) in liste where !l.isEmpty { let g = formenNach[n]!; var a: [TierI] = [], w: [TierI] = [], nah: Float = 999, grenze = max(7, g.gross * 13); for e in l { let d = laenge(e.ort - b.ort); if d > 20, !b.sieht(e.ort - V3(1.5, 1, 1.5), e.ort + V3(1.5, 2.5, 1.5)) { continue }; nah = min(nah, d); var m = simd_float4x4(e.lage); m.columns.0 *= e.gross; m.columns.1 *= e.gross; m.columns.2 *= e.gross; m.columns.3 = SIMD4(e.ort - b.ort, 1); let t = TierI(m: m, ton: e.ton, mix: SIMD4(Float(e.bild.0), Float(e.bild.1), e.bild.2, g.massstab)); if d < grenze { a.append(t) } else { w.append(t) } }; for (l, fern) in [(a, false), (w, true)] where !l.isEmpty { let r = z.ring.lege(l); fertig.append((g, r.b, r.o, l.count, fern ? max(nah, grenze) : nah, fern)) } }
     }
-    private func zeichne(_ e: MTLRenderCommandEncoder, _ f: (g: Tiergestalt, b: MTLBuffer, o: Int, n: Int, nah: Float)) { var n = UInt32(f.g.eckZahl); e.setVertexBuffer(f.g.ecken, offset: 0, index: 1); e.setVertexBuffer(f.b, offset: f.o, index: 4); e.setVertexBytes(&n, length: 4, index: 5); e.drawIndexedPrimitives(type: .triangle, indexCount: f.g.zahl, indexType: .uint32, indexBuffer: f.g.folge, indexBufferOffset: 0, instanceCount: f.n) }
-    func schatten(_ z: Zeichner, _ e: MTLRenderCommandEncoder, _ stufe: Int) { z.nimmSchatten(e, "vs_tier_s"); let weit: Float = stufe == 0 ? 16 : stufe == 1 ? 70 : 190; for f in fertig where f.nah < weit { zeichne(e, f) } }
+    private func zeichne(_ e: MTLRenderCommandEncoder, _ f: (g: Tiergestalt, b: MTLBuffer, o: Int, n: Int, nah: Float, fern: Bool)) { var n = UInt32(f.g.eckZahl); e.setVertexBuffer(f.g.ecken, offset: 0, index: 1); e.setVertexBuffer(f.b, offset: f.o, index: 4); e.setVertexBytes(&n, length: 4, index: 5); e.drawIndexedPrimitives(type: .triangle, indexCount: f.fern ? f.g.zahlFern : f.g.zahl, indexType: .uint32, indexBuffer: f.fern ? f.g.folgeFern : f.g.folge, indexBufferOffset: 0, instanceCount: f.n) }
+    func schatten(_ z: Zeichner, _ e: MTLRenderCommandEncoder, _ stufe: Int) { z.nimmSchatten(e, "vs_tier_s"); let weit: Float = stufe == 0 ? 16 : stufe == 1 ? 50 : 90; for f in fertig where f.nah < weit { zeichne(e, f) } }
     func male(_ z: Zeichner, _ e: MTLRenderCommandEncoder) { z.nimm(e, "vs_tier", "fs_tier", .voll); z.setzeSchatten(e, 1); for f in fertig { e.setVertexBuffer(f.g.uv, offset: 0, index: 2); e.setVertexBuffer(f.g.farbe, offset: 0, index: 3); e.setFragmentTexture(f.g.tafel, index: 0); zeichne(e, f) } }
 }

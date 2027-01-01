@@ -83,6 +83,8 @@ final class Zeichner {
     /// Zeichenweg fuer den Bildgang waehlen
     func nimm(_ e: MTLRenderCommandEncoder, _ v: String, _ f: String, _ a: Art) { e.setRenderPipelineState(weg(v, f, a)); e.setDepthStencilState(a == .himmel ? tiefHimmel : a == .glanz ? tiefLiest : a == .ueber ? tiefImmer : tiefSchreibt) }
     func nimmSchatten(_ e: MTLRenderCommandEncoder, _ v: String, _ f: String = "") { e.setRenderPipelineState(schattenweg(v, f)) }
+    /// Schattenkarte fuer Shader, die das Licht schon an der Ecke rechnen
+    func setzeEckschatten(_ e: MTLRenderCommandEncoder, _ platz: Int) { e.setVertexTexture(schattenTex, index: platz) }
     func setzeSchatten(_ e: MTLRenderCommandEncoder, _ platz: Int) { e.setFragmentTexture(schattenTex, index: platz) }
 
     private func ziele(_ w: Int, _ h: Int) {
@@ -104,6 +106,9 @@ final class Zeichner {
         let tief: Float = max(160, r * 3), mx = rast(s), my = rast(o), mz = (mitte * l).sum()
         let a: V3 = s / r, b: V3 = o / r, c: V3 = l / (-2 * tief), t = SIMD4<Float>(-mx / r, -my / r, 0.5 + mz / (2 * tief), 1); return simd_float4x4([SIMD4<Float>(a.x, b.x, c.x, 0), SIMD4<Float>(a.y, b.y, c.y, 0), SIMD4<Float>(a.z, b.z, c.z, 0), t])
     }
+    /// Fuer Kontrollbilder: alle Karten in jedem Bild neu
+    var alleSchatten = false
+    private var schattenFest: [simd_float4x4] = [], schattenOrt: [V3] = []
     /// Vor jedem Bild aufrufen: wartet, bis die Grafikkarte einen Speicherplatz frei hat
     func warte() { sperre.wait(); ring.naechstes() }
     /// Ein ganzes Bild. `hole` liefert das Bildschirmziel erst, wenn es gebraucht wird
@@ -113,10 +118,13 @@ final class Zeichner {
         func mitte(_ a: Float, _ e: Float) -> (V3, Float) { let m = (a + e) / 2, q = (b.tx * b.tx + b.ty * b.ty).squareRoot() * e, h = (e - a) / 2; return (b.vor * m, (h * h + q * q).squareRoot()) }
         // Die erste Karte liegt eng um den Vogel, damit jede Feder Schatten wirft
         let v = V3(roh.vogel.x, roh.vogel.y, roh.vogel.z), nah = min(st.x, 9); let (m1, r1) = mitte(0, st.y), (m2, r2) = mitte(0, st.z)
-        schattenMatrix = [lichtmatrix(l, v * 0.9, nah * 0.72, b.ort), lichtmatrix(l, m1, min(r1, st.y * 1.05), b.ort), lichtmatrix(l, m2, min(r2, st.z * 1.05), b.ort)]; r.s0 = schattenMatrix[0]; r.s1 = schattenMatrix[1]; r.s2 = schattenMatrix[2]; r.stufen.x = laenge(v) + nah * 0.55
+        // Die weiteren Karten halten zwei und vier Bilder lang; dazwischen wandert nur ihre Lage mit der Kamera mit
+        let frisch = [true, zaehler % 2 == 0 || schattenOrt.count < 3 || alleSchatten, zaehler % 4 == 1 || schattenOrt.count < 3 || alleSchatten], neu = [lichtmatrix(l, v * 0.9, nah * 0.72, b.ort), lichtmatrix(l, m1, min(r1, st.y * 1.05), b.ort), lichtmatrix(l, m2, min(r2, st.z * 1.05), b.ort)]
+        if schattenOrt.count < 3 { schattenOrt = [b.ort, b.ort, b.ort]; schattenFest = neu }; for k in 0..<3 { if frisch[k] || laenge(b.ort - schattenOrt[k]) > 12 { schattenFest[k] = neu[k]; schattenOrt[k] = b.ort } }
+        schattenMatrix = (0..<3).map { k in let d = b.ort - schattenOrt[k]; var t = matrix_identity_float4x4; t.columns.3 = SIMD4(d.x, d.y, d.z, 1); return schattenFest[k] * t }; r.s0 = schattenMatrix[0]; r.s1 = schattenMatrix[1]; r.s2 = schattenMatrix[2]; r.stufen.x = laenge(v) + nah * 0.55
         rahmen = r; let ro = ring.lege([r]); rahmenOrt = (ro.b, ro.o); for t in teile { t.bereite(self, b) }
         guard let c = Grafik.reihe.makeCommandBuffer() else { sperre.signal(); return }
-        for k in 0..<3 {
+        for k in 0..<3 where schattenOrt[k] == b.ort || frisch[k] {
             let d = MTLRenderPassDescriptor(); d.depthAttachment.texture = schattenTex; d.depthAttachment.slice = k; d.depthAttachment.loadAction = .clear; d.depthAttachment.clearDepth = 1; d.depthAttachment.storeAction = .store
             guard let e = c.makeRenderCommandEncoder(descriptor: d) else { continue }; e.setDepthStencilState(tiefSchatten); e.setDepthBias(1.5, slopeScale: 2.0, clamp: 0.01); e.setVertexBuffer(rahmenOrt.b, offset: rahmenOrt.o, index: 0); var m = schattenMatrix[k]; e.setVertexBytes(&m, length: 64, index: 3); if schattenAn { for t in teile { t.schatten(self, e, k) } }; e.endEncoding()
         }
