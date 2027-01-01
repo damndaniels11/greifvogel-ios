@@ -7,7 +7,7 @@ setvbuf(stdout, nil, _IONBF, 0)
 let r = "/tmp/roh/", teil = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "alles"
 func datei(_ n: String) -> Data { try! Data(contentsOf: URL(fileURLWithPath: r + n + ".bin")) }
 let w = Welt(hoehe: datei("hoehe"), land: datei("land"))
-w.gebaeude = Gebaeude(datei("haus"))
+w.gebaeude = Gebaeude(datei("haus")); w.bauten = Bauten(datei("bau"))
 var fehler = 0
 func pruefe(_ b: Bool, _ t: String) { if !b { print("FEHLER", t); fehler += 1 } else if teil != "kurz" { print("OK  ", t) } }
 func z1(_ x: Float) -> String { String(format: "%.1f", x) }
@@ -22,7 +22,7 @@ do {
 func sitze(_ p: V3, _ r: Float) -> [Sitz] {
     var a: [Sitz] = []; let n = -p.z
     for j in Int(max(0, n - r) / 32)...Int((n + r) / 32) { for i in Int(max(0, p.x - r) / 32)...Int((p.x + r) / 32) { for b in raster[j * 1000 + i] ?? [] where (b.x - p.x) * (b.x - p.x) + (b.n - n) * (b.n - n) < r * r { a.append(Sitz(p: V3(b.x + 1.2, w.hoehe(b.x, b.n) + b.h * 0.85, -b.n), kurs: 1.5)); a.append(Sitz(p: V3(b.x - 1.4, w.hoehe(b.x, b.n) + b.h * 0.6, -b.n), kurs: 4.6)) } } }
-    return a
+    return a + (w.bauten?.sitze(p, r) ?? [])
 }
 func spiel(_ a: Art, _ std: Float) -> Spiel { let g = Spiel(welt: w, art: a); g.sitze = sitze; g.natur.baumSitze = sitze; g.laub = { _ in 0.8 }; g.lauf.stunde = std; return g }
 
@@ -136,6 +136,9 @@ if teil == "alles" || teil == "tag" {
     g.laub = { _ in 0.9 }; g.deckung = 0.9; for _ in 0..<(60 * 20) { g.schritt(1 / 60) }; pruefe(!g.gehasst, "im dichten Laub geben die Kraehen auf"); g.raffen(true); for _ in 0..<(60 * 40) { g.schritt(1 / 60) }; pruefe(g.lauf.raffung == 1 && g.lauf.stunde > 20, "Zeitraffer endet um \(g.lauf.uhr)")
     // Landen ueberall in der Sandgrube: der Vogel steht auf den Dreiecken des Gelaendes, auch am Steilhang
     do { var schlimm: Float = 0, n = 0, z = Zufall(8); for _ in 0..<160 { let x = z.f(6230, 6860), no = z.f(3390, 3870), g = spiel(.mit("turmfalke"), 11); let ziel = V3(x, w.hoehe(x, no), -no); g.flug.pos = ziel + V3(z.f(-40, 40), 25, z.f(-40, 40)); g.landen(ziel); for _ in 0..<(60 * 10) { g.schritt(1 / 60); let f = g.flug.pos, u = f.y - g.art.steh - w.hoehe(f.x, -f.z); schlimm = min(schlimm, u); if g.flug.lage != .flug { break } }; if g.flug.lage == .boden { n += 1 } }; pruefe(schlimm > -0.05 && n > 150, "Sandgrube: \(n) von 160 Landungen, tiefster Stand \(schlimm) m") }
+    // Schleiereule fliegt durch das Tor in die Scheune, sitzt am Kasten und kommt wieder heraus; Falken landen am Kirchturm
+    do { var gut = 0, raus = 0, n = 0; for s in w.bauten!.scheunen.prefix(40) { let g = spiel(.mit("schleiereule"), 22); g.flug.pos = s.achse(30, 9) + V3(12, 0, 9); g.flug.kurs = 1; n += 1; g.landen(Sitz(p: s.kasten, kurs: atan2(s.e.x, s.e.y), ort: .kasten)); var wand = false; for _ in 0..<(60 * 14) { g.schritt(1 / 60); let p = g.flug.pos; if g.flug.lage == .flug, w.innen(p.x, -p.z, p.y) { wand = true }; if g.flug.lage != .flug { break } }; if g.flug.lage == .ansitz, g.sitzt == .kasten, !wand, g.brutGuete(g.flug.pos).wert > 0.99 { gut += 1 }; g.starten(); for _ in 0..<(60 * 8) { g.steuer = Steuer(y: -0.2, schlag: true); g.schritt(1 / 60) }; if g.flug.lage == .flug, !s.drin(g.flug.pos) { raus += 1 } }; pruefe(gut >= n - 2 && raus == n, "Scheune: \(gut) von \(n) Landungen am Eulenkasten durch das Tor, \(raus) Abfluege") }
+    do { let t = w.bauten!.sitze(V3(5500, 130, -4000), 1500).filter { $0.ort == .turm }; var gut = 0; for q in t.prefix(40) { let g = spiel(.mit("turmfalke"), 11); g.flug.pos = q.p + V3(sin(q.kurs!) * 30, 6, -cos(q.kurs!) * 30); g.landen(q); for _ in 0..<(60 * 10) { g.schritt(1 / 60) }; if g.flug.lage == .ansitz, g.sitzt == .turm, laenge(g.flug.pos - q.p) < 0.4 { gut += 1 } }; pruefe(t.count > 30 && gut == min(40, t.count), "Kirchtuerme: \(t.count) Plaetze im Umkreis, \(gut) Landungen") }
     // Landen auf einem Dach
     for (x, n) in [(Float(5480), Float(4020)), (5500, 4100), (7600, 4300)] { var q: V3? = nil; for i in 0..<400 { let a = x + Float(i % 20) * 4, b = n + Float(i / 20) * 4; if let d = w.gebaeude!.dach(a, b), d > w.hoehe(a, b) + 4 { q = V3(a, d, -b); break } }; guard let z = q else { continue }
         let g = spiel(.mit("turmfalke"), 11); g.flug.pos = z + V3(40, 15, 20); g.landen(z); for _ in 0..<(60 * 12) { g.schritt(1 / 60) }; pruefe(g.flug.lage == .ansitz && laenge(g.flug.pos - z) < 1, "Landung auf dem Dach in \(z.y - w.hoehe(z.x, -z.z)) m Hoehe"); let bq = g.brutGuete(g.flug.pos); pruefe(bq.wert > 0.45, "Brutplatz am Haus: " + bq.text); g.starten(); for _ in 0..<180 { g.schritt(1 / 60) }; pruefe(g.flug.lage == .flug, "Abflug vom Dach") }

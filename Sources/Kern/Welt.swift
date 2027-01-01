@@ -43,7 +43,7 @@ final class Welt {
     let nx: Int, ny: Int, h: [UInt16], lx: Int, ly: Int, land: [UInt8]
     let wind = V3(2.2, 0, -1.2)
     /// Dachflaechen, damit Voegel auf Haeusern landen koennen und nicht hindurchfliegen
-    var gebaeude: Gebaeude? = nil
+    var gebaeude: Gebaeude? = nil, bauten: Bauten? = nil
     private(set) var thermik: [(x: Float, n: Float, r: Float, w: Float)] = []
 
     init(hoehe: Data, land l: Data) {
@@ -64,10 +64,18 @@ final class Welt {
         if u > v { let b = Float(h[j * nx + i + 1]) / 256; return a + u * (b - a) + v * (c - b) }
         let b = Float(h[(j + 1) * nx + i]) / 256; return a + v * (b - a) + u * (c - b)
     }
-    /// Oberflaeche unter einem Vogel in Hoehe y: Dach, wenn er darueber ist, sonst Boden
-    func grund(_ x: Float, _ n: Float, _ y: Float) -> Float { let h = hoehe(x, n); if let d = gebaeude?.dach(x, n), d < y + 1.3 { return max(h, d) }; return h }
-    /// Steckt ein Punkt in einem Gebaeude?
-    func innen(_ x: Float, _ n: Float, _ y: Float) -> Bool { if let d = gebaeude?.dach(x, n) { return y < d - 1.3 && y > hoehe(x, n) - 1 }; return false }
+    /// Oberflaeche unter einem Vogel in Hoehe y: Dach, wenn er darueber ist, in einer offenen Scheune ihr Boden, sonst das Gelaende
+    func grund(_ x: Float, _ n: Float, _ y: Float) -> Float {
+        let h = hoehe(x, n); guard let d = gebaeude?.dach(x, n) else { return h }
+        if let s = bauten?.scheune(x, n) { let q = s.lokal(x, n); if y < s.unterDach(q) + 0.1 { return max(h, abs(q.x) < s.L && abs(q.y) < s.B ? s.boden : h) } }
+        return d < y + 1.3 ? max(h, d) : h
+    }
+    /// Steckt ein Punkt in einem Gebaeude? Offene Scheunen sind innen frei, nur ihre Waende halten auf
+    func innen(_ x: Float, _ n: Float, _ y: Float) -> Bool {
+        guard let d = gebaeude?.dach(x, n), y < d - 1.3, y > hoehe(x, n) - 1 else { return false }
+        if let s = bauten?.scheune(x, n) { let q = s.lokal(x, n); if y > s.unterDach(q) { return false }; if abs(q.x) < s.L - 0.30, abs(q.y) < s.B - 0.30 { return false }; if q.x > 0, abs(q.y) < s.torB / 2 - 0.15, y < s.z0 + s.torH { return false }; if abs(q.x) > s.L + 0.1 || abs(q.y) > s.B + 0.1 { return false } }
+        return true
+    }
     func boden(_ x: Float, _ n: Float) -> Boden {
         let i = Int(x / 4), j = Int(n / 4)
         guard i >= 0, j >= 0, i < lx, j < ly else { return .sonst }
@@ -91,6 +99,31 @@ final class Welt {
         return w + max(0, luv) * 2.2 * exp(-ag / 70)
     }
     static func offen(_ b: Boden) -> Bool { b == .wiese || b == .acker || b == .obst || b == .sonst || b == .gebuesch }
+}
+
+/// Scheune mit offenem Tor: Mitte, Richtung zum Tor, halbe Laenge und Breite, Hoehen, Torbreite und -hoehe, Anflugbrett des Eulenkastens
+struct Scheune {
+    let c: SIMD2<Float>, e: SIMD2<Float>, L, B, boden, traufe, first, torB, torH, z0: Float, kasten: V3
+    func lokal(_ x: Float, _ n: Float) -> SIMD2<Float> { let d = SIMD2(x, n) - c; return SIMD2(d.x * e.x + d.y * e.y, -d.x * e.y + d.y * e.x) }
+    func unterDach(_ q: SIMD2<Float>) -> Float { traufe + (first - traufe) * (1 - min(1.1, abs(q.y) / B)) - 0.08 }
+    /// Punkt auf der Achse durch das Tor, `a` Meter vor (positiv) oder hinter der Torwand
+    func achse(_ a: Float, _ h: Float) -> V3 { let p = c + e * (L + a); return V3(p.x, z0 + h, -p.y) }
+    func drin(_ p: V3) -> Bool { let q = lokal(p.x, -p.z); return abs(q.x) < L && abs(q.y) < B && p.y < unterDach(q) + 0.1 }
+}
+/// Offene Scheunen und die Sitzplaetze an Bauten: Turmsimse, Schallluken, Balken, Eulenkaesten
+final class Bauten {
+    let scheunen: [Scheune]; private var fach: [Int: [Int]] = [:], plaetze: [Int: [Sitz]] = [:]
+    init(_ d: Data) {
+        var l = Leser(d); let a = l.u32(), b = l.u32(), s = l.feld(Float.self, a * 15), p = l.feld(Float.self, b * 5)
+        scheunen = (0..<a).map { i in let q = { (k: Int) in s[i * 15 + k] }; return Scheune(c: SIMD2(q(0), q(1)), e: SIMD2(q(2), q(3)), L: q(4), B: q(5), boden: q(6), traufe: q(7), first: q(8), torB: q(9), torH: q(10), z0: q(11), kasten: V3(q(12), q(14), -q(13))) }
+        for (i, q) in scheunen.enumerated() { let r = q.L + q.B; for j in Int((q.c.y - r) / 64)...Int((q.c.y + r) / 64) { for k in Int((q.c.x - r) / 64)...Int((q.c.x + r) / 64) { fach[j * 1000 + k, default: []].append(i) } } }
+        for i in 0..<b { let q = { (k: Int) in p[i * 5 + k] }; plaetze[Int(q(1) / 64) * 1000 + Int(q(0) / 64), default: []].append(Sitz(p: V3(q(0), q(2), -q(1)), kurs: q(3) > 8 ? nil : q(3), ort: [3: .turm, 4: .scheune, 5: .kasten][Int(q(4))] ?? .dach)) }
+    }
+    func scheune(_ x: Float, _ n: Float) -> Scheune? { for i in fach[Int(n / 64) * 1000 + Int(x / 64)] ?? [] { let q = scheunen[i].lokal(x, n); if abs(q.x) < scheunen[i].L + 1, abs(q.y) < scheunen[i].B + 1 { return scheunen[i] } }; return nil }
+    func naechste(_ p: V3, _ r: Float) -> Scheune? { let q = SIMD2(p.x, -p.z); return scheunen.map { s -> (Float, Scheune) in let d = s.c - q; return ((d * d).sum().squareRoot(), s) }.filter { $0.0 < r }.min { $0.0 < $1.0 }?.1 }
+    func sitze(_ p: V3, _ r: Float) -> [Sitz] {
+        var a: [Sitz] = []; let n = -p.z; for j in Int(max(0, n - r) / 64)...Int(max(0, n + r) / 64) { for i in Int(max(0, p.x - r) / 64)...Int(max(0, p.x + r) / 64) { for s in plaetze[j * 1000 + i] ?? [] where laenge(s.p - p) < r { a.append(s) } } }; return a
+    }
 }
 
 /// Dachflaechen aus haus.bin in einem 16-m-Raster

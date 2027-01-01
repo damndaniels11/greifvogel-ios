@@ -7,7 +7,7 @@ struct Steuer {
 
 enum Lage { case flug, ansitz, boden }
 /// Der Vogel fliegt selbst ein Ziel an: Beute im Stoss oder einen Landeplatz
-enum Fuehrung { case beute(V3), landen(V3) }
+enum Fuehrung { case beute(V3), landen(V3), durch }
 
 func winkel(_ a: Float) -> Float { var e = a.truncatingRemainder(dividingBy: 2 * .pi); if e > .pi { e -= 2 * .pi } else if e < -.pi { e += 2 * .pi }; return e }
 
@@ -19,7 +19,7 @@ struct Flug {
     var schlagWeite: Float = 1, rollen: Float = 0, serie: Float = 0, trieb: Float = 0, pausiert = false     // Schlagserie: einige Schlaege, dann Gleiten
     var steigen: Float = 0, last: Float = 1, leistung: Float = 0
     var start: Float = 0, startWinkel: Float = 0.4          // Abflug: der Vogel schlaegt von selbst und steigt weg
-    var steh: Float = 0.177, fuehrung: Fuehrung? = nil, bremse: Float = 0, selbst = false
+    var steh: Float = 0.177, fuehrung: Fuehrung? = nil, weg: [V3] = [], bremse: Float = 0, selbst = false
     var abgefangen = false, jagdNah = false, hatz: Float = 0, klatsch: Float = 0, vMax: Float = 0        // Beute dicht voraus; Fluegelklatschen in der Balz; Spitzentempo im Stoss
     static let g: Float = 9.81, rho: Float = 1.2
 
@@ -114,25 +114,27 @@ struct Flug {
     private mutating func gefuehrt(_ f: Fuehrung, _ dt: Float, _ art: Art, _ welt: Welt) {
         let k = { (r: Float) in 1 - exp(-dt * r) }
         var ziel: V3, beute = false
-        switch f { case .beute(let z): ziel = z + V3(-sin(kurs) * steh * 0.95, steh + 0.01, cos(kurs) * steh * 0.95); beute = true; case .landen(let z): ziel = z }
+        switch f { case .beute(let z): ziel = z + V3(-sin(kurs) * steh * 0.95, steh + 0.01, cos(kurs) * steh * 0.95); beute = true; case .landen(let z): ziel = z; case .durch: ziel = pos }
+        // Zwischenziele, zum Beispiel durch ein Scheunentor
+        let unterwegs = !beute && !weg.isEmpty; if unterwegs { ziel = weg[0]; if laenge(ziel - pos) < 1.5 { weg.removeFirst(); if weg.isEmpty, case .durch = f { fuehrung = nil; start = 0.8; startWinkel = 0.2; v = max(v, art.vMin); return } } } else if case .durch = f { fuehrung = nil; return }
         let d = ziel - pos, L = laenge(d), flach = (d.x * d.x + d.z * d.z).squareRoot()
         // Beim Landen von unten anfliegen und zuletzt hochziehen, wie es Greife wirklich machen
-        let tief: Float = beute ? 0 : min(1.6, max(0, flach - 2) * 0.10)
+        let tief: Float = beute || unterwegs ? 0 : min(1.6, max(0, flach - 2) * 0.10)
         let e = winkel(atan2(d.x, -d.z) - kurs), g = atan2(d.y - tief, max(flach, 0.05)), nah = weich(3, 0.5, L)
         let altQuer = quer
         // Je naeher das Ziel, desto enger darf der Vogel drehen, sonst wuerde er es umkreisen; bei grossem Winkel bremst er
         let eng = 2.6 * v / max(L, 0.3); kurs += flach < 0.25 ? 0 : klemme(e * k(9 + eng), -(5.5 + eng) * dt, (5.5 + eng) * dt); gamma += klemme((g - gamma) * k(9 + eng), -(6 + eng) * dt, (6 + eng) * dt)
         quer += (klemme(e * 1.6, -1.25, 1.25) * weich(0.2, 2, L) - quer) * k(8); rollen += (klemme((quer - altQuer) / max(dt, 0.001), -4, 4) - rollen) * k(12)
         let steil = weich(-0.10, -0.45, gamma)
-        angelegt += ((beute ? steil * weich(2.5, 7, L) : 0) - angelegt) * k(7); faenge += ((L < (beute ? 9 : 4) ? 1 : 0) - faenge) * k(8)
-        bremse += ((beute ? weich(3.5, 1.2, L) * 0.6 : weich(9, 2.5, L)) - bremse) * k(8)
+        angelegt += ((beute ? steil * weich(2.5, 7, L) : 0) - angelegt) * k(7); faenge += ((!unterwegs && L < (beute ? 9 : 4) ? 1 : 0) - faenge) * k(8)
+        bremse += ((beute ? weich(3.5, 1.2, L) * 0.6 : unterwegs ? 0.25 : weich(9, 2.5, L)) - bremse) * k(8)
         ruetteln += (0 - ruetteln) * k(6)
         let schlagen = !beute || gamma > -0.16 || bremse > 0.4
         schlagKraft += ((schlagen ? 1 : 0) - schlagKraft) * k(7); schlagWeite += (misch(0.9, 1.1, bremse) - schlagWeite) * k(5)
         v += (-Flug.g * sin(gamma) * 0.92 - 0.012 * v * v * misch(1.4, 0.5, angelegt) + (schlagen ? 4.5 : 1.2)) * dt
-        v = klemme(v, art.vMin * 0.5, beute ? (abs(e) > 0.9 && L < 25 ? 9 : 12 + L * 1.3) : min(15, 2.6 + L * 0.85)); if !beute { v = max(v, 2.2) }
+        v = klemme(v, art.vMin * 0.5, beute ? (abs(e) > 0.9 && L < 25 ? 9 : 12 + L * 1.3) : unterwegs ? min(13, 5 + L * 0.7) : min(15, 2.6 + L * 0.85)); if !beute { v = max(v, 2.2) }
         leistung = schlagKraft * 0.4; last = 1
-        let weg = min(v * dt, L); pos += (nah > 0.01 && L > 0.001 ? norm(richtung * (1 - nah) + d / L * nah) : richtung) * weg
+        let strecke = min(v * dt, L); pos += (nah > 0.01 && L > 0.001 ? norm(richtung * (1 - nah) + d / L * nah) : richtung) * strecke
         steigen += (richtung.y * v - steigen) * k(3); begrenze()
         let boden = welt.grund(pos.x, -pos.z, pos.y) + steh - 0.02; if pos.y < boden { pos.y = boden; gamma = max(gamma, 0) }
     }
@@ -140,7 +142,7 @@ struct Flug {
     mutating func abheben(_ art: Art = .bussard) {
         guard lage != .flug else { return }
         vMax = 0; let boden = lage == .boden; lage = .flug; v = art.vMin + (boden ? 0.4 : 0.8); gamma = boden ? 0.45 : 0.05; startWinkel = boden ? 0.46 : 0.14; start = boden ? 2.6 : 1.3
-        pos.y += boden ? 0.25 : 0.12; schlagKraft = 1; angelegt = 0; trieb = 1; ruetteln = 0; fuehrung = nil; bremse = 0
+        pos.y += boden ? 0.25 : 0.12; schlagKraft = 1; angelegt = 0; trieb = 1; ruetteln = 0; fuehrung = nil; weg = []; bremse = 0
     }
-    mutating func hochziehen() { fuehrung = nil; start = 1.5; startWinkel = 0.30; gamma = max(gamma, 0.05); v = klemme(v, 7.5, 13); schlagKraft = 1; trieb = 1 }
+    mutating func hochziehen() { fuehrung = nil; weg = []; start = 1.5; startWinkel = 0.30; gamma = max(gamma, 0.05); v = klemme(v, 7.5, 13); schlagKraft = 1; trieb = 1 }
 }

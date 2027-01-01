@@ -40,7 +40,7 @@ struct Tierdaten {
         .swaldohreule: Tierdaten(name: "Waldohreule", zahl: 2, innen: 70, aussen: 340, flucht: 11, fliegt: 7.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.28, auffall: 1.9),
         .schaf: Tierdaten(name: "Schaf", zahl: 0, gehen: 0.5, kg: 70, auffall: 3), .kuh: Tierdaten(name: "Kuh", zahl: 0, gehen: 0.6, kg: 650, auffall: 5), .pferd: Tierdaten(name: "Pferd", zahl: 0, gehen: 1.0, rennen: 8, kg: 500, auffall: 5),
         .bussard: Tierdaten(name: "Mäusebussard", zahl: 1, fliegt: 10.5, nacht: 0, kg: 0.9, auffall: 4), .milan: Tierdaten(name: "Rotmilan", zahl: 1, fliegt: 10, nacht: 0, kg: 1, auffall: 4), .turmfalke: Tierdaten(name: "Turmfalke", zahl: 1, fliegt: 9, nacht: 0, kg: 0.2, auffall: 3), .wanderfalke: Tierdaten(name: "Wanderfalke", zahl: 1, fliegt: 15, nacht: 0, kg: 0.8, auffall: 3),
-        .kauz: Tierdaten(name: "Waldkauz", zahl: 1, fliegt: 7.5, tag: 0, kg: 0.48, auffall: 3), .schleiereule: Tierdaten(name: "Schleiereule", zahl: 1, fliegt: 6.5, tag: 0, kg: 0.31, auffall: 3)
+        .kauz: Tierdaten(name: "Waldkauz", zahl: 1, fliegt: 7.5, tag: 0, kg: 0.48, auffall: 3), .schleiereule: Tierdaten(name: "Schleiereule", zahl: 1, fliegt: 6.5, tag: 1, kg: 0.31, auffall: 3)
     ]
     /// Voegel, die nachts auf einem Schlafbaum sitzen
     static let schlaefer: Set<TierArt> = [.taube, .kraehe, .sbussard, .sturmfalke, .swaldohreule]
@@ -109,6 +109,8 @@ final class Tierwelt {
     }
     private func setze(_ t: inout Tier, _ um: V3, erst: Bool) {
         if t.tun == .schlaeft { belegt[Tierwelt.fach(t.ort)] = nil }; let d = Tierdaten.alle[t.art]!; t.aktiv = false; t.gesehen = 0; t.blind = 0; t.muede = 0; t.zeit = z.f(0.5, 5); t.neig = 0; t.quer = 0; t.id = naechste; naechste += 1
+        // Tagsueber sitzt die Schleiereule an ihrem Kasten in der naechsten offenen Scheune
+        if t.art == .schleiereule, licht > 0.2 { guard let s = welt.bauten?.naechste(um, 700) else { t.zeit = 12; return }; t.x = s.kasten.x; t.n = -s.kasten.z; t.y = s.kasten.y; t.blick = atan2(s.e.x, s.e.y); t.tun = .schlaeft; t.tempo = 0; t.gruppe = 0; t.aktiv = true; t.zeit = 30; return }
         if t.art.rawValue >= TierArt.bussard.rawValue {                        // Greife und Eulen in der Luft
             let w = z.f(0, 6.28), r = z.f(320, 760); t.x = um.x + sin(w) * r; t.n = -um.z + cos(w) * r; t.bau = (t.x, t.n); t.tun = .kreist; t.phase = z.f(0, 6.28); t.tempo = d.fliegt
             t.y = welt.hoehe(t.x, t.n) + (t.art == .kauz || t.art == .schleiereule ? 5 : z.f(50, 130)); t.aktiv = true; t.gruppe = 0; return
@@ -173,7 +175,7 @@ final class Tierwelt {
         if t.tun == .gefangen || t.tun == .uebergeben { return }
         let d = Tierdaten.alle[t.art]!, dx = t.x - f.pos.x, dn = t.n + f.pos.z, d2 = (dx * dx + dn * dn).squareRoot(); t.zeit -= dt
         if t.weide < 0 {
-            let wach = anteil(d, licht) > Float(t.id % 97) / 97, weg = d2 > (t.tun == .kreist ? 1100 : max(d.aussen, 300) * 1.35)
+            let wach = anteil(d, licht) > Float(t.id % 97) / 97, weg = d2 > (t.tun == .kreist || t.art == .schleiereule ? 1100 : max(d.aussen, 300) * 1.35)
             if !t.aktiv { if t.art == .kuh || t.art == .pferd || t.art == .schaf { return }; if t.zeit < 0 { if wach { setze(&t, f.pos, erst: zeit < 1) } else { t.zeit = 4; t.id = naechste; naechste += 1 } }; return }
             if weg || (!wach && d2 > 70) { t.aktiv = false; t.gesehen = 0; t.zeit = z.f(0.2, 2); return }
         } else if !t.aktiv { return }
@@ -190,6 +192,7 @@ final class Tierwelt {
             if ab < 7 * jaeger.leise, f.lage == .flug { t.tun = .erstarrt; t.zeit = 3; t.tempo = 0 } else if t.zeit < 0 { t.tun = t.tun == .laeuft ? .frisst : .laeuft; t.zeit = z.f(2, 7); t.blick += z.f(-0.9, 0.9) }
             if t.tun == .laeuft { t.tempo += (d.gehen - t.tempo) * min(1, dt * 3) } else { t.tempo *= 1 - min(1, dt * 5) }
             let nx = t.x + sin(t.blick) * t.tempo * dt, nn = t.n + cos(t.blick) * t.tempo * dt, b = welt.boden(nx + sin(t.blick), nn + cos(t.blick)); if b != .haus && b != .wasser { t.x = nx; t.n = nn } else { t.blick += 1.2 }; t.y = welt.hoehe(t.x, t.n); t.phase += t.tempo * dt
+        case .schleiereule where t.tun == .schlaeft: if licht < 0.12 { t.tun = .kreist; t.bau = (t.x, t.n); t.zeit = 20; t.phase = 0; if let s = welt.bauten?.scheune(t.x, t.n) { let p = s.achse(8, 4); t.x = p.x; t.n = -p.z; t.y = p.y; t.blick = atan2(s.e.x, s.e.y) } }
         case .bussard, .milan, .turmfalke, .wanderfalke, .kauz, .schleiereule: kreise(&t, dt, d, f)
         default:
             if t.tun == .schlaeft {
