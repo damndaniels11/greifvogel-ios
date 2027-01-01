@@ -12,6 +12,7 @@ func lauf(_ sek: Float, _ start: Flug, _ s: Steuer, tag: Float = 0) -> Flug { va
 let s0 = Flug(pos: V3(5150, w.hoehe(5150, 3250) + 200, -3250), kurs: 0.5)
 let f1 = lauf(10, s0, Steuer()); print("Gleiten: v \(f1.v) Sinken \((s0.pos.y - f1.pos.y) / 10) m/s, Gleitzahl \(f1.v / max(0.01, (s0.pos.y - f1.pos.y) / 10))"); pruefe(f1.v > 8 && f1.v < 15, "Gleittempo")
 let f2 = lauf(8, s0, Steuer(x: 0, y: -0.35, schlag: true)); print("Schlagflug: v \(f2.v) Steigen \((f2.pos.y - s0.pos.y) / 8)"); pruefe(f2.pos.y > s0.pos.y + 6, "steigt im Schlagflug")
+let f2b = lauf(40, s0, Steuer(x: 0, y: 0, schlag: true)); print("Reiseflug ohne Stick: v \(f2b.v) Steigen \((f2b.pos.y - s0.pos.y) / 40)"); pruefe(f2b.pos.y > s0.pos.y + 2 && f2b.v > 9.5 && f2b.v < 19, "Schlagen haelt die Hoehe")
 let f3 = lauf(4, s0, Steuer(x: 0, y: 0.6, stoss: true)); print("Stoss: v \(f3.v) gamma \(f3.gamma) Hoehenverlust \(s0.pos.y - f3.pos.y)"); pruefe(f3.v > 18, "Sturzflug wird schnell")
 let f4 = lauf(6, s0, Steuer(x: 1)); print("Kurve: Kursaenderung \((f4.kurs - s0.kurs) * 57.3)° in 6 s, v \(f4.v), Last \(f4.last)"); pruefe(f4.kurs > s0.kurs + 1.5, "dreht")
 let f5 = lauf(6, s0, Steuer(ruettel: true)); print("Ruetteln: v \(f5.v) Hoehe \(f5.pos.y - s0.pos.y)"); pruefe(abs(f5.pos.y - s0.pos.y) < 6, "steht in der Luft")

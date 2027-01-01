@@ -21,7 +21,7 @@ struct Flug {
     var pos: V3, v: Float = 11, gamma: Float = 0, kurs: Float = 0, quer: Float = 0
     var lage = Lage.flug
     var schlagPhase: Float = 0, schlagKraft: Float = 0, angelegt: Float = 0, faenge: Float = 0, ruetteln: Float = 0
-    var schlagWeite: Float = 1, rollen: Float = 0, serie: Float = 0, pausiert = false     // Schlagserie: einige Schlaege, dann Gleiten
+    var schlagWeite: Float = 1, rollen: Float = 0, serie: Float = 0, trieb: Float = 0, pausiert = false     // Schlagserie: einige Schlaege, dann Gleiten
     var steigen: Float = 0, last: Float = 1, leistung: Float = 0
     static let g: Float = 9.81, rho: Float = 1.2
 
@@ -50,7 +50,10 @@ struct Flug {
         let zielQuer = klemme(s.x, -1, 1) * misch(0.98, 0.5, angelegt)
         let altQuer = quer; quer += (zielQuer - quer) * k(3.4); rollen += (klemme((quer - altQuer) / max(dt, 0.001), -2.5, 2.5) - rollen) * k(9)
         // Knueppel gibt den Bahnwinkel vor; ohne Eingabe gleitet der Vogel mit bestem Gleitwinkel
-        var ziel: Float = s.y >= 0 ? -0.075 - s.y * 0.75 : -0.075 - s.y * 0.62
+        // Wer schlaegt, will Hoehe halten oder gewinnen: dann hebt sich die Ruhelage leicht ueber die Waagerechte
+        trieb += ((schlag ? 1 : 0) - trieb) * k(2)
+        let ruhe = misch(-0.075, 0.065, trieb)
+        var ziel: Float = s.y >= 0 ? ruhe - s.y * 0.75 : ruhe - s.y * (0.62 - 0.10 * trieb)
         if angelegt > 0.3 { ziel = min(ziel, -0.55) - max(0, s.y) * 0.45 }
         let vMin: Float = 6.6
         ziel -= max(0, vMin + 1.6 - v) * 0.16                       // zu langsam: Nase sinkt von selbst
