@@ -75,6 +75,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 6, 7: spiel.flug.schlagKraft = 1; spiel.flug.schlagWeite = 0.95; spiel.flug.schlagPhase = d == 6 ? 0.98 : 0.66; spiel.flug.pos.y += 20
         case 8: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 8, w.hoehe(m.x - 8, m.n - 9) + 2.2, -(m.n - 9)); spiel.flug.kurs = atan2(8, 9); spiel.flug.v = 12
         case 9: spiel.flug.pos = V3(5390, w.hoehe(5390, 3990) + 13, -3990); spiel.flug.kurs = 1.1
+        case 11: spiel.flug.pos.y -= 45; steuer.schlag = true; steuer.x = 0.25; steuer.y = -0.05
         case 10: spiel.flug.pos = V3(5300, w.hoehe(5300, 3640) + 1.9, -3640); spiel.flug.kurs = 0.5; spiel.flug.v = 11
         default: break
         }
@@ -84,7 +85,8 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         guard let s = spiel, bereit else { letzteZeit = t; return }
         let dt = pause ? 0 : Float(min(0.05, max(0, t - letzteZeit))); letzteZeit = t
         zeit += dt; s.steuer = steuer; if dt > 0, demo == nil { regle(dt) }
-        let halt = demo != nil && zeit > (demo == 2 ? 0.55 : demo == 6 || demo == 7 ? 0.02 : 1.2)
+        if demo == 11 { bilder += 1; if t - bildZeit > 5 { print("BILDRATE \(Double(bilder) / max(0.1, t - bildZeit)) Ort \(s.flug.pos) v \(s.flug.v) Hoehe \(s.hoeheUeberGrund)"); bilder = 0; bildZeit = t } }
+        let halt = demo != nil && demo != 11 && zeit > (demo == 2 ? 0.55 : demo == 6 || demo == 7 ? 0.02 : 1.2)
         if !halt && dt > 0 { let n = max(1, Int((dt / 0.0125).rounded(.up))); for _ in 0..<n { s.schritt(dt / Float(n)) } }
         SCNTransaction.begin(); SCNTransaction.disableActions = true
         vogel.haltung(s.flug, zeit: zeit); partner.haltung(s.partner, zeit: zeit + 3)
@@ -97,6 +99,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         revier.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund); ton.mische(s.flug)
         if t - anzeigeZeit > 0.066 { anzeigeZeit = t; zeige(s, renderer) }
     }
+    private var bilder = 0, bildZeit: TimeInterval = 0
     private var mittelDt: Float = 1 / 60, ruhe: Float = 6, stufe = 0
     /// Senkt schrittweise Aufloesung, Gras und Nahbaeume, falls das Geraet nicht mitkommt
     private func regle(_ dt: Float) {

@@ -246,7 +246,7 @@ final class Revier {
     private func waldstueck(_ c: Int) -> SCNNode {
         var m = Netz(); let b: Float = 1 / 10, z: Float = 1 / 3, r0: Float = 0.0015
         for (i, t) in baumListe[c].enumerated() {
-            let mass = Revier.mass[t.art], s = max(mass.x, mass.y) * 1.02 * t.s, h = mass.y * t.s, w = streu(c, i) * 3.1416, u0 = Float(t.art) * b + r0, u1 = u0 + b - 2 * r0, hell = 1.45 + 0.60 * streu(i, c)
+            let mass = Revier.mass[t.art], s = max(mass.x, mass.y) * 1.02 * t.s, h = mass.y * t.s, w = streu(c, i) * 3.1416, u0 = Float(t.art) * b + r0, u1 = u0 + b - 2 * r0, hell = 1.05 + 0.48 * streu(i, c)
             func karte(_ q: [V3], _ nn: V3, _ reihe: Float) {
                 let k = UInt32(m.p.count); m.p += q; m.uv += [SIMD2(u0, (reihe + 1) * z - r0), SIMD2(u1, (reihe + 1) * z - r0), SIMD2(u1, reihe * z + r0), SIMD2(u0, reihe * z + r0)]
                 for p in q { m.n.append(nn); m.f.append(SIMD4((p.x - t.p.x) / 40 + 0.5, (p.z - t.p.z) / 40 + 0.5, hell, 1)) }
@@ -366,7 +366,7 @@ final class Revier {
     private func grasstueck(_ k: SIMD3<Int32>) -> SCNNode {
         var m = Netz(); let kx = Int(k.x), kn = Int(k.y), nah = k.z == 0, g: Float = nah ? 6 : 15, saat = nah ? 0 : 5000
         let mittel = SIMD3<Float>(0.118, 0.150, 0.044)
-        for i in 0..<Int(Float(nah ? 560 : 900) * dichte) {
+        for i in 0..<Int(Float(nah ? 640 : 1000) * dichte) {
             let x = (Float(kx) + streu(kx * 977 + i, kn + saat)) * g, n = (Float(kn) + streu(kx + saat, kn * 977 + i)) * g, b = welt.boden(x, n), z = streu(i * 31 + saat, kx * 7 + kn)
             var art = 0, gr: Float = 0.75, busch = false
             let f = luft.farbe(x, n), gruen = f.y / max(0.002, (f.x + f.z) * 0.5), hoch = sin(x * 0.045) + cos(n * 0.061 + x * 0.02)
@@ -381,7 +381,7 @@ final class Revier {
             }
             gr *= 0.75 + 0.5 * streu(i, kx + kn); if !nah { gr *= 1.25 }
             let w = streu(i * 7, kx + saat) * 6.283, o = V3(x, welt.hoehe(x, n) - 0.015, -n), d = V3(cos(w), 0, sin(w)) * (0.5 * gr), h = V3(0, 0.5 * gr, 0), kipp = V3(-sin(w), 0, cos(w)) * (0.10 * gr * (z - 0.5))
-            var t = f / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.45), upperBound: SIMD3(repeating: 2.4)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.55 + SIMD3(repeating: grau) * 0.45) * (b == .wald ? 0.8 : b == .acker ? 1.30 : 1.12) * (0.85 + 0.3 * streu(i, kn * 3))
+            var t = f / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.45), upperBound: SIMD3(repeating: 2.4)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.55 + SIMD3(repeating: grau) * 0.45) * (b == .wald ? 0.8 : b == .acker ? 1.45 : 1.42) * (0.85 + 0.3 * streu(i, kn * 3))
             let s = Float(art % 2) * 0.5, r = Float(art / 2) * 0.5, u0 = s + 0.002, u1 = s + 0.498, um = z > 0.5
             if !busch, art != 3 {                                      // Wiese: viele schmale Bueschel statt langer Streifen, sonst sieht man von oben Kanten
                 let br: Float = nah ? 0.16 : 0.24, a0 = s + 0.004 + (0.49 - br) * streu(i * 3, kn + saat), a1 = a0 + br, e = d * (br * 2)
