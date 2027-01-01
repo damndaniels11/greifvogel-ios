@@ -12,7 +12,7 @@ final class Spiel {
     var meldung = "", meldungZeit: Float = 0, ereignis = 0
     var deckung: Float = 0, hassen: Float = 0, gehasst = false, versteckt = false, ruheZeit: Float = 0
     var ziele: [Ziel]
-    private var fressZeit: Float = 0, zeit: Float = 0, partnerWinkel: Float = 0, altStoss = false, altSchlag = false, stossZeit: Float = 0, warnTag = -1
+    private var fressZeit: Float = 0, zeit: Float = 0, partnerWinkel: Float = 0, altStoss = false, altSchlag = false, stossSperre = false, tragZeit: Float = 0, stossZeit: Float = 0, warnTag = -1
     /// Landeplaetze im Umkreis: Wipfel, Zaunpfaehle
     var sitze: (V3, Float) -> [V3] = { _, _ in [] }
     /// Wie dicht die Deckung an einem Ort ist (0 offen, 1 dichte Krone)
@@ -34,7 +34,7 @@ final class Spiel {
     func schritt(_ dtRoh: Float) {
         let dt = min(dtRoh, 0.05); zeit += dt; meldungZeit = max(0, meldungZeit - dt)
         lauf.schritt(dt)
-        stossen(dt); flug.schritt(dt, steuer, art, welt, tag: lauf.thermik, kraft: puste); ankommen()
+        stossen(dt); var st = steuer; if stossSperre { st.stoss = false }; flug.schritt(dt, st, art, welt, tag: lauf.thermik, kraft: puste); ankommen()
         // Kraft (kurzfristig) und Energie (Hunger); im Zeitraffer vergeht auch der Hunger schneller
         puste = klemme(puste + (flug.leistung > 0.1 ? -flug.leistung * 0.030 : (flug.lage == .flug ? 0.060 : 0.20)) * dt, 0, 1)
         energie = klemme(energie - (0.00040 + flug.leistung * 0.0016) * dt - (lauf.raffung > 1 ? 0.00022 * lauf.raffung * dt : 0), 0.03, 1)
@@ -58,10 +58,11 @@ final class Spiel {
             if L < w * (t.gesehen >= 1 ? 1.5 : 1), vor > (t.gesehen >= 1 ? -0.6 : rund) { natur.tiere[i].gesehen = min(1, t.gesehen + dt * (0.8 + 2.6 * (1 - L / (w * 1.5)))); natur.tiere[i].blind = 0 }
             else { natur.tiere[i].blind += dt; if natur.tiere[i].blind > (i == fokus ? 5 : 2.5) { natur.tiere[i].gesehen = max(0, t.gesehen - dt * 1.5) } }
         }
+        if let f = fokus, !stoesst, natur.tiere[f].tun == .fliegt { fokus = nil }
         if let f = fokus, natur.tiere[f].gesehen < 0.3 || !natur.tiere[f].aktiv { let t = natur.tiere[f]; fokus = nil; if t.tun == .imBau { melde("\(Tierdaten.alle[t.art]!.name) ist im Loch verschwunden") } }
     }
     private func rang(_ i: Int) -> Float { let d = natur.tiere[i].ort - flug.pos, h = V3(d.x, 0, d.z), e = abs(winkel(atan2(h.x, -h.z) - flug.kurs)); return laenge(d) * (1 + e * 1.2) * (natur.tiere[i].tun == .fliegt ? 5 : Tierdaten.alle[natur.tiere[i].art]!.fliegt > 0 ? 2.2 : 1) }
-    var entdeckt: [Int] { natur.tiere.indices.filter { natur.tiere[$0].gesehen >= 1 && natur.tiere[$0].aktiv && beutearten.contains(natur.tiere[$0].art) && natur.tiere[$0].tun != .gefangen } }
+    var entdeckt: [Int] { natur.tiere.indices.filter { natur.tiere[$0].gesehen >= 1 && natur.tiere[$0].aktiv && beutearten.contains(natur.tiere[$0].art) && natur.tiere[$0].tun != .gefangen && natur.tiere[$0].tun != .fliegt && natur.tiere[$0].tun != .hasst } }
     /// Fokus auf die naechstliegende Beute, beim erneuten Druecken auf die naechste
     func fokusWechseln() {
         let l = entdeckt.sorted { rang($0) < rang($1) }; guard !l.isEmpty else { melde(flug.lage == .flug ? "Noch keine Beute entdeckt – rüttle oder setz dich auf einen Ansitz" : "Noch keine Beute entdeckt"); return }
@@ -71,15 +72,17 @@ final class Spiel {
 
     // MARK: Stoss
     private func stossen(_ dt: Float) {
-        defer { altStoss = steuer.stoss; altSchlag = steuer.schlag }; stossZeit += dt
+        defer { altStoss = steuer.stoss; altSchlag = steuer.schlag }; if !steuer.stoss { stossSperre = false }; stossZeit += dt
         if steuer.stoss && !altStoss && getragen == nil {
             if fokus == nil, let n = entdeckt.min(by: { rang($0) < rang($1) }), rang(n) < 130 { fokus = n }
-            if let f = fokus, laenge(natur.tiere[f].ort - flug.pos) < 190 { if flug.lage != .flug { flug.abheben(art); flug.start = 0 }; stoesst = true; stossZeit = 0; versuche += 1 }
+            if let f = fokus, natur.tiere[f].tun != .imBau, laenge(natur.tiere[f].ort - flug.pos) < 190 { stossSperre = true; if flug.lage != .flug { flug.abheben(art); flug.start = 0 }; stoesst = true; stossZeit = 0; versuche += 1 }
         }
         guard stoesst else { return }
         guard let f = fokus, natur.tiere[f].tun != .imBau, natur.tiere[f].aktiv else { stoesst = false; flug.hochziehen(); return }
         // Abbruch: Schlag-Taste oder Stick kraeftig ziehen
         if steuer.schlag && !altSchlag || (steuer.y < -0.75 && stossZeit > 0.4) { stoesst = false; flug.hochziehen(); return }
+        // Aufgeflogene Voegel holt ein Bussard nicht mehr ein, ausser er ist schon fast dran
+        if natur.tiere[f].tun == .fliegt, laenge(natur.tiere[f].ort - flug.fang) > 7 { stoesst = false; fokus = nil; flug.hochziehen(); melde("Aufgeflogen!"); return }
         if stossZeit > 9 { stoesst = false; flug.hochziehen(); melde("Entwischt"); return }
         let t = natur.tiere[f], L = laenge(t.ort - flug.fang), vor = min(0.5, L / max(8, flug.v)) * t.tempo
         flug.fuehrung = .beute(t.ort + V3(sin(t.blick) * vor, 0.02, -cos(t.blick) * vor))
@@ -93,6 +96,7 @@ final class Spiel {
         }
     }
     private func fressen(_ dt: Float) {
+        if getragen != nil, flug.lage == .flug { tragZeit += dt; if tragZeit > 6, meldungZeit <= 0 { tragZeit = 0; melde("Lande auf einem Ansitz oder am Boden, um zu fressen") } } else { tragZeit = 0 }
         guard let i = getragen, flug.lage != .flug else { return }
         fressZeit -= dt
         if fressZeit < 0 { energie = min(1, energie + (Tierdaten.alle[natur.tiere[i].art]!.energie) * (art.masse < 0.6 ? 1.6 : 1)); getragen = nil; natur.neu(i, flug.pos); melde(energie > 0.95 ? "Satt" : "Gefressen – Energie aufgefüllt") }

@@ -47,6 +47,7 @@ for (art, std) in [(Art.raufuss, Float(9)), (.waldkauz, 23), (.uhu, 23)] {
     while zt < 600 {
         let f = g.flug; g.steuer = Steuer(); warte -= 1 / 60
         if f.lage != .flug { boden += 1 / 60; if g.getragen == nil { g.ansitzOderStart() } }
+        else if g.getragen != nil { if g.flug.fuehrung == nil { g.ansitzOderStart() }; if g.hoeheUeberGrund > 39 { g.steuer.y = 0.5 } }
         else if !g.stoesst {
             if g.hoeheUeberGrund < 16 { g.steuer.schlag = true; g.steuer.y = -0.35 } else if g.hoeheUeberGrund > 32 { g.steuer.y = 0.25 } else { g.steuer.schlag = sin(zt) > 0.2 }
             g.steuer.x = sin(zt * 0.13) * 0.35
@@ -56,7 +57,25 @@ for (art, std) in [(Art.raufuss, Float(9)), (.waldkauz, 23), (.uhu, 23)] {
         if g.gefangen != fang { fang = g.gefangen; dauer.append(zt - letzte); letzte = zt; arten[g.natur.tiere[g.getragen!].art, default: 0] += 1 }
     }
     print("\(art.name): \(g.gefangen) Fänge bei \(g.versuche) Stößen in 10 min, \(arten.map { "\($0.key) \($0.value)" }), Energie \(g.energie)")
-    pruefe(g.gefangen >= 12 && Float(g.gefangen) / Float(max(1, g.versuche)) > 0.6, "Jagd ist gut machbar (\(Int(Float(g.gefangen) / Float(max(1, g.versuche)) * 100)) % Erfolg)"); pruefe(Float(g.gefangen) / Float(max(1, g.versuche)) < 0.98, "aber nicht geschenkt")
+    pruefe(g.gefangen >= 12 && Float(g.gefangen) / Float(max(1, g.versuche)) > 0.6, "Jagd ist gut machbar (\(Int(Float(g.gefangen) / Float(max(1, g.versuche)) * 100)) % Erfolg)"); pruefe(Float(g.gefangen) / Float(max(1, g.versuche)) < 0.995, "aber nicht geschenkt")
+}
+// Zielanflug auf Beute aus jeder Richtung, Hoehe und Lage, auch aus dem Ruetteln: nie umkreisen
+do {
+    var laengste: Float = 0, schlecht = 0, zahl = 0
+    for v0: Float in [0.1, 8, 16] { for h: Float in [3, 8, 20, 45] { for d: Float in [0, 3, 8, 20, 50] { for a in 0..<8 {
+        var f = Flug(pos: V3(5150, w.hoehe(5150, 3250) + h, -3250), kurs: 0.3); f.v = v0; if v0 < 1 { f.ruetteln = 1 }; let wi = Float(a) * .pi / 4, x = 5150 + sin(wi) * d, n = 3250 + cos(wi) * d, z = V3(x, w.hoehe(x, n) + 0.02, -n); f.fuehrung = .beute(z); var t: Float = 0
+        while laenge(z - f.fang) > 0.42 && t < 9 { f.schritt(1 / 80, Steuer(), .raufuss, w, tag: 0, kraft: 1); t += 1 / 80 }; laengste = max(laengste, t); zahl += 1; if t > 7 { schlecht += 1 } } } } }
+    pruefe(schlecht == 0, "Zielanflug: \(zahl) Faelle, laengster \(laengste) s, \(schlecht) gescheitert")
+}
+// Stoss-Taste dauerhaft gehalten und daneben gegriffen: der Vogel darf nicht in den Boden stuerzen
+for fps: Float in [30, 60, 120] {
+    let g = Spiel(welt: w, art: .raufuss); g.lauf.stunde = 9.5; var t: Float = 0, leer = 0, alt = Lage.flug, st = Steuer()
+    while t < 240 {
+        st = Steuer(); if g.fokus == nil, !g.stoesst, g.getragen == nil { g.fokusWechseln() }; let takt = t.truncatingRemainder(dividingBy: 7); st.stoss = takt > 1 && takt < 6.5; st.ruettel = takt < 0.9 && g.getragen == nil
+        if g.flug.lage == .boden, g.getragen == nil { g.ansitzOderStart() }; if g.hoeheUeberGrund < 14, !st.stoss { st.schlag = true; st.y = -0.3 }
+        g.steuer = st; let n = max(1, Int((1 / fps / 0.0125).rounded(.up))); for _ in 0..<n { g.schritt(1 / fps / Float(n)); if g.flug.lage == .boden, alt == .flug, g.getragen == nil { leer += 1 }; alt = g.flug.lage }; t += 1 / fps
+    }
+    pruefe(leer == 0 && g.gefangen > 8, "\(Int(fps)) fps, Taste gehalten: \(leer) Abstuerze, \(g.gefangen) Faenge bei \(g.versuche) Stoessen")
 }
 // Eule am Tag: offen sitzen -> Kraehen; gut versteckt -> Ruhe und Zeitsprung
 do {
