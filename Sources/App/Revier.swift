@@ -164,7 +164,7 @@ final class Revier {
                     float4 w = tFenster.sample(kc, float2((feld + clamp(f.x, 0.02, 0.98)) / 8.0, clamp(1.0 - f.y, 0.01, 0.99)), gradient2d(dfdx(uv) * g, dfdy(uv) * g));
                     c = mix(c, w.rgb, w.a);
                     // Nachts brennt hinter einem Teil der Fenster Licht
-float an = step(mix(0.58, 0.95, spaet), gv_hash(zelle * 3.0 + floor(wp.xz / 9.0) + 5.0)), lw = dot(w.rgb, float3(0.33)), glas = smoothstep(0.07, 0.15, lw) * (1.0 - smoothstep(0.50, 0.66, lw)) * step(w.r * 0.97, w.b);
+                    float an = step(mix(0.58, 0.95, spaet), gv_hash(zelle * 3.0 + floor(wp.xz / 9.0) + 5.0)), lw = dot(w.rgb, float3(0.33)), glas = smoothstep(0.07, 0.15, lw) * (1.0 - smoothstep(0.50, 0.66, lw)) * step(w.r * 0.97, w.b);
                     _surface.emission.rgb = mix(float3(1.0, 0.50, 0.18), float3(1.0, 0.72, 0.42), gv_hash(zelle + 41.0)) * (w.a * glas * an * nacht * (0.25 + 1.1 * lw));
                 }
             }
