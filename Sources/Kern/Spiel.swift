@@ -32,7 +32,7 @@ final class Spiel {
         for _ in 0..<60 {
             let w = z.f(0, 2 * .pi), r = z.f(nah ? 90 : 15, 260), x = flug.pos.x + sin(w) * r, n = -flug.pos.z + cos(w) * r
             let b = welt.boden(x, n)
-            if b == .wiese || b == .sonst || (b == .acker && z.f(0, 1) < 0.35) || (b == .obst && z.f(0, 1) < 0.5) {
+            if b == .wiese || b == .sonst || (b == .acker && z.f(0, 1) < 0.10) || (b == .obst && z.f(0, 1) < 0.5) {
                 naechste += 1
                 return Maus(x: x, n: n, y: welt.hoehe(x, n), blick: z.f(0, 6.28), zeit: z.f(0.5, 5), bau: (x + z.f(-5, 5), n + z.f(-5, 5)), id: naechste)
             }
@@ -131,7 +131,7 @@ final class Spiel {
     /// Kontexttaste: landen auf dem naechsten Wipfel, oder abheben
     func ansitzOderStart() {
         if flug.lage != .flug { flug.abheben(); return }
-        if let w = baumwipfel(flug.pos, 22) { flug.pos = w + V3(0, 0.17, 0); flug.lage = .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer() } else { melde("Kein Baum in Reichweite") }
+        if let w = baumwipfel(flug.pos, 22) { flug.pos = w + V3(-sin(flug.kurs) * 0.06, 0.177, cos(flug.kurs) * 0.06); flug.lage = .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer() } else { melde("Kein Baum in Reichweite") }
     }
     private func zielePruefen() {
         ziele[0].stand = "\(min(gefangen, 3))/3"; ziele[0].fertig = gefangen >= 3

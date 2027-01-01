@@ -70,11 +70,12 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 1: spiel.flug.schlagKraft = 1; steuer.schlag = true
         case 2: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 5, w.hoehe(m.x, m.n) + 5, -(m.n - 6)); spiel.flug.kurs = atan2(5, 6); spiel.flug.gamma = -0.5; steuer.stoss = true; steuer.y = 0.1
         case 3: spiel.flug.pos = V3(5230, w.hoehe(5230, 2850) + 22, -2850); spiel.flug.kurs = -1.4
-        case 5: let p = V3(5230, w.hoehe(5230, 2850) + 20, -2850); if let b = revier.wipfel(p, 60) { spiel.flug.pos = b + V3(0, 0.17, 0); spiel.flug.lage = .ansitz; spiel.flug.v = 0; spiel.flug.kurs = 0.9 }
+        case 5: let p = V3(5230, w.hoehe(5230, 2850) + 20, -2850); if let b = revier.wipfel(p, 60) { spiel.flug.pos = b + V3(-0.047, 0.177, 0.037); spiel.flug.lage = .ansitz; spiel.flug.v = 0; spiel.flug.kurs = 0.9 }
         case 4: licht(abend: true); spiel.flug.pos.y += 60
         case 6, 7: spiel.flug.schlagKraft = 1; spiel.flug.schlagWeite = 0.95; spiel.flug.schlagPhase = d == 6 ? 0.98 : 0.66; spiel.flug.pos.y += 20
         case 8: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 8, w.hoehe(m.x - 8, m.n - 9) + 2.2, -(m.n - 9)); spiel.flug.kurs = atan2(8, 9); spiel.flug.v = 12
-        case 9: spiel.flug.pos = V3(5300, w.hoehe(5300, 2960) + 9, -2960); spiel.flug.kurs = -1.2
+        case 9: spiel.flug.pos = V3(5390, w.hoehe(5390, 3990) + 13, -3990); spiel.flug.kurs = 1.1
+        case 10: spiel.flug.pos = V3(5300, w.hoehe(5300, 3640) + 1.9, -3640); spiel.flug.kurs = 0.5; spiel.flug.v = 11
         default: break
         }
     }
