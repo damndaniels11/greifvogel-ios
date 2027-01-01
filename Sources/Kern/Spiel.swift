@@ -21,6 +21,10 @@ final class Spiel {
     /// Wie dicht die Deckung an einem Ort ist (0 offen, 1 dichte Krone)
     var laub: (V3) -> Float = { _ in 0 }
 
+    /// Blickrichtung weg vom Stamm, falls der Sitzplatz im Inneren einer Krone liegt
+    var auswaerts: (V3) -> Float? = { _ in nil }
+    private var sitzKurs: Float? = nil
+
     init(welt: Welt, art: Art = .alle[0], weiden: [Weide] = []) {
         self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden); beutearten = Set(art.beute)
         // Fischjaeger starten am Wasser, alle anderen ueber den Wiesen suedwestlich von Brenig
@@ -40,6 +44,7 @@ final class Spiel {
     func schritt(_ dtRoh: Float) {
         let dt = min(dtRoh, 0.05); zeit += dt; meldungZeit = max(0, meldungZeit - dt); lauf.schritt(dt)
         zugreifen(dt); var st = steuer; if !art.ruettelt { st.ruettel = false }; flug.schritt(dt, st, art, welt, tag: lauf.thermik, kraft: puste); ankommen()
+        if flug.lage != .ansitz { sitzKurs = nil } else if let k = sitzKurs { let e = winkel(k - flug.kurs); flug.kurs += e * (1 - exp(-dt * 3)); if abs(e) < 0.02 { sitzKurs = nil } }
         puste = klemme(puste + (flug.leistung > 0.1 ? -flug.leistung * 0.030 : (flug.lage == .flug ? 0.060 : 0.20)) * dt, 0, 1)
         energie = klemme(energie - (0.00040 + flug.leistung * 0.0014) * dt - (lauf.raffung > 1 ? 0.00022 * lauf.raffung * dt : 0), 0.03, 1)
         if energie <= 0.05 { if meldungZeit <= 0 { melde("Zu schwach – fang etwas, bevor du weiterfliegst") }; puste = min(puste, 0.4) }
@@ -128,7 +133,7 @@ final class Spiel {
         if laenge(z - flug.pos) < 0.12 { flug.pos = z; flug.fuehrung = nil; flug.lage = z.y - welt.hoehe(z.x, -z.z) < art.steh + 0.1 ? .boden : .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer(); gelandet() }
     }
     private func gelandet() {
-        if flug.lage == .ansitz { deckung = laub(flug.pos); if welt.gebaeude?.dach(flug.pos.x, -flug.pos.z) != nil, !art.nachtaktiv { ziele[2].fertig = true } }
+        if flug.lage == .ansitz { sitzKurs = auswaerts(flug.pos); deckung = laub(flug.pos); if welt.gebaeude?.dach(flug.pos.x, -flug.pos.z) != nil, !art.nachtaktiv { ziele[2].fertig = true } }
         guard art.nachtaktiv, lauf.licht > 0.3 else { return }
         melde(flug.lage == .boden ? "Am Boden bist du leichte Beute – flieg in einen Baum" : deckung > 0.6 ? "Gutes Versteck – hier findet dich so schnell niemand" : deckung > 0.35 ? "Mäßige Deckung – such lieber dichteres Laub" : "Hier sitzt du offen, die Krähen werden dich finden")
     }

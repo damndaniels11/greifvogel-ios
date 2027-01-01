@@ -96,7 +96,7 @@ final class Balz {
         case .kreist:
             vogel.lage = .flug; let b = gepaart ? (s.horst ?? mitte) : mitte, R = radius(s), g = welt.hoehe(b.x, -b.z), hoch: Float = art.nachtaktiv ? 26 : art.stossart == .kippen ? 38 : 75 + 14 * sin(zeit * 0.07), v = V3(b.x + cos(w + 0.5) * R, g + hoch, b.z + sin(w + 0.5) * R); steuere(v, art.vReise * 0.85, 1)
         case .folgt:
-            vogel.lage = .flug; let seit = V3(cos(f.kurs), 0, sin(f.kurs)); var z = f.pos + f.richtung * (3.5 + art.spannweite * 2) + seit * ((2.2 + art.spannweite * 1.3) * (sin(zeit * 0.21) > 0 ? 1 : -1) + sin(zeit * 0.5)) + V3(0, 0.7, 0)      // schraeg voraus, damit man sie sieht
+            vogel.lage = .flug; let seit = V3(cos(f.kurs), 0, sin(f.kurs)); var z = f.pos + f.richtung * (3.5 + art.spannweite * 2) + seit * ((1.1 + art.spannweite * 0.95) * (sin(zeit * 0.21) > 0 ? 1 : -1) + sin(zeit * 0.5)) + V3(0, 0.7, 0)      // schraeg voraus, damit man sie sieht
             if case .uebergabe? = jetzt, s.getragen != nil { z = f.pos + f.richtung * 2.5 + seit * 1.5 - V3(0, 3.2, 0) } else if case .wellen? = jetzt { z.y = max(z.y, f.pos.y + 8) }
             let L = laenge(z - vogel.pos); steuere(z + f.richtung * min(20, f.v * 0.9), klemme(f.v + (L > 6 ? min(7, L * 0.25) : -0.6), art.vMin, art.vReise * 2), 1.5); if L < 9 { vogel.pos += (z - vogel.pos) * (1 - exp(-dt * 0.9)); vogel.quer += (f.quer * 0.8 - vogel.quer) * (1 - exp(-dt * 2)) }
         case .fliegtAn(let p):

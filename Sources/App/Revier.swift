@@ -405,6 +405,8 @@ final class Revier {
         }
         return a
     }
+    /// Richtung vom Stamm weg, wenn ein Sitzplatz dicht am Stamm liegt
+    func auswaerts(_ p: V3) -> Float? { guard let t = baeume(um: p, 1.6).filter({ $0.p.y + Revier.mass[$0.art].y * $0.s * 0.9 > p.y }).min(by: { hypot($0.p.x - p.x, $0.p.z - p.z) < hypot($1.p.x - p.x, $1.p.z - p.z) }) else { return nil }; return atan2(p.x - t.p.x, -(p.z - t.p.z)) }
     /// Aeste fuer schlafende Voegel: im oberen Drittel neben dem Stamm, nur in hohen Baeumen
     func schlafaeste(_ p: V3, _ r: Float) -> [V3] {
         baeume(um: p, r).filter { Revier.mass[$0.art].y * $0.s > 8 }.prefix(14).flatMap { t -> [V3] in let h = Revier.mass[t.art].y * t.s, w = drehung(t) + 1.7; return [V3(sin(w), 0, cos(w)) * 0.9 + V3(0, h * 0.72, 0), V3(-sin(w), 0, -cos(w)) * 0.7 + V3(0, h * 0.60, 0)].map { t.p + $0 } }
