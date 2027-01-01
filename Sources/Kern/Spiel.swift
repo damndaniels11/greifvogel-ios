@@ -60,7 +60,7 @@ final class Spiel {
         }
         if let f = fokus, natur.tiere[f].gesehen < 0.3 || !natur.tiere[f].aktiv { let t = natur.tiere[f]; fokus = nil; if t.tun == .imBau { melde("\(Tierdaten.alle[t.art]!.name) ist im Loch verschwunden") } }
     }
-    private func rang(_ i: Int) -> Float { let d = natur.tiere[i].ort - flug.pos, h = V3(d.x, 0, d.z), e = abs(winkel(atan2(h.x, -h.z) - flug.kurs)); return laenge(d) * (1 + e * 1.2) * (natur.tiere[i].tun == .fliegt ? 4 : 1) }
+    private func rang(_ i: Int) -> Float { let d = natur.tiere[i].ort - flug.pos, h = V3(d.x, 0, d.z), e = abs(winkel(atan2(h.x, -h.z) - flug.kurs)); return laenge(d) * (1 + e * 1.2) * (natur.tiere[i].tun == .fliegt ? 5 : Tierdaten.alle[natur.tiere[i].art]!.fliegt > 0 ? 2.2 : 1) }
     var entdeckt: [Int] { natur.tiere.indices.filter { natur.tiere[$0].gesehen >= 1 && natur.tiere[$0].aktiv && beutearten.contains(natur.tiere[$0].art) && natur.tiere[$0].tun != .gefangen } }
     /// Fokus auf die naechstliegende Beute, beim erneuten Druecken auf die naechste
     func fokusWechseln() {
@@ -102,7 +102,7 @@ final class Spiel {
     private func ankommen() {
         guard case .landen(let z)? = flug.fuehrung else { return }
         if steuer.schlag && !altSchlag { flug.hochziehen(); return }
-        if laenge(z - flug.pos) < 0.12 { flug.pos = z; flug.fuehrung = nil; flug.lage = .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer(); ruheZeit = 0; pruefeSitz() }
+        if laenge(z - flug.pos) < 0.12 { flug.pos = z; flug.fuehrung = nil; let grund = z.y - welt.hoehe(z.x, -z.z) < art.steh + 0.1; flug.lage = grund ? .boden : .ansitz; flug.gamma = 0; flug.v = 0; steuer = Steuer(); ruheZeit = 0; if !grund { pruefeSitz() } else if art.nachtaktiv, lauf.licht > 0.3 { melde("Am Boden bist du leichte Beute – flieg in einen Baum") } }
     }
     private func pruefeSitz() {
         deckung = laub(flug.pos)
@@ -112,7 +112,7 @@ final class Spiel {
     func ansitzOderStart() {
         if flug.lage != .flug { flug.abheben(art); return }
         let vor = V3(sin(flug.kurs), 0, -cos(flug.kurs)), dunkel = art.nachtaktiv && lauf.licht > 0.3
-        let l = sitze(flug.pos, 75).map { s -> (Float, V3) in let d = s - flug.pos, L = laenge(d), c = (norm(V3(d.x, 0, d.z)) * vor).sum(); return (L * (1.9 - 0.9 * c) + max(0, d.y - 6) * 2 - (dunkel ? laub(s) * 45 : 0), s) }
+        let l = sitze(flug.pos, 130).map { s -> (Float, V3) in let d = s - flug.pos, L = laenge(d), c = (norm(V3(d.x, 0, d.z)) * vor).sum(); return (L * (1.9 - 0.9 * c) + max(0, d.y - 6) * 2 - (dunkel ? laub(s) * 45 : 0), s) }
         if let b = l.min(by: { $0.0 < $1.0 }) { flug.fuehrung = .landen(b.1 + V3(0, art.steh, 0)); stoesst = false; return }
         let p = flug.pos + vor * (12 + hoeheUeberGrund * 1.5)
         if hoeheUeberGrund < 40, Welt.offen(welt.boden(p.x, -p.z)) { flug.fuehrung = .landen(V3(p.x, welt.hoehe(p.x, -p.z) + art.steh + 0.01, p.z)) } else { melde("Kein Ansitz in Reichweite") }
@@ -121,7 +121,7 @@ final class Spiel {
     // MARK: Verstecken, Hassen, Zeit
     private func verstecken(_ dt: Float) {
         let eule = art.nachtaktiv, hell = lauf.licht
-        if flug.lage == .flug { deckung = 0 }
+        if flug.lage != .ansitz { deckung = 0 }
         if eule {
             // Tagsueber offen unterwegs oder schlecht versteckt: Kleinvoegel und Kraehen schlagen Alarm
             hassen = klemme(hassen + (hell > 0.35 && deckung < 0.6 ? (flug.lage == .flug ? 0.045 : 0.07 * (1 - deckung)) : -0.16) * dt * min(lauf.raffung, 12), 0, 1)
