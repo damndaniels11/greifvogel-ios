@@ -1,6 +1,6 @@
 import Foundation
 
-enum TierArt: Int, CaseIterable { case feldmaus, waldmaus, kaninchen, hase, reh, rehbock, fuchs, iltis, schaf, kuh, pferd, kraehe, taube, star, fasan, kroete, ente, reiher, rotkehlchen, ratte, igel, hoernchen, sperling, lerche, schwalbe, libelle, fisch, regenwurm, wespennest, aas, sbussard, sturmfalke, swaldohreule, bussard, milan, turmfalke, wanderfalke, kauz, schleiereule }
+enum TierArt: Int, CaseIterable { case feldmaus, waldmaus, kaninchen, hase, reh, rehbock, fuchs, iltis, schaf, kuh, pferd, kraehe, taube, star, fasan, kroete, ente, reiher, rotkehlchen, ratte, igel, hoernchen, sperling, lerche, schwalbe, libelle, fisch, regenwurm, wespennest, aas, wespe, wabe, ast, gruen, halm, fetzen, sbussard, sturmfalke, swaldohreule, bussard, milan, turmfalke, wanderfalke, kauz, schleiereule }
 
 struct Tierdaten {
     var name: String, zahl: Int, gruppe = 1, innen: Float = 30, aussen: Float = 320
@@ -33,7 +33,13 @@ struct Tierdaten {
         .libelle: Tierdaten(name: "Großlibelle", zahl: 5, innen: 20, aussen: 200, fliegt: 4.5, nacht: 0, raum: [.wiese, .wasser, .gebuesch, .sonst], kg: 0.006, auffall: 0.9),
         .fisch: Tierdaten(name: "Rotauge", zahl: 9, innen: 20, aussen: 620, gehen: 0.35, rennen: 1.4, raum: [.wasser], kg: 0.35, auffall: 1.6),
         .regenwurm: Tierdaten(name: "Regenwurm", zahl: 9, innen: 10, aussen: 120, gehen: 0.003, tag: 0.25, nacht: 1, raum: [.wiese, .acker, .obst], kg: 0.008, auffall: 0.45),
-        .wespennest: Tierdaten(name: "Wespennest", zahl: 3, innen: 50, aussen: 420, gehen: 0, nacht: 0.5, raum: [.wiese, .obst, .gebuesch, .wald, .sonst], kg: 0.25, auffall: 1.3),
+        .wespennest: Tierdaten(name: "Wespennest", zahl: 4, innen: 50, aussen: 420, gehen: 0, nacht: 0.5, raum: [.wiese, .obst, .gebuesch, .wald, .sonst], kg: 0.25, auffall: 0.62),
+        // Wespen fliegen zwischen Futterplatz und Nest hin und her; wer ihnen folgt, findet das Nest
+        .wespe: Tierdaten(name: "Wespe", zahl: 16, innen: 15, aussen: 560, fliegt: 5.5, nacht: 0, raum: [.wiese, .obst, .gebuesch, .wald, .sonst], kg: 0.0001, auffall: 1.0),
+        .wabe: Tierdaten(name: "Wespenwabe", zahl: 0, gehen: 0, kg: 0.14, auffall: 1),
+        // Nistmaterial: liegt als Fallholz im Wald oder steht als duerrer Ast im Baum. Nur da, solange der Vogel baut
+        .ast: Tierdaten(name: "Dürrer Ast", zahl: 9, innen: 18, aussen: 210, gehen: 0, raum: [.wald, .gebuesch, .obst], kg: 0.05, auffall: 1.5), .gruen: Tierdaten(name: "Grüner Zweig", zahl: 5, innen: 18, aussen: 210, gehen: 0, raum: [.wald, .gebuesch, .obst], kg: 0.05, auffall: 1.4),
+        .halm: Tierdaten(name: "Halme", zahl: 7, innen: 14, aussen: 190, gehen: 0, raum: [.wiese, .acker, .sonst], kg: 0.02, auffall: 1.3), .fetzen: Tierdaten(name: "Lumpen", zahl: 7, innen: 20, aussen: 260, gehen: 0, raum: [.acker, .wiese, .sonst, .weg], kg: 0.03, auffall: 1.9),
         .aas: Tierdaten(name: "Aas", zahl: 2, innen: 90, aussen: 480, gehen: 0, raum: [.acker, .wiese, .sonst], kg: 0.9, auffall: 3.6),
         .sbussard: Tierdaten(name: "Mäusebussard am Schlafplatz", zahl: 2, innen: 90, aussen: 380, flucht: 9, fliegt: 10.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.85, auffall: 2.4),
         .sturmfalke: Tierdaten(name: "Turmfalke am Schlafplatz", zahl: 2, innen: 70, aussen: 340, flucht: 9, fliegt: 9, tag: 0, nacht: 1, raum: [.wald, .gebuesch], kg: 0.2, auffall: 1.9),
@@ -45,6 +51,7 @@ struct Tierdaten {
     /// Voegel, die nachts auf einem Schlafbaum sitzen
     static let schlaefer: Set<TierArt> = [.taube, .kraehe, .sbussard, .sturmfalke, .swaldohreule]
     static let still: Set<TierArt> = [.regenwurm, .wespennest, .aas]
+    static let stoff: Set<TierArt> = [.ast, .gruen, .halm, .fetzen]
     static let dauerflug: Set<TierArt> = [.schwalbe, .libelle]
 }
 
@@ -91,6 +98,8 @@ final class Tierwelt {
     /// Sitzplaetze in Baeumen um einen Ort; danach richten sich die Schlafbaeume
     var baumSitze: (V3, Float) -> [Sitz] = { _, _ in [] }
     private(set) var licht: Float = 1
+    /// Welches Nistmaterial gerade gebraucht wird, und wo die Wespennester liegen
+    var stoffe: Set<TierArt> = [], nester: [(Int, V3)] = [], jagtWespen = false
     init(welt: Welt, weiden: [Weide]) {
         self.welt = welt; self.weiden = weiden
         var g = 1
@@ -116,6 +125,10 @@ final class Tierwelt {
             t.y = welt.hoehe(t.x, t.n) + (t.art == .kauz || t.art == .schleiereule ? 5 : z.f(50, 130)); t.aktiv = true; t.gruppe = 0; return
         }
         if licht < 0.22, Tierdaten.schlaefer.contains(t.art), !(t.art == .kraehe && t.id % 4 == 0) { schlafplatz(&t, um); return }
+        if Tierdaten.stoff.contains(t.art), !stoffe.contains(t.art) { t.zeit = 1.5; return }
+        if t.art == .wespe { guard !nester.isEmpty else { t.zeit = 3; return }; let q = nester[t.id % nester.count].1, w = z.f(0, 6.283), r = z.f(5, 110); t.bau = (q.x, -q.z); t.x = q.x + sin(w) * r; t.n = -q.z + cos(w) * r; t.y = welt.hoehe(t.x, t.n) + z.f(0.6, 2.4); t.gruppe = Int(z.f(0, 1.99)); t.ziel = V3(t.x + z.f(-60, 60), 0, -t.n + z.f(-60, 60)); t.tempo = 4; t.tun = .fliegt; t.aktiv = true; return }
+        // Zwei von drei Aesten sitzen noch als duerres Holz im Baum
+        if t.art == .ast || t.art == .gruen, t.art == .gruen || t.id % 3 > 0 { let w = z.f(0, 6.283), r = z.f(25, 170), x = klemme(um.x + sin(w) * r, 200, Welt.breite - 200), n = klemme(-um.z + cos(w) * r, 200, Welt.tiefe - 200); let l = baumSitze(V3(x, welt.hoehe(x, n) + 10, -n), 16); guard !l.isEmpty else { t.zeit = z.f(0.2, 0.8); return }; let q = l[Int(z.f(0, Float(l.count) - 0.01))]; t.x = q.p.x; t.n = -q.p.z; t.y = q.p.y; t.blick = q.kurs ?? 0; t.neig = 0.5; t.tun = .frisst; t.tempo = 0; t.aktiv = true; return }
         if t.art == .sbussard || t.art == .sturmfalke || t.art == .swaldohreule { t.zeit = 8; return }
         var r0 = erst ? max(d.innen, 12) : max(d.innen, d.aussen * 0.45), um2 = um, r1 = d.aussen
         if t.gruppe > 0, let g = gruppenZiel[t.gruppe], laenge(V3(g.x - um.x, 0, g.z - um.z)) < d.aussen * 1.25 { um2 = g; r0 = 0.5; r1 = t.art == .star ? 9 : t.art == .reh ? 16 : 12 }
@@ -160,6 +173,7 @@ final class Tierwelt {
     }
     func schritt(_ dt: Float, _ f: Flug, _ jaeger: Art, licht: Float, hassen: Bool, deckung: Float) {
         zeit += dt; self.licht = licht; weidePruef -= dt; if weidePruef < 0 { weidePruef = 1.5; beweiden(f.pos) }
+        nester.removeAll(keepingCapacity: true); for (i, t) in tiere.enumerated() where t.art == .wespennest && t.aktiv && t.tun != .gefangen { nester.append((i, t.ort)) }
         for i in tiere.indices { bewege(&tiere[i], dt, f, jaeger, licht, hassen && deckung < 0.6) }
     }
     private func auf(_ t: inout Tier, _ weg: V3) {                            // Schwarm fliegt auf
@@ -183,6 +197,9 @@ final class Tierwelt {
         switch t.art {
         case .feldmaus, .waldmaus, .kroete: maus(&t, dt, d, d2, ab, f, jaeger)
         case .regenwurm, .wespennest, .aas: t.tempo = 0; t.tun = .frisst
+        case .ast, .gruen, .halm, .fetzen: t.tempo = 0; t.tun = .frisst; if !stoffe.contains(t.art) { t.aktiv = false; t.zeit = 2 }
+        case .wabe: t.tempo = 0
+        case .wespe: wespe(&t, dt, d)
         case .schwalbe, .libelle: schwirre(&t, dt, d, f, ab)
         case .fisch:
             t.blick += sin(zeit * 0.7 + Float(t.id) * 2.1) * 0.5 * dt; let nah = ab < 7 && f.leistung > 0.2; t.tempo += ((nah ? d.rennen : d.gehen) - t.tempo) * min(1, dt * 2); t.phase += t.tempo * dt
@@ -271,6 +288,17 @@ final class Tierwelt {
         let g = welt.hoehe(t.x, t.n), st = klemme((g + t.ziel.y - t.y) * 1.4, -5, 5); t.y = max(g + 0.5, t.y + st * dt); t.neig += (atan2(st, max(t.tempo, 3)) - t.neig) * min(1, dt * 5)
         t.x += sin(t.blick) * t.tempo * dt; t.n += cos(t.blick) * t.tempo * dt; t.schlag += ((st > -1 && Int(zeit * 1.3 + Float(t.id)) % 3 > 0 ? 1 : 0) - t.schlag) * min(1, dt * 8); t.phase += dt * takt(t.art)
     }
+    /// Wespe: schnurgerade heim zum Nest, hinaus in alle Richtungen; im Nest ist sie kurz verschwunden
+    private func wespe(_ t: inout Tier, _ dt: Float, _ d: Tierdaten) {
+        if t.tun == .imBau { if t.zeit < 0 { t.tun = .fliegt; t.gruppe = 0; let w = z.f(0, 6.283), r = z.f(35, 120); t.ziel = V3(t.x + sin(w) * r, 0, -(t.n + cos(w) * r)); t.y = welt.hoehe(t.x, t.n) + 0.1; t.blick = w }; return }
+        t.tun = .fliegt; let heim = t.gruppe == 1, zx = heim ? t.bau.0 : t.ziel.x, zn = heim ? t.bau.1 : -t.ziel.z, dx = zx - t.x, dn = zn - t.n, L = (dx * dx + dn * dn).squareRoot(), g = welt.hoehe(t.x, t.n)
+        // Am Futterplatz kurz suchen, dann heim
+        if !heim, L < 1.5 { if t.zeit < -90 { t.zeit = z.f(3, 9) } else if t.zeit < 0 { t.gruppe = 1; if !nester.contains(where: { abs($0.1.x - t.bau.0) < 1 && abs(-$0.1.z - t.bau.1) < 1 }) { t.aktiv = false; t.zeit = 1; return } } else { t.ziel = V3(t.x + z.f(-2, 2), 0, -t.n + z.f(-2, 2)) } } else if !heim, t.zeit < 0 { t.zeit = -99 }
+        if heim, L < 0.25 { t.tun = .imBau; t.zeit = z.f(2, 7); t.tempo = 0; t.y = g; return }
+        let e = winkel(atan2(dx, dn) - t.blick); t.blick += klemme(e * 5, -6, 6) * dt; t.tempo += (min(heim ? 6.0 : 4.6, 0.6 + L * 1.6) - t.tempo) * min(1, dt * 3)
+        t.x += (sin(t.blick) * t.tempo + 0.35 * sin(zeit * 9 + Float(t.id))) * dt; t.n += (cos(t.blick) * t.tempo + 0.35 * cos(zeit * 8 + Float(t.id) * 2)) * dt
+        let soll = g + min(1.5 + 0.6 * sin(Float(t.id) * 1.7), 0.08 + L * 0.22) + 0.12 * sin(zeit * 5 + Float(t.id)); t.y += (soll - t.y) * min(1, dt * 2.5); t.neig = 0
+    }
     /// Feldlerche: steigt singend senkrecht auf, haengt minutenlang in der Luft und faellt herab
     private func singe(_ t: inout Tier, _ dt: Float) -> Bool {
         if t.tun == .frisst, t.zeit < 0, licht > 0.5, z.f(0, 1) < 0.22 { t.tun = .singt; t.zeit = z.f(35, 80); t.schlag = 1 }
@@ -298,5 +326,5 @@ final class Tierwelt {
         _ = f
     }
     func aufscheuchen(_ i: Int, _ weg: V3) { auf(&tiere[i], weg) }
-    func neu(_ i: Int, _ um: V3) { tiere[i].tun = .frisst; tiere[i].aktiv = false; tiere[i].gesehen = 0; tiere[i].zeit = z.f(6, 16) }
+    func neu(_ i: Int, _ um: V3) { if tiere[i].art == .wabe { tiere[i].art = .wespennest }; tiere[i].schlag = 0; tiere[i].tun = .frisst; tiere[i].aktiv = false; tiere[i].gesehen = 0; tiere[i].zeit = z.f(6, 16) }
 }

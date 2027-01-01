@@ -166,6 +166,20 @@ final class Landschaft: Zeichenbar {
     }
     /// Aeste fuer schlafende Voegel: im oberen Teil hoher Baeume
     func schlafaeste(_ p: V3, _ r: Float) -> [Sitz] { sitze(p, r, kg: 0.6).filter { $0.ort == .ast && $0.p.y > welt.hoehe($0.p.x, -$0.p.z) + 7 } }
+    private var altFach: [Int: [V3]] = [:]
+    /// Alte Kraehennester in Baeumen am Feldrand, je Viertelkilometer hoechstens zwei; immer an denselben Stellen
+    func altnester(_ p: V3, _ r: Float) -> [V3] {
+        var a: [V3] = []; let i0 = max(0, Int((p.x - r) / 250)), i1 = min(43, Int((p.x + r) / 250)), j0 = max(0, Int((-p.z - r) / 250)), j1 = min(31, Int((-p.z + r) / 250)); guard i0 <= i1, j0 <= j1 else { return a }
+        for j in j0...j1 { for i in i0...i1 { let c = j * 44 + i; if altFach[c] == nil { altFach[c] = altSuche(c) }; for q in altFach[c]! where laenge(q - p) < r { a.append(q) } } }; return a
+    }
+    private func altSuche(_ c: Int) -> [V3] {
+        let l = baeume[c]; var a: [V3] = []; guard l.count > 3 else { return a }
+        for k in 0..<30 where a.count < 2 {
+            let t = l[Int(streu(c, k) * Float(l.count - 1))]; guard t.art < 7, t.art != 5, t.s > 0.6 else { continue }; var offen = 0; for w in 0..<8 { let x = t.p.x + 34 * cos(Float(w) * 0.785), n = -t.p.z + 34 * sin(Float(w) * 0.785); if Welt.offen(welt.boden(x, n)) { offen += 1 } }; guard offen >= 2 else { continue }
+            let h = Landschaft.mass[t.art].y, w = drehung(t), co = cos(w), si = sin(w); var best: (Float, V3)? = nil; for (i, q) in plaetze[t.art].enumerated() where q.y > h * 0.5 && q.y < h * 0.86 && richtung[t.art][i].y * t.s > 0.018 { let r = (q.x * q.x + q.z * q.z).squareRoot(); if r < best?.0 ?? 3.5 { best = (r, t.p + V3(q.x * co + q.z * si, q.y, q.z * co - q.x * si) * t.s) } }
+            if let b = best, !a.contains(where: { laenge($0 - b.1) < 60 }) { a.append(b.1) }
+        }; return a
+    }
     /// Deckung an einem Sitzplatz: dicht belaubte Kronen und Nachbarbaeume verstecken, Pfaehle und Wipfel nicht
     func laub(_ p: V3) -> Float {
         var d: Float = 0; for t in baeume(um: p, 14) { let m = Landschaft.mass[t.art] * t.s, q = V3(p.x - t.p.x, 0, p.z - t.p.z), ab = laenge(q), h = (p.y - t.p.y) / m.y, dicht: Float = [0.70, 0.78, 0.70, 0.78, 0.72, 1.0, 0.72, 0.40, 0.40, 0.55][t.art]; if ab < m.x * 0.5 { d = max(d, dicht * weich(0.98, 0.74, h) * weich(0.10, 0.28, h)) }; d += 0.045 * weich(14, 5, ab) * weich(1.05, 0.8, h) }; return klemme(d, 0, 1)

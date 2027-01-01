@@ -31,7 +31,7 @@ struct Leser {
 
 /// Ein Platz zum Aufsitzen: Oberkante eines Astes, Pfahls, Simses oder Balkens. `kurs`: Blickrichtung quer zum Ast, falls er eine vorgibt
 struct Sitz {
-    enum Ort { case ast, pfahl, dach, turm, scheune, kasten, boden }
+    enum Ort { case ast, pfahl, dach, turm, scheune, kasten, boden, nest }
     var p: V3, kurs: Float? = nil, ort = Ort.ast
 }
 

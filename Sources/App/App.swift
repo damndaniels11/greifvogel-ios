@@ -157,6 +157,7 @@ struct Anzeige: View {
     /// Nur Knoepfe, die zur Art passen: Ruetteln gibt es nur bei Ruettlern
     @ViewBuilder private func flugKnoepfe(_ h: Stand) -> some View {
         if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
+        if h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false) { if $0 { s.spiel.fallenlassen() } } }
         if e.bearbeiten || h.klatschen { Knopf(t: a.eule ? "Klatschen" : "Flattern", bild: "hands.clap", an: false, farbe: .yellow) { if $0 { s.spiel.balz.klatsche(s.spiel) } } }
         VStack(spacing: 14) { Knopf(t: "Ruf", bild: "music.note", an: false) { if $0 { s.spiel.rufen() } }; if a.ruettelt { Knopf(t: "Rütteln", bild: "eye", an: h.ruettelt) { s.steuer.ruettel = $0 } } }
         VStack(spacing: 14) { Knopf(t: "Landen", bild: "arrow.down.to.line", an: false, farbe: h.landbar ? .green : .white) { if $0 { s.landen() } }; Knopf(t: "Blick", bild: "scope", an: h.fokusText != nil, farbe: h.beuteDa ? .yellow : .white) { if $0 { s.spiel.fokusWechseln() } } }
@@ -164,7 +165,10 @@ struct Anzeige: View {
     }
     @ViewBuilder private func sitzKnoepfe(_ h: Stand) -> some View {
         if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
-        if e.bearbeiten || (h.gepaart && !h.horstDa) { Knopf(t: "Brutplatz", bild: "house", an: false, farbe: .yellow) { if $0 { s.spiel.baueHorst() } } }
+        if e.bearbeiten || !h.horstDa { Knopf(t: "Brutplatz", bild: "house", an: false, farbe: h.gepaart ? .yellow : .white) { if $0 { s.spiel.baueHorst() } } }
+        if e.bearbeiten || h.sammelt { Knopf(t: "Sammeln", bild: "leaf", an: false, farbe: .yellow) { if $0 { s.spiel.sammeln() } } }
+        if e.bearbeiten || h.scharrt { Knopf(t: "Scharren", bild: "hand.draw", an: false, farbe: .yellow) { if $0 { s.spiel.sammeln() } } }
+        if h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false) { if $0 { s.spiel.fallenlassen() } } }
         if h.lage == .ansitz || e.bearbeiten { VStack(spacing: 14) { Knopf(t: a.nachtaktiv ? "Bis Abend" : "Bis Morgen", bild: "forward.end.fill", an: false) { if $0 { s.spiel.ueberspringen() } }; Knopf(t: "Zeit raffen", bild: "forward.fill", an: h.raffung > 1) { if $0 { s.spiel.raffen(h.raffung <= 1) } } } }
         VStack(spacing: 14) { Knopf(t: "Ruf", bild: "music.note", an: false) { if $0 { s.spiel.rufen() } }; if h.lage == .ansitz || e.bearbeiten { Knopf(t: a.eule ? "Lauschen" : "Spähen", bild: a.eule ? "ear" : "binoculars", an: h.lauscht) { if $0 { s.spiel.lauschen.toggle() } } } }
         VStack(spacing: 14) { Knopf(t: "Blick", bild: "scope", an: h.fokusText != nil, farbe: h.beuteDa ? .yellow : .white) { if $0 { s.spiel.fokusWechseln() } }; Knopf(t: "Abflug", bild: "arrow.up.right", an: false) { if $0 { s.steuer = Steuer(); s.spiel.starten() } } }

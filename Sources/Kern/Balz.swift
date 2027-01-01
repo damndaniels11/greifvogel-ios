@@ -99,7 +99,7 @@ final class Balz {
     }
     func wartetAufBeute(_ s: Spiel) -> Bool { if case .uebergabe? = jetzt, da(s), laenge(vogel.pos - s.flug.pos) < 16 { return true }; return false }
     /// Ist der Moment fuer die Beuteuebergabe da?
-    func bereit(_ s: Spiel) -> Bool { guard case .uebergabe(let l)? = jetzt, s.getragen != nil, uebergabe == nil, da(s) else { return false }; let d = laenge(vogel.pos - s.flug.pos); return l ? d < 15 && s.flug.lage == .flug : d < 5 && s.flug.lage != .flug }
+    func bereit(_ s: Spiel) -> Bool { guard case .uebergabe(let l)? = jetzt, s.traegtBeute, uebergabe == nil, da(s) else { return false }; let d = laenge(vogel.pos - s.flug.pos); return l ? d < 15 && s.flug.lage == .flug : d < 5 && s.flug.lage != .flug }
     func uebergeben(_ s: Spiel) { guard bereit(s), let i = s.getragen else { return }; uebergabe = (i, 0, s.flug.fang); s.getragen = nil; s.natur.tiere[i].tun = .uebergeben; if s.flug.lage == .flug { modus = .faengt } }
 
     func schritt(_ dt: Float, _ s: Spiel) {
@@ -121,9 +121,9 @@ final class Balz {
     private var radius: Float { art.nachtaktiv ? 36 : art.masse < 0.3 ? 38 : 62 }
     private func bewege(_ dt: Float, _ s: Spiel) {
         let f = s.flug; var sollSitzen = false
-        switch jetzt { case .sitzen?: sollSitzen = true; case .uebergabe(let l)?: sollSitzen = !l && s.getragen != nil; default: sollSitzen = (gepaart && s.horst != nil) || (ruht && laenge(V3(vogel.pos.x - mitte.x, 0, vogel.pos.z - mitte.z)) < 90) }
+        switch jetzt { case .sitzen?: sollSitzen = true; case .uebergabe(let l)?: sollSitzen = !l && s.traegtBeute; default: sollSitzen = (gepaart && s.horst != nil) || (ruht && laenge(V3(vogel.pos.x - mitte.x, 0, vogel.pos.z - mitte.z)) < 90) }
         // Sitzt der Spieler mit Beute da, kommt sie die letzten Meter zu ihm
-        if case .uebergabe(false)? = jetzt, s.getragen != nil, uebergabe == nil, f.lage != .flug, laenge(vogel.pos - f.pos) > 4.5, laenge(vogel.pos - f.pos) < 220 {
+        if case .uebergabe(false)? = jetzt, s.traegtBeute, uebergabe == nil, f.lage != .flug, laenge(vogel.pos - f.pos) > 4.5, laenge(vogel.pos - f.pos) < 220 {
             var z: V3? = nil, k: Float? = nil
             if case .fliegtAn(let p, _) = modus, laenge(p - f.pos) < 4.5 { z = nil } else {
                 if f.lage == .ansitz, let q = s.sitze(f.pos, 6).filter({ let d = laenge($0.p + V3(0, art.steh, 0) - f.pos); return d > art.spannweite * 0.45 && d < 4.4 }).min(by: { laenge($0.p - f.pos) < laenge($1.p - f.pos) }) { z = q.p + V3(0, art.steh, 0); k = q.kurs }
@@ -157,7 +157,7 @@ final class Balz {
         case .folgt:
             // Sie fliegt schraeg voraus und haelt ihren Abstand; zur Uebergabe kommt sie heran
             vogel.lage = .flug; let seit = V3(cos(f.kurs), 0, sin(f.kurs)), A = abstand, sg: Float = sin(zeit * 0.13) > 0 ? 1 : -1; var z = f.pos + f.richtung * (A * 0.86) + seit * (A * 0.42 * sg + 2 * sin(zeit * 0.5)) + V3(0, A * 0.10 + 0.7, 0), eng = false
-            if case .uebergabe? = jetzt, s.getragen != nil { z = f.pos + f.richtung * 4 + seit * 1.5 - V3(0, 4, 0); eng = true } else if case .wellen? = jetzt { z.y = max(z.y, f.pos.y + 8) }
+            if case .uebergabe? = jetzt, s.traegtBeute { z = f.pos + f.richtung * 4 + seit * 1.5 - V3(0, 4, 0); eng = true } else if case .wellen? = jetzt { z.y = max(z.y, f.pos.y + 8) }
             z.y = max(z.y, welt.hoehe(z.x, -z.z) + 6); let L = laenge(z - vogel.pos); steuere(z + f.richtung * min(20, f.v * 0.9), klemme(f.v + (L > 6 ? min(7, L * 0.25) : -0.6), art.vMin, art.vReise * 2), 1.5); if eng, L < 12 { vogel.pos += (z - vogel.pos) * (1 - exp(-dt * 0.9)); vogel.quer += (f.quer * 0.8 - vogel.quer) * (1 - exp(-dt * 2)) }
         case .fliegtAn(let p, let k):
             let L = laenge(p - vogel.pos); vogel.lage = .flug; if L < 7 { vogel.bremse = min(1, vogel.bremse + dt * 9); vogel.faenge = min(1, vogel.faenge + dt * 9); vogel.v = max(2.4, L * 1.1); let d = norm(p - vogel.pos); vogel.pos += d * min(L, vogel.v * dt); vogel.schlagKraft = 1; vogel.gamma = 0.1; vogel.quer *= 1 - min(1, dt * 5); if L < 0.15 { vogel.pos = p; modus = .sitzt(p); if let k = k { sitzBlick = abs(winkel(k - vogel.kurs)) < 1.6 ? k : k + .pi } else { sitzBlick = nil } } } else { steuere(p + V3(0, L > 25 ? 1 : 0, 0), min(art.vReise, 3 + L * 0.5), 1.8) }

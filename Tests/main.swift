@@ -151,4 +151,25 @@ if teil == "alles" || teil == "tiere" {
     for h: Float in [10, 23] { let g = Spiel(welt: w, weiden: W); g.sitze = sitze; g.natur.baumSitze = sitze; g.lauf.stunde = h; var da: [TierArt: Int] = [:], schlecht = 0; let t0 = Date(); for i in 0..<(60 * 240) { g.steuer = Steuer(x: 0.15, schlag: g.hoeheUeberGrund < 30); g.schritt(1 / 60); if i % 60 == 0 { for t in g.natur.tiere where t.aktiv { da[t.art, default: 0] += 1; if !t.x.isFinite || !t.y.isFinite || t.y < w.hoehe(t.x, t.n) - 0.25 { schlecht += 1; if schlecht < 4 { print("\(t.art) \(t.tun) bei \(t.ort) Boden \(w.hoehe(t.x, t.n))") } } } } }
         print("\(Int(h)) Uhr:", da.map { "\($0.key) \($0.value / 240)" }.sorted().joined(separator: ", ")); pruefe(schlecht == 0, "kein Tier unter der Erde (\(schlecht))"); print("Rechenzeit je Bild: \(Date().timeIntervalSince(t0) / Double(60 * 240) * 1000) ms") }
 }
+if teil == "alles" || teil == "nest" {
+    /// Landet an einem Platz und wartet, bis der Vogel sitzt
+    func lande(_ g: Spiel, _ s: Sitz) -> Bool { if g.flug.lage != .flug { g.steuer = Steuer(); g.starten(); for _ in 0..<90 { g.schritt(1 / 60) } }; g.flug.pos = s.p + V3(14, 7, 9); g.landen(s); for _ in 0..<(60 * 12) { g.schritt(1 / 60); if g.flug.lage != .flug { return true } }; return false }
+    /// Gleitet auf ein Ziel am Boden zu, bis der Vogel von selbst zugreift
+    func hol(_ g: Spiel, _ i: Int) { let t = g.natur.tiere[i].ort; g.flug.pos = t + V3(0, 5, 18); g.flug.kurs = 0; g.flug.gamma = -0.2; g.flug.v = g.art.vReise * 0.8; for _ in 0..<(60 * 4) { let d = t - g.flug.pos; g.steuer = Steuer(y: klemme((g.flug.gamma - atan2(d.y, max(1, -d.z))) * 2.5, -1, 1)); g.schritt(1 / 60); if g.getragen != nil { break } }; g.steuer = Steuer() }
+    for a in Art.alle { guard let plan = Bauplan.alle[a.id] else { continue }
+        let g = spiel(a, 11), m = V3(5900, w.hoehe(5900, 2500), -2500), feld = V3(5150, w.hoehe(5150, 3250), -3250), boden = a.brut == .acker || a.brut == .roehricht
+        let aeste = sitze(m, 90).filter { $0.ort == .ast }, platz = boden ? Sitz(p: feld, ort: .boden) : aeste[0]; g.nest = Nest(ort: platz.p, art: a, alt: false); var wege = 0, z = Zufall(5)
+        while let n = g.nest, !n.fertig, wege < 20 { let b = n.braucht!; wege += 1
+            if b == .ast || b == .gruen { if lande(g, aeste[1 + Int(z.f(0, Float(aeste.count) - 1.1))]) { g.sammeln(); for _ in 0..<150 { g.schritt(1 / 60) } } }
+            else if b == .halm { let x = feld.x + z.f(10, 40), q = feld.z + z.f(10, 40); if lande(g, Sitz(p: V3(x, w.hoehe(x, -q), q), ort: .boden)) { g.sammeln(); for _ in 0..<150 { g.schritt(1 / 60) } } }
+            else { if g.flug.lage != .flug { g.starten(); for _ in 0..<60 { g.schritt(1 / 60) } }; g.flug.pos = feld + V3(0, 25, 0); for _ in 0..<(60 * 6) { g.schritt(1 / 60) }; if let i = g.natur.tiere.indices.first(where: { g.natur.tiere[$0].art == b && g.natur.tiere[$0].aktiv }) { hol(g, i) } }
+            guard let i = g.getragen, g.natur.tiere[i].art == b else { continue }; let vor = n.teile; if lande(g, platz) { for _ in 0..<150 { g.schritt(1 / 60) } }; if n.teile == vor { print(a.name, "am Nest nicht verbaut", g.flug.lage, laenge(g.flug.pos - n.ort)) } }
+        pruefe(g.nest!.fertig && wege <= plan.summe + 4, "\(a.name) baut sein Nest: \(plan.summe) Teile, \(wege) Wege") }
+    for id in ["wanderfalke", "uhu", "turmfalke"] { let g = spiel(.mit(id), 11); _ = lande(g, sitze(g.flug.pos, 80)[0]); g.nest = Nest(ort: g.flug.pos - V3(0, g.art.steh, 0), art: g.art, alt: false); for _ in 0..<4 { g.sammeln(); for _ in 0..<160 { g.schritt(1 / 60) } }; pruefe(g.nest!.fertig, "\(g.art.name) scharrt die Mulde") }
+    // Wespe verfolgen, Nest finden, ausgraben
+    do { var gut = 0, waben = 0, sek: [Float] = []; for k in 0..<12 { let g = spiel(.mit("wespenbussard"), 11); g.flug.pos.x += Float(k) * 30; for _ in 0..<120 { g.flug.pos.y = w.hoehe(g.flug.pos.x, -g.flug.pos.z) + 30; g.schritt(1 / 60) }; var t: Float = 0, ende: V3? = nil, id = -1
+            while t < 90, ende == nil { let T = g.natur.tiere; if id < 0 || !T.contains(where: { $0.id == id && $0.aktiv }) { id = T.first { $0.art == .wespe && $0.aktiv && $0.tun == .fliegt && $0.gruppe == 1 }?.id ?? -1 }; if let q = T.first(where: { $0.id == id }) { g.flug.pos = q.ort + V3(0, 6, 6); if q.tun == .imBau { ende = q.ort } }; g.schritt(1 / 60); t += 1 / 60 }
+            if let e = ende, let i = g.natur.nester.first(where: { laenge($0.1 - e) < 1 })?.0 { gut += 1; sek.append(t); hol(g, i); for _ in 0..<(60 * 15) { g.schritt(1 / 60) }; if let q = g.getragen, g.natur.tiere[q].art == .wabe { waben += 1 } } }
+        pruefe(gut >= 10 && waben >= 9, "Wespenbussard: \(gut) von 12 Nestern durch Verfolgen gefunden (im Mittel \(z1(sek.reduce(0, +) / Float(max(1, sek.count)))) s), \(waben) ausgegraben") }
+}
 print(fehler == 0 ? "ALLES OK" : "\(fehler) FEHLER")

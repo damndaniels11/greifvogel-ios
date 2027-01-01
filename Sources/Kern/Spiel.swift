@@ -4,13 +4,22 @@ struct Ziel: Equatable { let titel: String; var fertig = false; var stand = "" }
 
 /// Spielzustand: Energiehaushalt, Jagd, Balz, Brutplatz, Versteck, Tageslauf
 final class Spiel {
-    let welt: Welt, art: Art, natur: Tierwelt, beutearten: Set<TierArt>
+    let welt: Welt, art: Art, natur: Tierwelt
+    private let beute: Set<TierArt>
+    /// Beute der Art und das Nistmaterial, das gerade gebraucht wird
+    var beutearten: Set<TierArt> { beute.union(getragen == nil ? natur.stoffe : []) }
     var flug: Flug, steuer = Steuer(), lauf = Tageslauf()
     var energie: Float = 0.72, puste: Float = 1
     var getragen: Int? = nil, gefangen = 0, versuche = 0, fokus: Int? = nil
     /// Laufender Zugriff: der Vogel greift auf den letzten Metern von selbst zu
     private(set) var zugriff: Int? = nil
-    var balz: Balz, horst: V3? = nil
+    var balz: Balz, nest: Nest? = nil
+    var horst: V3? { nest?.ort }
+    /// Laufende Arbeit: abbrechen, rupfen, scharren, einbauen, graben
+    var arbeit: Float = 0, arbeitArt: TierArt? = nil, bauZeit: Float = 0, nestGemeldet = false
+    private(set) var graben: Float = 0
+    /// Alte Kraehennester im Umkreis
+    var altnester: (V3, Float) -> [V3] = { _, _ in [] }
     var meldung = "", meldungZeit: Float = 0, ereignis = 0
     var deckung: Float = 0, hassen: Float = 0, gehasst = false, versteckt = false, lauschen = false
     var ziele: [Ziel] = []
@@ -26,7 +35,7 @@ final class Spiel {
     private(set) var sitzt: Sitz.Ort = .boden
 
     init(welt: Welt, art: Art = .alle[0], weiden: [Weide] = []) {
-        self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden); beutearten = Set(art.beute)
+        self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden); beute = Set(art.beute)
         // Fischjaeger starten am Wasser, alle anderen ueber den Wiesen suedwestlich von Brenig
         let wasser = art.beute.first == .fisch, x: Float = wasser ? 9430 : 5150, n: Float = wasser ? 5760 : 3250
         flug = Flug(pos: V3(x, welt.hoehe(x, n) + (art.nachtaktiv ? 34 : 70), -n), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh
@@ -38,6 +47,7 @@ final class Spiel {
         if art.nachtaktiv { return "Vor Tagesanbruch gut versteckt sitzen" }; if art.vStoss > 55 { return "Im Steilstoß über \(Int(art.vStoss * 3.6 * 0.72 / 10) * 10) km/h" }
         if art.ruettelt { return "15 Sekunden am Stück rütteln" }; if art.stossart == .sprint { return "Beute aus dem Sprint schlagen" }; if art.stossart == .kippen { return "500 m unter 6 m Höhe suchen" }; return "In der Thermik auf 300 m steigen"
     }
+    var traegtBeute: Bool { getragen.map { !Tierdaten.stoff.contains(natur.tiere[$0].art) && natur.tiere[$0].art != .wespennest } ?? false }
     func melde(_ t: String) { meldung = t; meldungZeit = 4 }
     var hoeheUeberGrund: Float { flug.pos.y - welt.hoehe(flug.pos.x, -flug.pos.z) }
 
@@ -49,7 +59,7 @@ final class Spiel {
         energie = klemme(energie - (0.00040 + flug.leistung * 0.0014) * dt - (lauf.raffung > 1 ? 0.00022 * lauf.raffung * dt : 0), 0.03, 1)
         if energie <= 0.05 { if meldungZeit <= 0 { melde("Zu schwach – fang etwas, bevor du weiterfliegst") }; puste = min(puste, 0.4) }
         natur.schritt(dt, flug, art, licht: lauf.licht, hassen: gehasst, deckung: deckung)
-        sehen(dt); fressen(dt); balz.schritt(dt, self); verstecken(dt); tageswechsel(); zielePruefen(dt); altSchlag = steuer.schlag
+        sehen(dt); arbeiten(dt); fressen(dt); balz.schritt(dt, self); verstecken(dt); tageswechsel(); zielePruefen(dt); altSchlag = steuer.schlag
     }
 
     // MARK: Sehen, Hoeren und Anvisieren
@@ -61,16 +71,17 @@ final class Spiel {
     /// Beute faellt erst auf, wenn sie nah genug ist und im Blickfeld liegt; danach bleibt sie im Auge, bis sie verschwindet
     private func sehen(_ dt: Float) {
         let blick = V3(sin(flug.kurs), 0, -cos(flug.kurs)), rund: Float = flug.ruetteln > 0.5 || flug.lage != .flug ? -0.35 : 0.1
-        for i in natur.tiere.indices where beutearten.contains(natur.tiere[i].art) {
+        let sicht = beutearten.union(beute.contains(.wespennest) ? [.wespe] : [])
+        for i in natur.tiere.indices where sicht.contains(natur.tiere[i].art) {
             let t = natur.tiere[i]; if !t.aktiv || t.tun == .imBau || t.tun == .gefangen || t.tun == .uebergeben { natur.tiere[i].gesehen = 0; continue }
             let d = t.ort - flug.pos, L = laenge(d), w = sichtweite(t), h = V3(d.x, 0, d.z), vor = laenge(h) < 6 ? 1 : (norm(h) * blick).sum()
             if L < w * (t.gesehen >= 1 ? 1.5 : 1), vor > (t.gesehen >= 1 ? -0.6 : rund) { natur.tiere[i].gesehen = min(1, t.gesehen + dt * (0.8 + 2.6 * (1 - L / (w * 1.5)))); natur.tiere[i].blind = 0 }
             else { natur.tiere[i].blind += dt; if natur.tiere[i].blind > (i == fokus ? 5 : 2.5) { natur.tiere[i].gesehen = max(0, t.gesehen - dt * 1.5) } }
         }
-        if let f = fokus, natur.tiere[f].gesehen < 0.3 || !natur.tiere[f].aktiv { let t = natur.tiere[f]; fokus = nil; if t.tun == .imBau { melde("\(Tierdaten.alle[t.art]!.name) ist verschwunden") } }
+        if let f = fokus, natur.tiere[f].gesehen < 0.3 || !natur.tiere[f].aktiv { let t = natur.tiere[f]; fokus = nil; if t.tun == .imBau { melde(t.art == .wespe ? "Hier ist die Wespe im Boden verschwunden – da muss das Nest sein" : "\(Tierdaten.alle[t.art]!.name) ist verschwunden") } }
     }
     private func rang(_ i: Int) -> Float { let d = natur.tiere[i].ort - flug.pos, h = V3(d.x, 0, d.z), e = abs(winkel(atan2(h.x, -h.z) - flug.kurs)), wunsch = Float(art.beute.firstIndex(of: natur.tiere[i].art) ?? 9); return laenge(d) * (1 + e * 1.2) * (1 + 0.14 * wunsch) }
-    var entdeckt: [Int] { natur.tiere.indices.filter { natur.tiere[$0].gesehen >= 1 && natur.tiere[$0].aktiv && beutearten.contains(natur.tiere[$0].art) && natur.tiere[$0].tun != .gefangen && natur.tiere[$0].tun != .hasst } }
+    var entdeckt: [Int] { let arten = beutearten.union(beute.contains(.wespennest) ? [.wespe] : []); return natur.tiere.indices.filter { natur.tiere[$0].gesehen >= 1 && natur.tiere[$0].aktiv && arten.contains(natur.tiere[$0].art) && natur.tiere[$0].tun != .gefangen && natur.tiere[$0].tun != .hasst } }
     /// Blick auf die naechstliegende Beute heften, beim erneuten Druecken auf die naechste. Gelenkt wird weiter von Hand
     func fokusWechseln() {
         let l = entdeckt.sorted { rang($0) < rang($1) }; guard !l.isEmpty else { melde("Noch keine Beute entdeckt"); return }
@@ -101,10 +112,12 @@ final class Spiel {
         // Wer hoch darueber gleitet, will nicht zugreifen; erst wenn die Faenge wirklich hinkommen
         if zugSperre <= 0, flug.ruetteln < 0.6, let (_, i) = best { zugriff = i; zugZeit = 0; versuche += 1 }
     }
+    /// Nur fuer Kontrollbilder und Tests: sofort zupacken
+    func greife(_ i: Int) { getragen = i; natur.tiere[i].tun = .gefangen; fressZeit = 8; graben = 0 }
     private func entscheide(_ i: Int, _ L: Float) {
         let t = natur.tiere[i], d = Tierdaten.alle[t.art]!; zugriff = nil; flug.fuehrung = nil
         // Erfolg haengt davon ab, ob die Beute ahnungslos war, wie schnell und aus welchem Winkel der Vogel kommt
-        var p: Float = L < 0.5 ? 0.97 : 0.55
+        var p: Float = Tierdaten.stoff.contains(t.art) || t.art == .wespennest ? 1 : L < 0.5 ? 0.97 : 0.55
         switch t.tun {
         case .flieht: p -= 0.26
         case .fliegt: p = 0.58 + 0.22 * weich(2, 12, flug.v - t.tempo) + 0.16 * weich(-0.25, -0.7, flug.gamma) + (art.wende > 1.3 ? 0.12 : 0)
@@ -113,17 +126,22 @@ final class Spiel {
         }
         if abs(flug.quer) > 1.0 { p -= 0.08 }
         if wuerfel.f(0, 1) > p { zugSperre = 1.1; flug.hochziehen(); melde("Knapp daneben"); if d.fliegt > 0 { natur.scheuche(i, flug.pos) } else if t.tun != .flieht, !Tierdaten.still.contains(t.art) { natur.tiere[i].tun = .flieht; natur.tiere[i].zeit = 4 }; return }
+        if Tierdaten.stoff.contains(t.art) { fokus = nil; natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; ereignis += 1; flug.hochziehen(); melde("\(d.name) gegriffen – bring ihn zum Nest".replacingOccurrences(of: "ihn", with: t.art == .halm || t.art == .fetzen ? "sie" : "ihn")); return }
         gefangen += 1; ereignis += 1; fokus = nil; if art.stossart == .sprint, steuer.stoss || flug.v > art.vReise * 1.1 { sprintFang = true }
         natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; fressZeit = 2.4 + min(5, d.kg * 5)
         let boden = t.y < welt.hoehe(t.x, t.n) + 0.6, leicht = d.kg <= art.traglast && !Tierdaten.still.contains(t.art)
         if d.kg < 0.007 { energie = min(1, energie + 0.04); getragen = nil; natur.neu(i, flug.pos); melde("\(d.name) im Flug gefressen"); flug.hochziehen(); return }
         if leicht { flug.hochziehen(); melde("\(d.name) gefangen! " + (gefangen == 1 ? "Lande, um zu fressen, oder bring sie dem Partner" : "")) }
-        else if boden { flug.lage = .boden; flug.pos.y = welt.hoehe(flug.pos.x, -flug.pos.z) + art.steh + 0.01; flug.v = 0; flug.gamma = 0; melde(t.art == .wespennest ? "Du gräbst das Wespennest aus" : t.art == .aas ? "Aas gefunden" : d.kg > art.traglast ? "\(d.name) geschlagen – zu schwer zum Tragen, du frisst hier" : "\(d.name) gefangen") }
+        else if boden { flug.lage = .boden; flug.pos.y = welt.hoehe(flug.pos.x, -flug.pos.z) + art.steh + 0.01; flug.v = 0; flug.gamma = 0; graben = 0; melde(t.art == .wespennest ? "Du gräbst das Wespennest aus. Dein dichtes Gesichtsgefieder schützt dich vor den Stichen" : t.art == .aas ? "Aas gefunden" : d.kg > art.traglast ? "\(d.name) geschlagen – zu schwer zum Tragen, du frisst hier" : "\(d.name) gefangen") }
         else { flug.hochziehen(); flug.gamma = -0.25; flug.start = 0; melde("\(d.name) gefangen – schwere Beute, lande bald") }
     }
     private func fressen(_ dt: Float) {
         guard let i = getragen else { tragZeit = 0; return }
+        if Tierdaten.stoff.contains(natur.tiere[i].art) { return }
+        if flug.lage == .flug, natur.tiere[i].art == .wespennest { getragen = nil; natur.tiere[i].tun = .frisst; return }      // Abgeflogen, bevor die Waben frei lagen
         if flug.lage == .flug { tragZeit += dt; if tragZeit > 9, meldungZeit <= 0 { tragZeit = -20; melde("Lande, um zu fressen") }; return }
+        // Wespennest: erst scharrt der Vogel die Erde weg, dann liegen die Waben frei
+        if natur.tiere[i].art == .wespennest { graben += dt / 13; natur.tiere[i].schlag = graben; if graben >= 1 { graben = 0; energie = min(1, energie + 0.22); natur.tiere[i].art = .wabe; natur.tiere[i].schlag = 0; fressZeit = 9; ereignis += 1; melde("Waben voller Larven! Friss hier oder flieg mit der Wabe zu deinem Partner") }; return }
         if balz.wartetAufBeute(self) { return }
         fressZeit -= dt
         if fressZeit < 0 { let d = Tierdaten.alle[natur.tiere[i].art]!; energie = min(1, energie + max(0.05, min(0.85, d.kg / (0.19 * pow(art.masse, 0.7))))); getragen = nil; natur.neu(i, flug.pos); melde(energie > 0.95 ? "Satt" : "Gefressen – Energie aufgefüllt") }
@@ -198,9 +216,13 @@ final class Spiel {
         }
         switch art.brut {
         case .wald: let g = klemme(wald * 0.6 + min(1, offen * 1.8) * 0.5 - stoer, 0, 1) * (hoch > 5 ? 1 : 0.2); return (g, g > 0.6 ? "Ruhiger Waldrand mit Jagdflächen – sehr gut" : hoch < 5 ? "Der Horst gehört in einen Baum" : wald < 0.4 ? "Zu wenig Wald um den Brutplatz" : stoer > 0.3 ? "Zu viel Störung durch Menschen" : "Brauchbar, aber nicht ideal")
-        case .feldgehoelz: let g = klemme(min(1, offen * 1.6) * 0.8 - stoer * 0.4 + 0.1, 0, 1) * (hoch > 4 && dach == nil ? 1 : 0.2); return (g, g > 0.5 ? "Altes Krähennest mit freiem Blick über die Felder" : hoch < 4 ? "Such dir einen Baum am Feldrand" : "Hier fehlt offenes Jagdgebiet")
+        case .feldgehoelz:
+            if !altnester(p - V3(0, art.steh, 0), 2.2).isEmpty { let g = klemme(0.62 + offen * 0.5 - stoer * 0.15, 0, 1); return (g, "Altes Krähennest mit freiem Blick über die Felder") }
+            if altnester(p, 600).count > 0 { return (0.3, "Diese Art baut nicht selbst – such eines der alten Krähennester (oranger Kreis)") }
+            let g = klemme(min(1, offen * 1.6) * 0.8 - stoer * 0.4 + 0.1, 0, 1) * (hoch > 4 && dach == nil ? 1 : 0.2); return (g, g > 0.5 ? "Altes Krähennest mit freiem Blick über die Felder" : hoch < 4 ? "Such dir einen Baum am Feldrand" : "Hier fehlt offenes Jagdgebiet")
         case .fels: let turm = dach != nil && hoch > 11, g = turm && art.id == "wanderfalke" ? 0.9 : klemme((hang - 0.25) * 2.2, 0, 1) - stoer * 0.15; return (g, g > 0.45 ? (turm ? "Ein hoher Turm – wie ein Felsen für dich" : "Steile Abbruchkante – ein sicherer Platz") : "Zu flach. Such eine Steilwand, zum Beispiel in der Sandgrube")
         case .gebaeude:
+            if sitzt == .scheune, flug.lage == .ansitz { return (0.75, "Balken in der offenen Scheune – trocken und ruhig") }
             if sitzt == .kasten, flug.lage == .ansitz { return art.id == "schleiereule" ? (1, "Ein Schleiereulenkasten – besser geht es nicht") : (0.8, "Der Eulenkasten ist noch frei") }
             if sitzt == .turm, flug.lage == .ansitz { return (0.9, "Nische am Kirchturm – hoch und ungestört") }
             let g: Float = dach != nil && hoch > 2 ? 0.55 + min(0.4, offen) : 0.1; return (g, g > 0.45 ? "Ruhige Nische unter dem Dach" : "Such eine Scheune, einen Turm oder ein Hausdach")
@@ -210,9 +232,11 @@ final class Spiel {
         case .acker: let g: Float = (hier == .acker || hier == .wiese) && hoch < 0.6 ? klemme(0.9 - stoer, 0, 1) : 0.1; return (g, g > 0.45 ? "Verborgen im hohen Halm" : hoch > 0.6 ? "Diese Art brütet am Boden – lande im Feld" : "Zu unruhig, such weiter draußen")
         }
     }
+    /// Platz fuer das Nest waehlen
     func baueHorst() {
-        guard flug.lage != .flug else { return }; let g = brutGuete(flug.pos)
-        if g.wert > 0.45 { horst = flug.pos; ereignis += 1; melde("Brutplatz gewählt: " + g.text) } else { melde(g.text) }
+        guard flug.lage != .flug else { return }; let g = brutGuete(flug.pos); guard g.wert > 0.45 else { melde(g.text); return }
+        let fuss = flug.pos - V3(0, art.steh, 0), alt = altnester(fuss, 2.2).min { laenge($0 - fuss) < laenge($1 - fuss) }, n = Nest(ort: alt ?? fuss, art: art, alt: alt != nil); nest = n; nestGemeldet = false; ereignis += 1
+        if n.ohneMulde { n.scharre(1) }; if let b = n.braucht { melde("Guter Platz. " + Bauplan.name[b]!.wo) } else { melde(n.fertig ? "Brutplatz bezogen: " + g.text : "Guter Platz. Scharr jetzt die Nestmulde aus") }
     }
     private func zielePruefen(_ dt: Float) {
         ziele[0].stand = "\(min(gefangen, 3))/3"; ziele[0].fertig = gefangen >= 3
@@ -222,7 +246,7 @@ final class Spiel {
         else if art.stossart == .sprint { if sprintFang { ziele[1].fertig = true } }
         else if art.stossart == .kippen { tiefWeg = flug.lage == .flug && hoeheUeberGrund < 6.5 ? tiefWeg + flug.v * dt : tiefWeg; ziele[1].stand = "\(Int(tiefWeg)) m"; if tiefWeg > 500 { ziele[1].fertig = true } }
         else { ziele[1].stand = "\(Int(hoeheUeberGrund)) m"; if hoeheUeberGrund > 300 { ziele[1].fertig = true } }
-        ziele[3].fertig = balz.gepaart; ziele[3].stand = balz.stand; ziele[4].fertig = horst != nil
+        ziele[3].fertig = balz.gepaart; ziele[3].stand = balz.stand; ziele[4].fertig = nest?.fertig ?? false; ziele[4].stand = nest?.stand ?? ""
     }
 }
 extension Flug {

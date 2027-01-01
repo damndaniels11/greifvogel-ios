@@ -7,7 +7,7 @@ import simd
 struct Stand: Equatable {
     var tempo = 0, hoehe = 0, steigen: Float = 0, puste: Float = 1, energie: Float = 1, meldung = "", lage = Lage.flug, traegt = false, ziele: [Ziel] = []
     var kurs: Float = 0, ort = SIMD2<Float>(0, 0), ruettelt = false, partnerOrt: SIMD2<Float>? = nil, horstOrt: SIMD2<Float>? = nil, uhr = "", tageszeit = "", licht: Float = 1, deckung: Float = 0, hassen: Float = 0, gehasst = false, raffung: Float = 1
-    var fokusText: String? = nil, beuteDa = false, bildrate = 0, uebergabe = false, klatschen = false, gepaart = false, horstDa = false, lauscht = false, landbar = false, grafik: Float = 0, rechnen: Float = 0, schaerfe = 100, abfliegen = false, stoss = false
+    var fokusText: String? = nil, beuteDa = false, bildrate = 0, uebergabe = false, klatschen = false, gepaart = false, horstDa = false, sammelt = false, scharrt = false, stoff = false, lauscht = false, landbar = false, grafik: Float = 0, rechnen: Float = 0, schaerfe = 100, abfliegen = false, stoss = false
 }
 
 /// Verbindet Spielkern, Zeichenmaschine und Anzeige
@@ -49,7 +49,9 @@ final class Szene: NSObject, ObservableObject {
         DispatchQueue.main.async { [self] in revier = r; tiere = td; marken.linien = r.linien; einsetzen(s, v, p); kameraSetzen(); pause = demo == nil; zeichner = z }
     }
     private func neuesSpiel(_ w: Welt, _ r: Landschaft, _ a: Art) -> Spiel {
-        let s = Spiel(welt: w, art: a, weiden: weiden), kg = a.masse; s.sitze = { [weak r] p, d in r?.sitze(p, d, kg: kg) ?? [] }; s.natur.baumSitze = { [weak r] p, d in r?.schlafaeste(p, d) ?? [] }; s.laub = { [weak r] p in r?.laub(p) ?? 0 }; return s
+        let s = Spiel(welt: w, art: a, weiden: weiden), kg = a.masse; s.sitze = { [weak r, weak s] p, d in
+            guard let r = r else { return [] }; var a = r.sitze(p, d, kg: kg); if let n = s?.nest, laenge(n.ort - p) < d { a.append(Sitz(p: n.ort, ort: .nest)) }; if s?.art.brut == .feldgehoelz { for q in r.altnester(p, d) { a.append(Sitz(p: q, ort: .nest)) } }; return a }
+        s.altnester = { [weak r] p, d in r?.altnester(p, d) ?? [] }; s.natur.baumSitze = { [weak r] p, d in r?.schlafaeste(p, d) ?? [] }; s.laub = { [weak r] p in r?.laub(p) ?? 0 }; return s
     }
     private func einsetzen(_ s: Spiel, _ v: Vogel, _ p: Vogel) {
         spiel = s; vogel = v; partner = p; schar.voegel = [v, p] + tiere.voegel; artId = s.art.id; markenAlpha = [:]; steuer = Steuer(); landeZiel = nil
@@ -89,10 +91,22 @@ final class Szene: NSObject, ObservableObject {
         let b = s.balz; var f = s.flug; if vorschau { f = Flug(pos: pfahl + V3(0, s.art.steh, 0), kurs: 0.6); f.steh = s.art.steh; f.lage = .ansitz }
         erregt += ((vorschau ? weich(-0.2, 0.6, sin(zeit * 0.5)) : s.gehasst ? 1 : b.erregt) - erregt) * min(1, echt * 3)
         let blick = s.fokus.map { s.natur.tiere[$0].ort } ?? (f.lage != .flug && b.da(s) && laenge(b.vogel.pos - f.pos) < 40 && !vorschau ? b.vogel.pos : nil), da = b.da(s) && !vorschau && laenge(b.vogel.pos - kamPos) < 1300
-        let h = vogel.bewegung.schritt(f, dt, erregt: erregt, ziel: vorschau ? nil : blick, mantelt: f.lage == .boden && s.getragen != nil && !vorschau, ruft: weich(0.6, 1, b.erregt) * (f.lage == .flug ? 0 : 1)); vogel.sichtbar = true; partner.sichtbar = da; partner.gross = b.groesse
+        let h = vogel.bewegung.schritt(f, dt, erregt: erregt, ziel: vorschau ? nil : zupft(s, f) ?? blick, mantelt: f.lage == .boden && s.getragen != nil && !vorschau, ruft: weich(0.6, 1, b.erregt) * (f.lage == .flug ? 0 : 1)); vogel.sichtbar = true; partner.sichtbar = da; partner.gross = b.groesse
         if da { let h2 = partner.bewegung.schritt(b.vogel, dt, erregt: max(b.erregt, 0.0), ziel: f.pos, mantelt: false), v = vogel!, p = partner!; DispatchQueue.concurrentPerform(iterations: 2) { $0 == 0 ? v.rechne(h) : p.rechne(h2) } } else { vogel.rechne(h) }
-        fluegelwind += ((f.lage == .flug && !vorschau ? f.schlagKraft * weich(4, 1, s.hoeheUeberGrund) : 0) - fluegelwind) * min(1, echt * 6); kameraFuehren(vorschau ? echt : dt, s, f); himmel.stelle(s.lauf, eule: s.art.eule); tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, dt: dt, fang: f.fang, kurs: f.kurs, blick: f.pos)
+        fluegelwind += ((f.lage == .flug && !vorschau ? f.schlagKraft * weich(4, 1, s.hoeheUeberGrund) : 0) - fluegelwind) * min(1, echt * 6); kameraFuehren(vorschau ? echt : dt, s, f); himmel.stelle(s.lauf, eule: s.art.eule); nester(s); tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, dt: dt, fang: f.fang, kurs: f.kurs, blick: f.pos)
         marken.liste.removeAll(keepingCapacity: true); if !vorschau { markiere(s, dt); landeplatz(s, echt) }
+    }
+    /// Beim Abbrechen, Scharren, Einbauen und Graben arbeitet der Kopf nach unten und ruckt wieder hoch
+    private func zupft(_ s: Spiel, _ f: Flug) -> V3? {
+        guard f.lage != .flug, s.arbeit > 0 || s.bauZeit > 0 || s.graben > 0 else { return nil }; let t = sin(zeit * (s.graben > 0 ? 7 : 5)), v = V3(sin(f.kurs), 0, -cos(f.kurs)); return f.pos + v * 0.35 + V3(cos(f.kurs), 0, sin(f.kurs)) * (0.12 * sin(zeit * 2.3)) + V3(0, -0.42 + 0.30 * t, 0)
+    }
+    private var altOrte: [V3] = [], altMitte = V3(-9999, 0, 0)
+    /// Nester in der Landschaft: das eigene waechst mit jedem Teil, dazu alte Kraehennester und Papiernester in den Scheunen
+    private func nester(_ s: Spiel) {
+        if laenge(kamPos - altMitte) > 30 { altMitte = kamPos; altOrte = revier.altnester(kamPos, 330) }; tiere.fest.removeAll(keepingCapacity: true); tiere.stoffGross = klemme(0.55 + s.art.spannweite * 0.42, 0.7, 1.25)
+        for q in altOrte { for g in Bauwerk.altnest { tiere.fest.append((g, q, streu(Int(q.x), Int(q.z)) * 6.283, 1)) } }
+        for b in s.welt.bauten?.scheunen ?? [] { let d = b.c - SIMD2(kamPos.x, -kamPos.z); if (d * d).sum() < 90 * 90 { let q = b.c + b.e * (b.L * 0.35); tiere.fest.append((Bauwerk.papiernest, V3(q.x, b.first - 0.22, -q.y), 0, 1)) } }
+        if let n = s.nest { if let p = n.plan { let boden = n.ort.y - s.welt.hoehe(n.ort.x, -n.ort.z) < 0.5; for g in Bauwerk.nest(s.art.id, p, n.teile, boden: boden) { tiere.fest.append((g, n.ort, 0.4, 1)) } } else if !n.alt, n.mulde > 0.05, !n.ohneMulde { tiere.fest.append((Bauwerk.mulde, n.ort, 0, (0.5 + 0.5 * n.mulde) * klemme(s.art.spannweite * 0.9, 0.6, 1.9))) } }
     }
     /// Beim Laden einmal rundum schauen, damit alle Daten auf der Grafikkarte liegen, bevor es losgeht
     private func aufwaermen(_ s: Spiel, _ z: Zeichner, _ ziel: @escaping () -> CAMetalDrawable?) {
@@ -125,6 +139,9 @@ final class Szene: NSObject, ObservableObject {
             let al = min(1, (markenAlpha[t.id] ?? 0) + dt * 3); markenAlpha[t.id] = al; let d = laenge(t.ort - kamPos), g = max(ist ? 0.34 : 0.20, d * mass * (ist ? 0.085 : 0.050))
             marken.liste.append(.init(ort: t.ort + V3(0, ist ? 0.05 : 0.07 + g * 0.42, 0), gross: g, farbe: ist ? SIMD4(1, 0.62, 0.05, al) : SIMD4(1, 1, 1, al * 0.75), form: ist ? 1 : 0))
         }
+        // Wohin mit dem Ast? Das eigene Nest, solange gebaut wird; fuer Arten, die nicht selbst bauen, die alten Kraehennester
+        func zeichen(_ p: V3, _ f: SIMD4<Float>) { let d = laenge(p - kamPos); marken.liste.append(.init(ort: p + V3(0, 0.25, 0), gross: max(0.45, d * mass * 0.07), farbe: f, form: 2)) }
+        if let n = s.nest, !n.fertig, laenge(n.ort - f.pos) > 4 { zeichen(n.ort, SIMD4(1, 0.55, 0.10, s.getragen == nil ? 0.45 : 0.95)) } else if s.nest == nil, s.balz.gepaart, s.art.brut == .feldgehoelz { for q in altOrte { zeichen(q, SIMD4(1, 0.55, 0.10, 0.7)) } }
         if markenAlpha.count > 60 { let l = Set(liste.map { s.natur.tiere[$0].id }); markenAlpha = markenAlpha.filter { l.contains($0.key) } }
     }
     /// Ist ein Platz in einer Scheune durch das offene Tor zu sehen?
@@ -183,7 +200,7 @@ final class Szene: NSObject, ObservableObject {
         let f = s.flug, b = s.balz; var n = Stand()
         n.tempo = Int((f.angelegt > 0.5 ? f.v : f.v) * 3.6); n.hoehe = max(0, Int(s.hoeheUeberGrund)); n.steigen = (f.steigen * 10).rounded() / 10; n.puste = (s.puste * 100).rounded() / 100; n.energie = (s.energie * 100).rounded() / 100; n.meldung = s.meldungZeit > 0 ? s.meldung : ""; n.lage = f.lage; n.traegt = s.getragen != nil; n.ziele = s.ziele; n.kurs = (f.kurs * 60).rounded() / 60; n.ort = [f.pos.x.rounded(), -f.pos.z.rounded()]
         n.ruettelt = f.ruetteln > 0.3; n.partnerOrt = b.da(s) && b.bekannt ? [b.vogel.pos.x.rounded(), -b.vogel.pos.z.rounded()] : nil; n.horstOrt = s.horst.map { [$0.x, -$0.z] }; n.uhr = s.lauf.uhr; n.tageszeit = s.lauf.name; n.licht = (s.lauf.licht * 20).rounded() / 20; n.deckung = s.deckung; n.hassen = (s.hassen * 50).rounded() / 50; n.gehasst = s.gehasst; n.raffung = s.lauf.raffung
-        n.fokusText = s.fokus.map { let t = s.natur.tiere[$0]; return "\(Tierdaten.alle[t.art]!.name) · \(Int(laenge(t.ort - f.pos))) m" + (t.tun == .schlaeft ? " · schläft" : "") }; n.beuteDa = !s.entdeckt.isEmpty; n.bildrate = Int((1 / max(0.002, mittel)).rounded()); n.uebergabe = b.bereit(s); if case .klatschen? = b.jetzt { n.klatschen = true }; n.gepaart = b.gepaart; n.horstDa = s.horst != nil; n.lauscht = s.lauschen; n.landbar = landeZiel != nil; n.stoss = steuer.stoss; n.grafik = (zeichner.grafikzeitLesen() * 10).rounded() / 10; n.rechnen = (rechenzeit * 10).rounded() / 10; n.schaerfe = Int(Szene.schaerfe[stufe] * 100)
+        n.fokusText = s.fokus.map { let t = s.natur.tiere[$0]; return "\(Tierdaten.alle[t.art]!.name) · \(Int(laenge(t.ort - f.pos))) m" + (t.tun == .schlaeft ? " · schläft" : "") }; n.beuteDa = !s.entdeckt.isEmpty; n.bildrate = Int((1 / max(0.002, mittel)).rounded()); n.uebergabe = b.bereit(s); if case .klatschen? = b.jetzt { n.klatschen = true }; n.gepaart = b.gepaart; n.horstDa = s.nest != nil; n.sammelt = s.sammelbar != nil; n.scharrt = s.amNest && s.nest?.plan == nil && s.nest?.fertig == false; n.stoff = s.getragen.map { Tierdaten.stoff.contains(s.natur.tiere[$0].art) } ?? false; n.lauscht = s.lauschen; n.landbar = landeZiel != nil; n.stoss = steuer.stoss; n.grafik = (zeichner.grafikzeitLesen() * 10).rounded() / 10; n.rechnen = (rechenzeit * 10).rounded() / 10; n.schaerfe = Int(Szene.schaerfe[stufe] * 100)
         DispatchQueue.main.async { [self] in if stand != n { stand = n } }
     }
 
@@ -210,6 +227,9 @@ final class Szene: NSObject, ObservableObject {
         Probe(name: "dach", art: "turmfalke", std: 17, dauer: 5.5, auf: { z, s in Szene.ort(s, 5480, 3960, 22, 0.1); var q: V3? = nil; for i in 0..<900 { let a = 5440 + Float(i % 30) * 4, b = 4000 + Float(i / 30) * 4; if let d = s.welt.gebaeude?.dach(a, b), d > s.welt.hoehe(a, b) + 6 { q = V3(a, d, -b); break } }; if let p = q { s.landen(p) } }, kamera: nil),
         Probe(name: "balz", art: "rotmilan", std: 11, dauer: 4, auf: { z, s in Szene.ort(s, s.balz.mitte.x, -s.balz.mitte.z, 75, 1); for _ in 0..<(60 * 14) { if s.balz.schritt == 0 { s.rufen() }; s.steuer = Steuer(x: 0.3, schlag: s.hoeheUeberGrund < 70); s.schritt(1 / 60) }; z.steuer.x = 0.25; print("BALZ", s.balz.stand, laenge(s.balz.vogel.pos - s.flug.pos)) }, kamera: nil),
         Probe(name: "nacht", art: "waldkauz", std: 22.3, dauer: 0.8, auf: { z, s in Szene.ort(s, 5480, 3720, 18, 0.5) }, kamera: nil),
+        Probe(name: "nestbau", art: "maeusebussard", std: 11, dauer: 1.2, auf: { z, s in Szene.ort(s, 5230, 2850, 20, 0.9); if let b = s.sitze(s.flug.pos, 60).filter({ $0.ort == .ast }).min(by: { z.revier.laub($0.p) < z.revier.laub($1.p) }) { s.flug.pos = b.p + V3(0, s.art.steh, 0); s.flug.lage = .ansitz; s.flug.v = 0; if let k = b.kurs { s.flug.kurs = k }; let n = Nest(ort: b.p, art: s.art, alt: false); for _ in 0..<7 { n.lege() }; s.nest = n; s.nestGemeldet = true } }, kamera: { z, s in let f = s.flug; return (f.pos + V3(1.25, 0.62, 1.25), f.pos - V3(0, 0.10, 0), 50) }),
+        Probe(name: "wespen", art: "wespenbussard", std: 12, dauer: 7.5, auf: { z, s in Szene.ort(s, 5066, 3300, 9, 0); let i = s.natur.tiere.firstIndex { $0.art == .wespennest }!; Szene.setze(s, .wespennest, 0, 5066, 3330, 0, .frisst); s.natur.tiere[i].tun = .gefangen; s.flug.lage = .boden; s.flug.v = 0; s.flug.pos = V3(5066, s.welt.hoehe(5066, 3329.6) + s.art.steh, -3329.6); s.greife(i) }, kamera: { z, s in let f = s.flug; return (f.pos + V3(0.95, 0.42, -0.75), f.pos + V3(0, -0.12, -0.25), 46) }),
+        Probe(name: "altnest", art: "baumfalke", std: 11, dauer: 0.6, auf: { z, s in Szene.ort(s, 5300, 3050, 30, 0); if let q = s.altnester(s.flug.pos, 500).min(by: { laenge($0 - s.flug.pos) < laenge($1 - s.flug.pos) }) { z.schau = SIMD2(q.x, -q.z); s.flug.pos = q + V3(0, s.art.steh, 0); s.flug.lage = .ansitz; s.flug.v = 0 }; print("ALTNESTER", s.altnester(s.flug.pos, 500).count) }, kamera: { z, s in let f = s.flug; return (f.pos + V3(1.1, 0.5, 1.0), f.pos - V3(0, 0.1, 0), 48) }),
         Probe(name: "tempo", art: "maeusebussard", std: 10, dauer: 4, auf: { z, s in Szene.ort(s, 5150, 3250, 25, 0.55); z.steuer.schlag = true; z.steuer.x = 0.2 }, kamera: nil)
     ]
     private func probe(_ s: Spiel, _ dt: Float) {

@@ -41,11 +41,15 @@ final class Tierdarsteller: Zeichenbar {
     /// Greife und Eulen werden Feder fuer Feder gebaut wie der gespielte Vogel
     static let greifart: [TierArt: String] = [.bussard: "maeusebussard", .milan: "rotmilan", .turmfalke: "turmfalke", .wanderfalke: "wanderfalke", .kauz: "waldkauz", .schleiereule: "schleiereule", .sbussard: "maeusebussard", .sturmfalke: "turmfalke", .swaldohreule: "waldohreule"]
     /// Schrittlaenge Gehen und Rennen, Sichtweite
-    private static let mass: [TierArt: (Float, Float, Float)] = [.kaninchen: (0.45, 1.3, 320), .hase: (0.6, 2.4, 420), .reh: (1.0, 3.3, 800), .rehbock: (1.0, 3.3, 800), .fuchs: (0.75, 1.7, 600), .iltis: (0.34, 0.8, 300), .schaf: (0.85, 1.6, 800), .kuh: (1.5, 2.6, 1200), .pferd: (1.75, 3.2, 1200), .kraehe: (0.26, 0.3, 600), .taube: (0.2, 0.3, 500), .star: (0.1, 0.15, 350), .fasan: (0.35, 0.8, 450), .kroete: (0.05, 0.08, 120), .ente: (0.25, 0.3, 500), .reiher: (0.6, 0.8, 800), .rotkehlchen: (0.07, 0.1, 200), .sperling: (0.07, 0.1, 260), .lerche: (0.1, 0.16, 300), .ratte: (0.16, 0.5, 260), .igel: (0.13, 0.2, 280), .hoernchen: (0.45, 0.8, 320), .fisch: (0.3, 0.5, 260), .aas: (1, 1, 600), .schwalbe: (1, 1, 450), .libelle: (1, 1, 110), .regenwurm: (1, 1, 70), .wespennest: (1, 1, 220)]
+    private static let mass: [TierArt: (Float, Float, Float)] = [.kaninchen: (0.45, 1.3, 320), .hase: (0.6, 2.4, 420), .reh: (1.0, 3.3, 800), .rehbock: (1.0, 3.3, 800), .fuchs: (0.75, 1.7, 600), .iltis: (0.34, 0.8, 300), .schaf: (0.85, 1.6, 800), .kuh: (1.5, 2.6, 1200), .pferd: (1.75, 3.2, 1200), .kraehe: (0.26, 0.3, 600), .taube: (0.2, 0.3, 500), .star: (0.1, 0.15, 350), .fasan: (0.35, 0.8, 450), .kroete: (0.05, 0.08, 120), .ente: (0.25, 0.3, 500), .reiher: (0.6, 0.8, 800), .rotkehlchen: (0.07, 0.1, 200), .sperling: (0.07, 0.1, 260), .lerche: (0.1, 0.16, 300), .ratte: (0.16, 0.5, 260), .igel: (0.13, 0.2, 280), .hoernchen: (0.45, 0.8, 320), .fisch: (0.3, 0.5, 260), .aas: (1, 1, 600), .schwalbe: (1, 1, 450), .libelle: (1, 1, 110), .regenwurm: (1, 1, 70), .wespennest: (1, 1, 220), .wespe: (1, 1, 60), .wabe: (1, 1, 200), .ast: (1, 1, 260), .gruen: (1, 1, 260), .halm: (1, 1, 200), .fetzen: (1, 1, 300)]
+    /// Was fest im Revier steht: Nester im Baum, in der Scheune und am Boden
+    var fest: [(g: Tiergestalt, ort: V3, kurs: Float, gross: Float)] = []
+    /// Groesse des Nistmaterials, passend zum Vogel
+    var stoffGross: Float = 1
 
     init(maus: Tiergestalt) {
         var l = Leser(Lader.roh("tiere")); for _ in 0..<l.u32() { let g = Tiergestalt(&l); gestalt[g.name] = g }
-        eigenbau = [.feldmaus: maus, .waldmaus: maus, .libelle: Tierdarsteller.libelle(), .regenwurm: Tierdarsteller.wurm(), .wespennest: Tierdarsteller.nest()]
+        eigenbau = [.feldmaus: maus, .waldmaus: maus, .libelle: Tierdarsteller.libelle(), .regenwurm: Tierdarsteller.wurm(), .wespennest: Bauwerk.erdnest[0], .wespe: Bauwerk.wespe, .wabe: Bauwerk.wabe, .ast: Bauwerk.stoff(.ast), .gruen: Bauwerk.stoff(.gruen), .halm: Bauwerk.stoff(.halm), .fetzen: Bauwerk.stoff(.fetzen)]
     }
     /// Greife der Tierwelt schon beim Laden anlegen
     func greifeAnlegen(_ tiere: [Tier]) {
@@ -64,24 +68,15 @@ final class Tierdarsteller: Zeichenbar {
     private static func wurm() -> Tiergestalt {
         var m = Netz(); rohr(&m, (0..<16).map { let t = Float($0) / 15; return V3(sin(t * 5) * 0.016, 0.0035, (t - 0.5) * 0.12) }, (0..<16).map { $0 == 0 || $0 == 15 ? 0.0010 : 0.0032 }) { i in let g: Float = i == 4 || i == 5 ? 1.35 : 0.9 + 0.1 * Float(i % 2); return SIMD4(0.36 * g, 0.17 * g, 0.14 * g, 1) }; return Tiergestalt("wurm", m)
     }
-    /// Erdnest: aufgeworfener Huegel mit Flugloch und schwirrenden Wespen
-    private static func nest() -> Tiergestalt {
-        var m = Netz(); let n = 18; func h(_ r: Float, _ w: Float) -> Float { 0.10 * max(0, 1 - r * r / 0.10) - 0.10 * max(0, 1 - r / 0.045) + 0.010 * sin(w * 5 + r * 60) }
-        for i in 0..<9 { for j in 0..<n { let r = Float(i) * 0.042, w = Float(j) / Float(n) * 6.2832; m.p.append(V3(cos(w) * r, h(r, w), sin(w) * r)); m.n.append(norm(V3(cos(w) * 0.5, 1, sin(w) * 0.5))); m.uv.append(SIMD2(0, 0)); let g = 0.7 + 0.5 * streu(i, j), t: Float = r < 0.03 ? 0.12 : 1; m.f.append(SIMD4(0.17 * g * t, 0.115 * g * t, 0.070 * g * t, 1)) } }
-        for i in 0..<8 { for j in 0..<n { let a = UInt32(i * n + j), b = UInt32(i * n + (j + 1) % n), c = UInt32(n); m.i += [a, b, b + c, a, b + c, a + c] } }
-        for i in 0..<14 { let o = V3((streu(i, 1) - 0.5) * 0.5, 0.05 + 0.35 * streu(i, 2), (streu(i, 3) - 0.5) * 0.5); m.viereck(o, o + V3(0.014, 0, 0.002), o + V3(0.014, 0.005, 0.002), o + V3(0, 0.005, 0), V3(0, 1, 0), [SIMD2(0, 0), SIMD2(0, 0), SIMD2(0, 0), SIMD2(0, 0)], i % 2 == 0 ? SIMD4(0.62, 0.42, 0.03, 1) : SIMD4(0.03, 0.025, 0.02, 1)) }
-        return Tiergestalt("nest", m)
-    }
-
     /// Gefangene Beute haengt an den Faengen `fang` des Vogels mit Kurs `kurs`
     func stelle(_ tiere: [Tier], _ auge: V3, zeit: Float, dt: Float, fang: V3, kurs: Float, blick: V3) {
         bild &+= 1; var arbeit: [(Vogel, Haltung)] = []; for k in liste.keys { liste[k]!.removeAll(keepingCapacity: true) }
         for (i, t) in tiere.enumerated() {
             if let v = greife[i] { greif(i, t, v, auge, dt, fang, kurs, blick, &arbeit); continue }; if !t.aktiv || t.tun == .imBau { continue }
-            let klein = t.art == .feldmaus || t.art == .waldmaus, d = laenge(t.ort - auge), weit: Float = klein ? 190 : Tierdarsteller.mass[t.art]?.2 ?? 1500, haengt = t.tun == .gefangen || t.tun == .uebergeben; if d > weit && !haengt { continue }
+            let klein = t.art == .feldmaus || t.art == .waldmaus, d = laenge(t.ort - auge), weit: Float = klein ? 190 : Tierdarsteller.mass[t.art]?.2 ?? 1500, haengt = (t.tun == .gefangen || t.tun == .uebergeben) && t.art != .wespennest; if d > weit && !haengt { continue }
             let eigen = Float(t.id % 89) / 89; var g: Tiergestalt? = nil, hub: Float = 0, b = (0, 0, Float(0)), ton = SIMD4<Float>(1, 1, 1, 0)
             func nimm(_ f: Tiergestalt, _ c: Int, _ z: Float) { g = f; b = f.lage(c, z) }
-            if let e = eigenbau[t.art] { nimm(e, 0, 0); if klein, !haengt { hub = t.tempo > 0 ? abs(sin(zeit * 17 + Float(i))) * 0.012 : 0 }; if t.art == .wespennest { hub = 0.01 } }
+            if let e = eigenbau[t.art] { nimm(e, 0, 0); if klein, !haengt { hub = t.tempo > 0 ? abs(sin(zeit * 17 + Float(i))) * 0.012 : 0 }; if t.art == .wespennest { let st = t.tun == .gefangen ? min(4, 1 + Int(t.schlag * 4)) : 0; nimm(Bauwerk.erdnest[st], 0, 0); schwarm(t, d, zeit, blick) } }
             else if t.tun == .fliegt || t.tun == .hasst || t.tun == .kreist || t.tun == .singt, let n = Tierdarsteller.flug[t.art], let f = gestalt[n] { if t.schlag > 0.45 || f.clips.count < 2 { nimm(f, 0, t.phase) } else { nimm(f, 1, 0) } }
             else if let n = Tierdarsteller.boden[t.art], let f = gestalt[n] {
                 let m = Tierdarsteller.mass[t.art]!, c = f.clips.count
@@ -91,14 +86,23 @@ final class Tierdarsteller: Zeichenbar {
                 else { let vogel = Tierdaten.alle[t.art]!.fliegt > 0, p = zeit / (vogel ? 1.5 + eigen : 3.4 + eigen) + eigen * 7, ruht = vogel && Int(p) % 3 == 2; nimm(f, ruht ? 1 : 0, p) }
             }
             switch t.art { case .kuh: if t.weide % 3 == 1 { ton.w = 2 } else if t.weide % 3 == 2 { ton = SIMD4(0.25, 0.125, 0.048, 1) }; case .pferd: ton = [SIMD4(1, 1, 1, 0), SIMD4(0.20, 0.15, 0.13, 0), SIMD4(1.75, 1.95, 2.15, 0), SIMD4(1.05, 0.62, 0.36, 0)][t.id % 4]; case .sperling: ton = SIMD4(0.34, 0.215, 0.12, 1); case .lerche: ton = SIMD4(0.40, 0.30, 0.18, 1); default: break }
-            guard let f = g else { continue }; let gr: Float = t.art == .kaninchen ? 0.78 + 0.16 * eigen : t.art == .sperling ? 1.05 : t.art == .lerche ? 1.25 : t.art == .waldmaus ? 1.05 : t.art == .wespennest ? 0.62 : 0.93 + 0.14 * eigen
+            guard let f = g else { continue }; let gr: Float = t.art == .kaninchen ? 0.78 + 0.16 * eigen : t.art == .sperling ? 1.05 : t.art == .lerche ? 1.25 : t.art == .waldmaus ? 1.05 : t.art == .wespennest || t.art == .wabe ? 1 : t.art == .wespe ? 1.7 : Tierdaten.stoff.contains(t.art) ? stoffGross * (0.85 + 0.3 * eigen) : 0.93 + 0.14 * eigen
             var e = Eintrag(ort: V3(t.x, t.y + hub + (klein ? 0.004 : t.art == .aas ? 0.085 : 0), -t.n), lage: simd_quatf(angle: -t.blick, axis: [0, 1, 0]) * simd_quatf(angle: t.neig, axis: [1, 0, 0]) * simd_quatf(angle: t.art == .aas ? 1.5 : -t.quer, axis: [0, 0, 1]), gross: gr, bild: b, ton: ton)
-            if haengt { let p = t.tun == .gefangen ? fang : t.ort; e.ort = p + V3(0, klein ? -0.03 : t.art == .igel ? -0.05 : -0.06, 0); e.lage = simd_quatf(angle: -kurs + (t.art == .fisch ? 0 : 1.2), axis: [0, 1, 0]) * simd_quatf(angle: klein || t.art == .fisch ? 0.3 : 1.35, axis: [0, 0, 1]) }
+            if haengt, Tierdaten.stoff.contains(t.art) || t.art == .wabe { e.ort = (t.tun == .gefangen ? fang : t.ort) + V3(0, t.art == .wabe ? -0.012 : 0.004, 0); e.lage = simd_quatf(angle: -kurs + 0.15, axis: [0, 1, 0]) } else if haengt { let p = t.tun == .gefangen ? fang : t.ort; e.ort = p + V3(0, klein ? -0.03 : t.art == .igel ? -0.05 : -0.06, 0); e.lage = simd_quatf(angle: -kurs + (t.art == .fisch ? 0 : 1.2), axis: [0, 1, 0]) * simd_quatf(angle: klein || t.art == .fisch ? 0.3 : 1.35, axis: [0, 0, 1]) }
             liste[f.name, default: []].append(e); if formenNach[f.name] == nil { formenNach[f.name] = f }
         }
+        for f in fest where laenge(f.ort - auge) < 320 { liste[f.g.name, default: []].append(Eintrag(ort: f.ort, lage: simd_quatf(angle: f.kurs, axis: [0, 1, 0]), gross: f.gross, bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0))); if formenNach[f.g.name] == nil { formenNach[f.g.name] = f.g } }
         if arbeit.count == 1 { arbeit[0].0.rechne(arbeit[0].1) } else if arbeit.count > 1 { let a = arbeit; DispatchQueue.concurrentPerform(iterations: a.count) { a[$0].0.rechne(a[$0].1) } }
     }
     private var formenNach: [String: Tiergestalt] = [:]
+    /// Wespen am Flugloch; wird gegraben, umschwirren sie wuetend den Vogel
+    private func schwarm(_ t: Tier, _ d: Float, _ zeit: Float, _ vogel: V3) {
+        guard d < 45 else { return }; let wild = t.tun == .gefangen, n = wild ? 46 : 12, g = Bauwerk.wespe; if formenNach[g.name] == nil { formenNach[g.name] = g }
+        for i in 0..<n {
+            let a = streu(i, t.id) * 6.283, b = streu(i, t.id + 7), v: Float = wild ? 3.4 + 3 * b : 1.5 + 1.6 * b, w = zeit * v + a, r: Float = wild ? 0.20 + 0.55 * b : 0.08 + 0.45 * b, m = wild ? t.ort * 0.4 + (vogel + V3(0, 0.05, 0)) * 0.6 : t.ort
+            let p = m + V3(cos(w) * r + 0.06 * sin(zeit * 7 + a), (wild ? 0.05 : 0.10) + 0.26 * b + 0.12 * sin(w * 1.7 + a), sin(w * 1.13 + a) * r), y = max(p.y, t.y + 0.03); liste[g.name, default: []].append(Eintrag(ort: V3(p.x, y, p.z), lage: simd_quatf(angle: -w + 3.14, axis: [0, 1, 0]), gross: 1.6, bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0)))
+        }
+    }
     private func greif(_ i: Int, _ t: Tier, _ v: Vogel, _ auge: V3, _ dt: Float, _ fang: V3, _ kurs: Float, _ blick: V3, _ arbeit: inout [(Vogel, Haltung)]) {
         let d = laenge(t.ort - auge); v.sichtbar = t.aktiv && (d < 1500 || t.tun == .gefangen); if !v.sichtbar { return }; v.gross = t.tun == .gefangen ? 0.98 : 1
         var f = Flug(pos: t.ort, kurs: t.blick); f.steh = v.form.art.steh; f.v = t.tempo; f.quer = t.quer; f.gamma = t.neig; f.schlagPhase = t.phase; f.schlagKraft = t.tun == .kreist || t.tun == .fliegt ? t.schlag : 0; f.schlagWeite = 0.85
