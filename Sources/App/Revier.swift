@@ -25,7 +25,8 @@ final class Revier {
     private var gras: [SIMD3<Int32>: SCNNode] = [:]
     private let werk = DispatchQueue(label: "revier", qos: .userInitiated), schloss = NSLock(), luft: Luftbild
     private var inArbeit = Set<Int>(), grasInArbeit = Set<SIMD3<Int32>>(), letzte = V3(-9999, 0, 0)
-    let baumStoff = SCNMaterial(), grasStoff = SCNMaterial(), kronenStoff = SCNMaterial(), hausStoff = SCNMaterial(), bodenStoff = SCNMaterial(), nahStoff = SCNMaterial(), rindeStoff = SCNMaterial()
+    let baumStoff = SCNMaterial(), grasStoff = SCNMaterial(), kronenStoff = SCNMaterial(), hausStoff = SCNMaterial(), bodenStoff = SCNMaterial(), nahStoff = SCNMaterial(), rindeStoff = SCNMaterial(); private(set) var grasStoffe: [SCNMaterial] = []
+    let linien: Linien
     /// Breite und Hoehe der zehn Baumformen in Metern: Eiche, Buche, Eiche, Buche, Buche, Fichte, Kiefer, Obst, Obst, Weissdorn
     static let mass: [SIMD2<Float>] = [/*MASS*/SIMD2(13.91, 19.64), SIMD2(12.69, 21.81), SIMD2(14.34, 17.85), SIMD2(13.51, 23.37), SIMD2(10.72, 15.84), SIMD2(7.88, 22.00), SIMD2(7.85, 18.82), SIMD2(5.31, 5.51), SIMD2(4.92, 4.68), SIMD2(5.18, 4.50)/*ENDE*/]
     static let waldradius: Float = 1400
@@ -45,7 +46,7 @@ final class Revier {
     }
 
     init(welt: Welt) {
-        self.welt = welt; let bild = Lader.bild("boden"); luft = Luftbild(bild)
+        self.welt = welt; linien = Linien(welt); let bild = Lader.bild("boden"); luft = Luftbild(bild)
         for m in [baumStoff, grasStoff, kronenStoff, hausStoff, bodenStoff, nahStoff, rindeStoff] { m.lightingModel = .lambert; m.diffuse.mipFilter = .linear; m.diffuse.maxAnisotropy = 8 }
         // Boden: Luftbildfarbe, nah mit echter Oberflaeche je nach Landnutzung (Wiese, Acker, Laubstreu, Weg)
         bodenStoff.diffuse.contents = bild; bodenStoff.diffuse.wrapS = .clamp; bodenStoff.diffuse.wrapT = .clamp
@@ -95,13 +96,19 @@ final class Revier {
         """, .fragment: Revier.alphaSchnitt]
         // Gras im Wind
         grasStoff.diffuse.contents = Lader.bild("gras", "png"); grasStoff.diffuse.wrapS = .repeat; grasStoff.diffuse.wrapT = .clamp; grasStoff.isDoubleSided = true; grasStoff.blendMode = .replace
-        grasStoff.shaderModifiers = [.geometry: """
-        #pragma body
-        float gvH = step(fract(_geometry.texcoords[0].y * 2.0), 0.5);
-        float gvT = scn_frame.time;
-        float gvB = sin(gvT * 1.5 + _geometry.position.x * 0.35 + _geometry.position.z * 0.22) * 0.6 + sin(gvT * 3.7 + _geometry.position.x * 1.9 + _geometry.position.z * 1.3) * 0.25;
-        _geometry.position.x += gvB * 0.045 * gvH; _geometry.position.z -= gvB * 0.030 * gvH;
-        """, .fragment: "#pragma body\nif (_output.color.a < 0.38 || length(_surface.position) < 0.55) { discard_fragment(); }\n_output.color.a = 1.0;"]
+        grasStoffe = (0..<3).map { i in
+            let m = grasStoff.copy() as! SCNMaterial, r = Revier.ringe[i], aussen = r.zelle * Float(r.r)
+            m.shaderModifiers = [.geometry: """
+            #pragma body
+            float gvH = _geometry.normal.x; _geometry.normal = float3(0.0, 1.0, 0.0);
+            float gvT = scn_frame.time;
+            float3 gvK = scn_frame.inverseViewTransform[3].xyz; float gvD = distance(gvK.xz, _geometry.position.xz);
+            float gvW = 1.0 - smoothstep(\(aussen * 0.72), \(aussen * 0.97), gvD);
+            _geometry.position.y -= gvH * (1.0 - gvW) + 0.03 * (1.0 - gvW);
+            float gvB = sin(gvT * 1.5 + _geometry.position.x * 0.35 + _geometry.position.z * 0.22) * 0.6 + sin(gvT * 3.7 + _geometry.position.x * 1.9 + _geometry.position.z * 1.3) * 0.25;
+            float gvS = step(0.01, gvH); _geometry.position.x += gvB * 0.045 * gvS; _geometry.position.z -= gvB * 0.030 * gvS;
+            """, .fragment: "#pragma body\nif (_output.color.a < 0.38 || length(_surface.position) < 0.55) { discard_fragment(); }\n_output.color.a = 1.0;"]; return m
+        }
         // Kronendach der Ferne: von oben gebackenes Waldstueck
         kronenStoff.isDoubleSided = true; kronenStoff.diffuse.contents = Lader.bild("dach"); kronenStoff.diffuse.wrapS = .repeat; kronenStoff.diffuse.wrapT = .repeat
         // Nahe Baeume: Zweigkarten und Rinde
@@ -122,15 +129,16 @@ final class Revier {
         _output.color.a = 1.0;
         """]
         rindeStoff.diffuse.contents = Lader.bild("rinde"); rindeStoff.diffuse.wrapS = .repeat; rindeStoff.diffuse.wrapT = .repeat; rindeStoff.isDoubleSided = true
-        // Haeuser: Putz, Klinker, Dachpfannen, echte Fenster. uv.y kodiert die Flaechenart (0 Wand, 200 Dach, 400 Flachdach, 600 Giebel, 800 Solar)
+        // Haeuser: Putz, Klinker, Dachpfannen, echte Fenster. uv.y kodiert die Flaechenart (0 Wand, 200 Dach, 400 Flachdach, 600 Putz ohne Fenster, 800 Solar, 1000 Holz, 1200 Blech, 1400 Glas)
         hausStoff.isDoubleSided = true; hausStoff.diffuse.contents = Lader.bild("weiss", "png"); hausStoff.diffuse.wrapS = .repeat; hausStoff.diffuse.wrapT = .repeat
-        textur(hausStoff, "tFenster", "fenster", "png"); textur(hausStoff, "tZiegel", "d_ziegel"); textur(hausStoff, "tPutz", "d_putz"); textur(hausStoff, "tStein", "d_stein")
+        hausStoff.setValue(NSNumber(value: Float(0)), forKey: "nacht"); textur(hausStoff, "tFenster", "fenster", "png"); textur(hausStoff, "tZiegel", "d_ziegel"); textur(hausStoff, "tPutz", "d_putz"); textur(hausStoff, "tStein", "d_stein")
         hausStoff.shaderModifiers = [.surface: """
         #pragma arguments
         texture2d<float> tFenster;
         texture2d<float> tZiegel;
         texture2d<float> tPutz;
         texture2d<float> tStein;
+        float nacht;
         """ + "\n" + Revier.rauschen + """
         #pragma body
         constexpr sampler ks(filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8));
@@ -151,12 +159,24 @@ final class Revier {
                     float2 g = float2(1.0 / 8.0, 1.0);
                     float4 w = tFenster.sample(kc, float2((feld + clamp(f.x, 0.02, 0.98)) / 8.0, clamp(1.0 - f.y, 0.01, 0.99)), gradient2d(dfdx(uv) * g, dfdy(uv) * g));
                     c = mix(c, w.rgb, w.a);
+                    // Nachts brennt hinter einem Teil der Fenster Licht
+                    float an = step(0.66, gv_hash(zelle * 3.0 + floor(wp.xz / 9.0) + 5.0)), dunkel = 1.0 - smoothstep(0.02, 0.16, dot(w.rgb, float3(0.33)));
+                    _surface.emission.rgb = mix(float3(1.0, 0.56, 0.22), float3(1.0, 0.74, 0.46), gv_hash(zelle + 41.0)) * (w.a * dunkel * an * nacht * 0.42);
                 }
             }
         } else if (uv.y < 300.0) {
             c *= tZiegel.sample(ks, float2(uv.x, uv.y - 200.0) / 2.1).rgb * 2.0; c *= 0.80 + 0.36 * gv_noise(wp.xz * 0.6 + wp.y);
         } else if (uv.y < 500.0) {
             c *= 0.82 + 0.30 * gv_noise(wp.xz * 0.9);
+        } else if (uv.y > 1300.0) {
+            float2 k = abs(fract(float2(uv.x / 0.62, (uv.y - 1400.0) / 0.9)) - 0.5); c = mix(float3(0.30, 0.38, 0.38), float3(0.55), step(0.455, max(k.x, k.y))); c *= 0.8 + 0.4 * gv_noise(wp.xz * 0.7);
+        } else if (uv.y > 1100.0) {
+            // Trapezblech und Wellplatten: Rippen, verwittert
+            float r = 0.5 + 0.5 * sin(uv.x * 34.9); float weit = smoothstep(90.0, 25.0, length(_surface.position)); c *= mix(0.86, 0.66 + 0.42 * r, weit); c *= 0.74 + 0.5 * gv_noise(float2(uv.x * 0.8, uv.y * 0.35)) ; c = mix(c, c * float3(0.72, 0.80, 0.62), 0.5 * smoothstep(0.55, 0.9, gv_noise(wp.xz * 0.5 + 9.0)));
+        } else if (uv.y > 900.0) {
+            // Bretterwand: senkrechte Bretter mit Fugen und Maserung
+            float b = uv.x / 0.155, i = floor(b), f = fract(b); float weit = smoothstep(70.0, 20.0, length(_surface.position));
+            float mas = gv_noise(float2(uv.x * 42.0, uv.y * 1.6 + i * 3.0)) * 0.6 + gv_noise(float2(uv.x * 110.0, uv.y * 3.0)) * 0.4; c *= 0.72 + 0.50 * gv_hash(float2(i, 3.0)) * weit + 0.22 * mas; c *= mix(0.85, smoothstep(0.0, 0.07, min(f, 1.0 - f)) * 0.75 + 0.25, weit); c *= 0.72 + 0.28 * smoothstep(1000.0, 1000.9, uv.y);
         } else {
             float2 f = abs(fract(float2(uv.x / 1.05, (uv.y - 800.0) / 1.7)) - 0.5), k = abs(fract(float2(uv.x / 0.175, (uv.y - 800.0) / 0.17)) - 0.5);
             c = mix(float3(0.012, 0.018, 0.040), float3(0.05, 0.06, 0.09), step(0.46, max(k.x, k.y))); c = mix(c, float3(0.35), step(0.485, max(f.x, f.y)));
@@ -169,6 +189,7 @@ final class Revier {
     func baue(_ fort: @escaping (Float, String) -> Void) {
         fort(0.05, "Gelände wird geformt"); gelaende()
         fort(0.45, "Häuser werden gebaut"); hausbau()
+        fort(0.62, "Zäune werden gezogen"); linien.baue(wurzel)
         fort(0.70, "Wald wächst"); nahbaeume(); wald(); kronendach()
         fort(1, "Bereit")
     }
@@ -209,8 +230,12 @@ final class Revier {
                 let q = (0..<k).map { punkt(i + $0 * 9) }; var nn = norm(kreuz(q[1] - q[0], q[2] - q[0])); if nn.y < -0.02 { nn = -nn }
                 func lin(_ v: UInt8) -> Float { pow(Float(v) / 255, 2.2) }
                 let f = SIMD4<Float>(lin(bytes[i + 6]), lin(bytes[i + 7]), lin(bytes[i + 8]), 1), e = UInt32(m.p.count)
-                let y0 = q.map { $0.y }.min()!, y1 = q.map { $0.y }.max()!
-                if abs(nn.y) < 0.1, k == 4 {
+                let y0 = q.map { $0.y }.min()!, y1 = q.map { $0.y }.max()!, art = Int(bytes[i + 15])
+                if art > 0 {
+                    // Scheune, Huette, Garage, Glas: eigene Oberflaechen, nie Fenster
+                    let basis: Float = [0, 1000, 1200, 1400, 600][min(4, art)]; let quer = abs(nn.y) < 0.1 ? norm(V3(q[1].x - q[0].x, 0, q[1].z - q[0].z)) : norm(V3(nn.z, 0, -nn.x) + V3(0.0001, 0, 0)), ab = kreuz(nn, quer)
+                    for p in q { let d = p - q[0]; m.uv.append(SIMD2((p * quer).sum() - (q[0] * quer).sum() + streu(i, c) * 7, basis + klemme(abs(nn.y) < 0.1 ? p.y - y0 : abs((d * ab).sum()), 0, 90) * (art == 4 ? 0 : 1))) }
+                } else if abs(nn.y) < 0.1, k == 4 {
                     // Wand: ganze Geschosse und Fensterachsen, damit nichts angeschnitten wird
                     let d = q[1] - q[0], L = laenge(V3(d.x, 0, d.z)), e0 = norm(V3(d.x, 0, d.z)), ach = (L / 3.0).rounded(), st = max(1, ((y1 - y0 - 0.5) / 2.8).rounded())
                     for p in q { let t = ((p - q[0]) * e0).sum() / max(L, 0.01); m.uv.append(SIMD2(L < 1.7 ? -1 : klemme(t, 0, 1) * max(1, ach) * 0.9999, klemme((p.y - y0) / max(0.1, y1 - y0), 0, 1) * st * 0.9999)) }
@@ -219,7 +244,7 @@ final class Revier {
                 } else { for _ in q { m.uv.append(SIMD2(0, 400)) } }
                 m.p += q; for _ in 0..<k { m.n.append(nn); m.f.append(f) }
                 m.i += k == 4 ? [e, e + 1, e + 2, e, e + 2, e + 3] : [e, e + 1, e + 2]
-                guard k == 4, nn.y > 0.4, nn.y < 0.96 else { return }
+                guard art == 0, k == 4, nn.y > 0.4, nn.y < 0.96 else { return }
                 let zu = streu(Int(q[0].x * 3), Int(q[0].z * 3)), un = (q[0] + q[1]) / 2, ob = (q[2] + q[3]) / 2, br = q[1] - q[0], B = laenge(br), H = laenge(ob - un)
                 if B < 5 || H < 3 { return }
                 let ex = norm(br), ey = norm(ob - un), mi = (un + ob) / 2
@@ -319,17 +344,35 @@ final class Revier {
         for j in j0...j1 { for i in i0...i1 { for t in baumListe[j * 44 + i] { let d = t.p - p; if d.x * d.x + d.z * d.z < r * r { a.append(t) } } } }
         return a
     }
-    /// Naechster Baumwipfel, auf dem der Vogel landen kann
-    func wipfel(_ p: V3, _ r: Float) -> V3? {
-        var best: V3?, bd = r
-        for t in baeume(um: p, r) where Revier.mass[t.art].y * t.s > 6 {
-            let s = sitz[t.art] * t.s, a = drehung(t), w = t.p + V3(s.x * cos(a) + s.z * sin(a), s.y + 0.02, -s.x * sin(a) + s.z * cos(a)), d = laenge(w - p); if d < bd { bd = d; best = w }
+    /// Landeplaetze im Umkreis: Baumwipfel, Zaunpfaehle, Hochsitze, Masten; bei Eulen auch Aeste im Inneren der Krone
+    func sitze(_ p: V3, _ r: Float, innen: Bool) -> [V3] {
+        var a = linien.sitze(p, min(r, 60))
+        let b = baeume(um: p, r).filter { Revier.mass[$0.art].y * $0.s > 5 }.map { t -> (Float, Baum) in (laenge(t.p - p), t) }.sorted { $0.0 < $1.0 }.prefix(18)
+        for (_, t) in b {
+            let s = sitz[t.art] * t.s, w = drehung(t); a.append(t.p + V3(s.x * cos(w) + s.z * sin(w), s.y + 0.02, -s.x * sin(w) + s.z * cos(w)))
+            if innen { let h = Revier.mass[t.art].y * t.s, q = V3(sin(w), 0, cos(w)); a.append(t.p + q * 0.75 + V3(0, h * (t.art == 5 ? 0.45 : 0.60), 0)) }
         }
-        return best
+        return a
+    }
+    /// Deckung an einem Sitzplatz: dicht belaubte Kronen und Nachbarbaeume verstecken, Pfaehle und Wipfel nicht
+    func laub(_ p: V3) -> Float {
+        var d: Float = 0
+        for t in baeume(um: p, 14) {
+            let m = Revier.mass[t.art] * t.s, q = V3(p.x - t.p.x, 0, p.z - t.p.z), ab = laenge(q), h = (p.y - t.p.y) / m.y, dicht: Float = [0.70, 0.78, 0.70, 0.78, 0.72, 1.0, 0.72, 0.40, 0.40, 0.55][t.art]
+            if ab < m.x * 0.5 { d = max(d, dicht * weich(0.98, 0.74, h) * weich(0.10, 0.28, h)) }; d += 0.045 * weich(14, 5, ab) * weich(1.05, 0.8, h)
+        }
+        return klemme(d, 0, 1)
+    }
+    /// Kurzer Ast unter dem Vogel, wenn er im Inneren der Krone sitzt
+    lazy var ast: SCNNode = { let n = SCNNode(), c = SCNCylinder(radius: 0.035, height: 1.9); c.radialSegmentCount = 9; c.materials = [rindeStoff]; n.geometry = c; n.isHidden = true; wurzel.addChildNode(n); return n }()
+    func zeigeAst(_ p: V3?) {
+        guard let p = p, let t = baeume(um: p, 2.2).min(by: { laenge(V3($0.p.x - p.x, 0, $0.p.z - p.z)) < laenge(V3($1.p.x - p.x, 0, $1.p.z - p.z)) }) else { ast.isHidden = true; return }
+        let q = norm(V3(p.x - t.p.x, 0, p.z - t.p.z)); ast.simdPosition = p - q * 0.10 - V3(0, 0.035, 0); ast.simdOrientation = simd_quatf(from: [0, 1, 0], to: norm(q + V3(0, 0.06, 0))); ast.isHidden = false
     }
 
     /// Haelt Wald, Haeuser und Gras rund um den Vogel aktuell. Aufruf aus der Renderschleife.
-    func aktualisiere(_ p: V3, agl: Float) {
+    func aktualisiere(_ p: V3, agl: Float, vor: V3 = V3(0, 0, 0)) {
+        graeser(p, agl, vor); linien.aktualisiere(p)
         guard laenge(p - letzte) > 4 else { return }; letzte = p
         let q = SIMD2(p.x, -p.z), radius = Revier.waldradius
         func abstand(_ m: SIMD2<Float>) -> Float { let d = m - q; return (d * d).sum().squareRoot() }
@@ -343,7 +386,7 @@ final class Revier {
             werk.async { [self] in let n = waldstueck(c); SCNTransaction.begin(); wurzel.addChildNode(n); SCNTransaction.commit(); schloss.lock(); fertig.append((c, n)); schloss.unlock() }
         }
         schloss.lock(); for (c, n) in fertig { if let alt = baumKnoten[c] { alt.removeFromParentNode() }; baumKnoten[c] = n; inArbeit.remove(c) }; fertig.removeAll()
-        for (k, n) in grasFertig { gras[k] = n; grasInArbeit.remove(k) }; grasFertig.removeAll(); schloss.unlock()
+schloss.unlock()
         // Nahbaeume: die naechsten voll modelliert, genau diese fehlen in der Fernansicht
         let sortiert = baeume(um: p, 95).map { t -> (Float, Baum) in let d = t.p - p; return ((d.x * d.x + d.z * d.z).squareRoot(), t) }.sorted { $0.0 < $1.0 }, nah = sortiert.prefix(min(nahZahl, nahKnoten.count))
         let grenze = sortiert.count > nah.count ? (nah.last!.0 + sortiert[nah.count].0) / 2 : 95
@@ -351,22 +394,31 @@ final class Revier {
         for (k, n) in nahKnoten.enumerated() {
             if k < nah.count { let t = nah[k].1; if nahArt[k] != t.art { n.geometry = formen[t.art]; nahArt[k] = t.art }; n.simdPosition = t.p; n.simdScale = V3(repeating: t.s); n.simdEulerAngles = V3(0, drehung(t), 0); n.isHidden = false } else { n.isHidden = true }
         }
-        // Gras: dichter Innenring, lichter Aussenring, nur in Bodennaehe
-        var grasSoll = Set<SIMD3<Int32>>()
-        if agl < 60 {
-            let gx = Int32((q.x / 6).rounded(.down)), gn = Int32((q.y / 6).rounded(.down)); if agl < 26 { for a in -3...3 { for b in -3...3 { grasSoll.insert(SIMD3(gx + Int32(a), gn + Int32(b), 0)) } } }
-            let hx = Int32((q.x / 15).rounded(.down)), hn = Int32((q.y / 15).rounded(.down)); for a in -4...4 { for b in -4...4 { grasSoll.insert(SIMD3(hx + Int32(a), hn + Int32(b), 1)) } }
-        }
-        for (k, n) in gras where !grasSoll.contains(k) { n.removeFromParentNode(); gras[k] = nil }
-        for k in grasSoll where gras[k] == nil && !grasInArbeit.contains(k) {
-            grasInArbeit.insert(k); werk.async { [self] in let n = grasstueck(k); wurzel.addChildNode(n); schloss.lock(); grasFertig.append((k, n)); schloss.unlock() }
-        }
     }
+    /// Gras in drei Ringen, in Flugrichtung vorausgebaut. Jeder Ring waechst am Rand weich aus dem Boden
+    static let ringe: [(zelle: Float, r: Int32, hoch: Float)] = [(6, 4, 45), (16, 5, 95), (42, 4, 150)]
+    private func graeser(_ p: V3, _ agl: Float, _ vor: V3) {
+        schloss.lock(); let neu = grasFertig; grasFertig.removeAll(); schloss.unlock()
+        for (k, n) in neu { grasInArbeit.remove(k); if gras[k] == nil { gras[k] = n; wurzel.addChildNode(n) } }
+        let q = SIMD2(p.x + vor.x, -(p.z + vor.z)); if neu.isEmpty, laenge(V3(q.x - grasOrt.x, 0, q.y - grasOrt.y)) < 2, abs(agl - grasHoch) < 4 { return }; grasOrt = q; grasHoch = agl
+        var liste: [(Float, SIMD3<Int32>)] = []
+        for (i, r) in Revier.ringe.enumerated() where agl < r.hoch {
+            let gx = Int32((q.x / r.zelle).rounded(.down)), gn = Int32((q.y / r.zelle).rounded(.down))
+            for a in -r.r...r.r { for b in -r.r...r.r { let k = SIMD3(gx + a, gn + b, Int32(i)); if gras[k] == nil, !grasInArbeit.contains(k) { liste.append((Float(a * a + b * b) * r.zelle * r.zelle, k)) } } }
+        }
+        // Erst weit ausserhalb wegraeumen, damit beim Kreisen nichts doppelt gebaut wird
+        for (k, n) in gras { let r = Revier.ringe[Int(k.z)], dx = (Float(k.x) + 0.5) * r.zelle - q.x, dn = (Float(k.y) + 0.5) * r.zelle - q.y, w = (Float(r.r) + 2.6) * r.zelle; if max(abs(dx), abs(dn)) > w || agl > r.hoch + 25 { n.removeFromParentNode(); gras[k] = nil } }
+        for (_, k) in liste.sorted(by: { $0.0 < $1.0 }).prefix(90) { grasInArbeit.insert(k); grasWerk.addOperation { [weak self] in guard let s = self else { return }; let n = s.grasstueck(k); s.schloss.lock(); s.grasFertig.append((k, n)); s.schloss.unlock() } }
+    }
+    /// Beim Start alles rund um den Vogel fertig bauen
+    func graeserVorab(_ p: V3) { for _ in 0..<5 { graeser(p, 5, V3(0, 0, 0)); grasWerk.waitUntilAllOperationsAreFinished(); grasOrt = [-9999, 0] }; graeser(p, 5, V3(0, 0, 0)) }
+    private var grasOrt = SIMD2<Float>(-9999, 0), grasHoch: Float = 0
+    private let grasWerk: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 3; q.qualityOfService = .userInitiated; return q }()
     private var fertig: [(Int, SCNNode)] = [], grasFertig: [(SIMD3<Int32>, SCNNode)] = []
     private func grasstueck(_ k: SIMD3<Int32>) -> SCNNode {
-        var m = Netz(); let kx = Int(k.x), kn = Int(k.y), nah = k.z == 0, g: Float = nah ? 6 : 15, saat = nah ? 0 : 5000
+        var m = Netz(); let kx = Int(k.x), kn = Int(k.y), nah = k.z == 0, fern = k.z == 2, g: Float = Revier.ringe[Int(k.z)].zelle, saat = Int(k.z) * 5000
         let mittel = SIMD3<Float>(0.118, 0.150, 0.044)
-        for i in 0..<Int(Float(nah ? 640 : 1000) * dichte) {
+        for i in 0..<Int(Float(nah ? 640 : fern ? 1000 : 900) * dichte) {
             let x = (Float(kx) + streu(kx * 977 + i, kn + saat)) * g, n = (Float(kn) + streu(kx + saat, kn * 977 + i)) * g, b = welt.boden(x, n), z = streu(i * 31 + saat, kx * 7 + kn)
             var art = 0, gr: Float = 0.75, busch = false
             let f = luft.farbe(x, n), gruen = f.y / max(0.002, (f.x + f.z) * 0.5), hoch = sin(x * 0.045) + cos(n * 0.061 + x * 0.02)
@@ -379,12 +431,12 @@ final class Revier {
             case .wald: if z > 0.13 { continue }; art = 2; gr = 0.9
             default: continue
             }
-            gr *= 0.75 + 0.5 * streu(i, kx + kn); if !nah { gr *= 1.25 }
+            gr *= 0.75 + 0.5 * streu(i, kx + kn); if !nah { gr *= fern ? 1.55 : 1.25 }
             let w = streu(i * 7, kx + saat) * 6.283, o = V3(x, welt.hoehe(x, n) - 0.015, -n), d = V3(cos(w), 0, sin(w)) * (0.5 * gr), h = V3(0, 0.5 * gr, 0), kipp = V3(-sin(w), 0, cos(w)) * (0.10 * gr * (z - 0.5))
             var t = f / mittel; t = t.clamped(lowerBound: SIMD3(repeating: 0.45), upperBound: SIMD3(repeating: 2.4)); let grau = (t.x + t.y + t.z) / 3; t = (t * 0.55 + SIMD3(repeating: grau) * 0.45) * (b == .wald ? 0.8 : b == .acker ? 1.45 : 1.42) * (0.85 + 0.3 * streu(i, kn * 3))
             let s = Float(art % 2) * 0.5, r = Float(art / 2) * 0.5, u0 = s + 0.002, u1 = s + 0.498, um = z > 0.5
             if !busch, art != 3 {                                      // Wiese: viele schmale Bueschel statt langer Streifen, sonst sieht man von oben Kanten
-                let br: Float = nah ? 0.16 : 0.24, a0 = s + 0.004 + (0.49 - br) * streu(i * 3, kn + saat), a1 = a0 + br, e = d * (br * 2)
+                let br: Float = nah ? 0.16 : fern ? 0.44 : 0.24, a0 = s + 0.004 + (0.49 - br) * streu(i * 3, kn + saat), a1 = a0 + br, e = d * (br * 2)
                 m.viereck(o - e, o + e, o + e + h + kipp, o - e + h + kipp, V3(0, 1, 0), [SIMD2(um ? a1 : a0, r + 0.497), SIMD2(um ? a0 : a1, r + 0.497), SIMD2(um ? a0 : a1, r + 0.003), SIMD2(um ? a1 : a0, r + 0.003)], SIMD4(t, 1)); continue
             }
             if busch {                                                  // einzelne Kraeuter auf offenem Boden: schmaler Ausschnitt, gekreuzt
@@ -394,6 +446,13 @@ final class Revier {
             }
             m.viereck(o - d, o + d, o + d + h + kipp, o - d + h + kipp, V3(0, 1, 0), [SIMD2(um ? u1 : u0, r + 0.497), SIMD2(um ? u0 : u1, r + 0.497), SIMD2(um ? u0 : u1, r + 0.003), SIMD2(um ? u1 : u0, r + 0.003)], SIMD4(t, 1))
         }
-        let n = SCNNode(); if !m.p.isEmpty { n.geometry = m.geometrie(grasStoff) }; n.castsShadow = false; return n
+        // Ecken 2 und 3 jedes Vierecks sind die Spitzen: ihre Hoehe wandert in die Normale, der Shader laesst sie am Ringrand wachsen
+        for q in stride(from: 0, to: m.p.count - 3, by: 4) { let h = m.p[q + 2].y - m.p[q + 1].y; m.n[q] = V3(0, 1, 0); m.n[q + 1] = V3(0, 1, 0); m.n[q + 2] = V3(h, 1, 0); m.n[q + 3] = V3(h, 1, 0) }
+        let n = SCNNode(); if !m.p.isEmpty { n.geometry = m.geometrie(grasStoffe[Int(k.z)]) }; n.castsShadow = false; return n
     }
+}
+
+extension Revier {
+    /// Abends gehen Fenster und Laternen an
+    func nacht(_ n: Float) { hausStoff.setValue(NSNumber(value: n), forKey: "nacht"); linien.nacht(n) }
 }

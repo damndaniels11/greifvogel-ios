@@ -173,7 +173,7 @@ final class Tierwelt {
     }
     private func maus(_ m: inout Tier, _ dt: Float, _ d: Tierdaten, _ d2: Float, _ ab: Float, _ f: Flug, _ jaeger: Art) {
         // Eine Maus bemerkt den Vogel spaet: Fluegelschlaege und flacher Anflug verraten ihn, der steile Stoss kommt fast ohne Warnung
-        let flach = 1 - klemme(-f.gamma / 1.0, 0, 1), merkt = f.lage == .flug ? (3.2 + 12 * f.leistung + 5 * flach * min(1, f.v / 10)) * jaeger.leise * (0.7 + 1.1 * (Float(m.id) * 0.618034).truncatingRemainder(dividingBy: 1)) : 0
+        let flach = 1 - klemme(-f.gamma / 1.0, 0, 1), merkt = f.lage == .flug ? (4.3 + 12 * f.leistung + 5 * flach * min(1, f.v / 10)) * jaeger.leise * (0.7 + 1.1 * (Float(m.id) * 0.618034).truncatingRemainder(dividingBy: 1)) : 0
         if ab < merkt, m.tun != .flieht, m.tun != .imBau, m.art != .kroete {
             if m.tun == .erstarrt { if m.zeit < 0 { m.tun = .flieht } } else { m.tun = .erstarrt; m.zeit = z.f(0.25, 0.75) }
         }

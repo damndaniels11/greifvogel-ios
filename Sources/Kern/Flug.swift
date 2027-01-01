@@ -12,8 +12,8 @@ struct Art {
     var steh: Float = 0.177                  // Koerpermitte ueber dem Ansitz
     var streckung: Float { spannweite * spannweite / flaeche }
     static let raufuss = Art(id: "raufuss", name: "Raufußbussard", latein: "Buteo lagopus", status: "Wintergast im Rheinland", masse: 0.95, spannweite: 1.36, flaeche: 0.27)
-    static let waldkauz = Art(id: "waldkauz", name: "Waldkauz", latein: "Strix aluco", status: "Brutvogel, nachtaktiv", masse: 0.48, spannweite: 0.96, flaeche: 0.17, vMin: 5.0, maxLast: 4.8, takt: 3.4, taktLangsam: 4.2, nachtaktiv: true, leise: 0.6, steh: 0.16)
-    static let uhu = Art(id: "uhu", name: "Uhu", latein: "Bubo bubo", status: "Brutvogel, nachtaktiv", masse: 2.3, spannweite: 1.68, flaeche: 0.46, vMin: 6.4, maxLast: 4.0, takt: 2.1, taktLangsam: 2.6, nachtaktiv: true, leise: 0.65, steh: 0.24)
+    static let waldkauz = Art(id: "waldkauz", name: "Waldkauz", latein: "Strix aluco", status: "Brutvogel, nachtaktiv", masse: 0.48, spannweite: 0.96, flaeche: 0.17, vMin: 5.0, maxLast: 4.8, takt: 3.4, taktLangsam: 4.2, nachtaktiv: true, leise: 0.7, steh: 0.16)
+    static let uhu = Art(id: "uhu", name: "Uhu", latein: "Bubo bubo", status: "Brutvogel, nachtaktiv", masse: 2.3, spannweite: 1.68, flaeche: 0.46, vMin: 6.4, maxLast: 4.0, takt: 2.1, taktLangsam: 2.6, nachtaktiv: true, leise: 0.8, steh: 0.355)
 }
 
 struct Steuer {
@@ -35,7 +35,7 @@ struct Flug {
     var schlagWeite: Float = 1, rollen: Float = 0, serie: Float = 0, trieb: Float = 0, pausiert = false     // Schlagserie: einige Schlaege, dann Gleiten
     var steigen: Float = 0, last: Float = 1, leistung: Float = 0
     var start: Float = 0, startWinkel: Float = 0.4          // Abflug: der Vogel schlaegt von selbst und steigt weg
-    var fuehrung: Fuehrung? = nil, bremse: Float = 0, selbst = false
+    var steh: Float = 0.177, fuehrung: Fuehrung? = nil, bremse: Float = 0, selbst = false
     static let g: Float = 9.81, rho: Float = 1.2
 
     init(pos: V3, kurs: Float) { self.pos = pos; self.kurs = kurs }
@@ -105,7 +105,7 @@ struct Flug {
         u.y = misch(u.y, klemme(-s.y * 4.5, -4.5, agl > 90 ? 0 : 2.5), ruetteln)      // Ruetteln traegt sich selbst
         steigen += (u.y - steigen) * k(3)
         pos += u * dt; begrenze(); takten(dt, art, schlag)
-        let boden = welt.hoehe(pos.x, -pos.z) + 0.19
+        let boden = welt.hoehe(pos.x, -pos.z) + steh + 0.01
         if pos.y < boden {
             pos.y = boden
             if start > 0 { gamma = max(gamma, 0.2) } else if v < vMin + 2.5 || angelegt > 0.4 || gamma > -0.25 { lage = .boden; v = 0; gamma = 0 } else { gamma = 0.12; v *= 0.7 }
@@ -120,7 +120,7 @@ struct Flug {
     private mutating func gefuehrt(_ f: Fuehrung, _ dt: Float, _ art: Art, _ welt: Welt) {
         let k = { (r: Float) in 1 - exp(-dt * r) }
         var ziel: V3, beute = false
-        switch f { case .beute(let z): ziel = z + V3(-sin(kurs) * 0.17, 0.19, cos(kurs) * 0.17); beute = true; case .landen(let z): ziel = z }
+        switch f { case .beute(let z): ziel = z + V3(-sin(kurs) * steh * 0.95, steh + 0.01, cos(kurs) * steh * 0.95); beute = true; case .landen(let z): ziel = z }
         let d = ziel - pos, L = laenge(d), flach = (d.x * d.x + d.z * d.z).squareRoot()
         // Beim Landen von unten anfliegen und zuletzt hochziehen, wie es Greife wirklich machen
         let tief: Float = beute ? 0 : min(1.6, max(0, flach - 2) * 0.10)
@@ -139,7 +139,7 @@ struct Flug {
         leistung = schlagKraft * 0.4; last = 1
         let weg = min(v * dt, L); pos += (nah > 0.01 && L > 0.001 ? norm(richtung * (1 - nah) + d / L * nah) : richtung) * weg
         steigen += (richtung.y * v - steigen) * k(3); begrenze()
-        let boden = welt.hoehe(pos.x, -pos.z) + 0.16; if pos.y < boden { pos.y = boden; gamma = max(gamma, 0) }
+        let boden = welt.hoehe(pos.x, -pos.z) + steh - 0.02; if pos.y < boden { pos.y = boden; gamma = max(gamma, 0) }
     }
     /// Abflug: vom Boden mit kraeftigen Schlaegen steil weg, vom Ansitz nach vorn abgleiten
     mutating func abheben(_ art: Art = .raufuss) {

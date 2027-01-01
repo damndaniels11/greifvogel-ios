@@ -21,7 +21,7 @@ final class Spiel {
     init(welt: Welt, art: Art = .raufuss, weiden: [Weide] = []) {
         self.welt = welt; self.art = art; natur = Tierwelt(welt: welt, weiden: weiden); beutearten = Tierdaten.beute(art)
         let x: Float = 5150, n: Float = 3250                 // Wiesen suedwestlich von Brenig, Blick auf den Ort
-        flug = Flug(pos: V3(x, welt.hoehe(x, n) + (art.nachtaktiv ? 34 : 70), -n), kurs: 0.55); flug.v = art.vMin + 4
+        flug = Flug(pos: V3(x, welt.hoehe(x, n) + (art.nachtaktiv ? 34 : 70), -n), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh
         partner = Flug(pos: V3(x + 260, welt.hoehe(x, n) + 170, -(n + 380)), kurs: 2)
         ziele = art.nachtaktiv ? [Ziel(titel: "3 Beutetiere fangen"), Ziel(titel: "Vor Tagesanbruch gut versteckt sitzen"), Ziel(titel: "Einen ganzen Tag unentdeckt bleiben"), Ziel(titel: "Partner gewinnen"), Ziel(titel: "Brutplatz wählen")]
             : [Ziel(titel: "3 Beutetiere fangen"), Ziel(titel: "In der Thermik auf 300 m steigen"), Ziel(titel: "Auf einem Ansitz landen"), Ziel(titel: "Partner im Balzflug gewinnen"), Ziel(titel: "Horstplatz wählen")]
@@ -89,7 +89,7 @@ final class Spiel {
         if L < 0.42 {
             natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; gefangen += 1; ereignis += 1; fressZeit = 3.4; fokus = nil; stoesst = false; flug.fuehrung = nil
             melde("\(Tierdaten.alle[t.art]!.name) gefangen!" + (gefangen == 1 ? " Am Boden oder auf einem Ansitz frisst du sie" : ""))
-            if t.y < welt.hoehe(t.x, t.n) + 0.5 { flug.lage = .boden; flug.pos.y = welt.hoehe(flug.pos.x, -flug.pos.z) + 0.19; flug.v = 0; flug.gamma = 0 } else { flug.hochziehen() }
+            if t.y < welt.hoehe(t.x, t.n) + 0.5 { flug.lage = .boden; flug.pos.y = welt.hoehe(flug.pos.x, -flug.pos.z) + art.steh + 0.01; flug.v = 0; flug.gamma = 0 } else { flug.hochziehen() }
         }
     }
     private func fressen(_ dt: Float) {
@@ -115,7 +115,7 @@ final class Spiel {
         let l = sitze(flug.pos, 75).map { s -> (Float, V3) in let d = s - flug.pos, L = laenge(d), c = (norm(V3(d.x, 0, d.z)) * vor).sum(); return (L * (1.9 - 0.9 * c) + max(0, d.y - 6) * 2 - (dunkel ? laub(s) * 45 : 0), s) }
         if let b = l.min(by: { $0.0 < $1.0 }) { flug.fuehrung = .landen(b.1 + V3(0, art.steh, 0)); stoesst = false; return }
         let p = flug.pos + vor * (12 + hoeheUeberGrund * 1.5)
-        if hoeheUeberGrund < 40, Welt.offen(welt.boden(p.x, -p.z)) { flug.fuehrung = .landen(V3(p.x, welt.hoehe(p.x, -p.z) + 0.19, p.z)) } else { melde("Kein Ansitz in Reichweite") }
+        if hoeheUeberGrund < 40, Welt.offen(welt.boden(p.x, -p.z)) { flug.fuehrung = .landen(V3(p.x, welt.hoehe(p.x, -p.z) + art.steh + 0.01, p.z)) } else { melde("Kein Ansitz in Reichweite") }
     }
 
     // MARK: Verstecken, Hassen, Zeit
@@ -189,5 +189,5 @@ final class Spiel {
 }
 extension Flug {
     /// Position der Faenge
-    var fang: V3 { pos + V3(sin(kurs), 0, -cos(kurs)) * 0.17 + V3(0, -0.19, 0) }
+    var fang: V3 { pos + V3(sin(kurs), 0, -cos(kurs)) * (steh * 0.95) + V3(0, -steh - 0.01, 0) }
 }

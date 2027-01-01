@@ -1,8 +1,6 @@
 import SceneKit
 import SwiftUI
 
-struct Marke: Identifiable { let id: Int; let x: CGFloat, y: CGFloat, groesse: CGFloat, art: Int }
-
 /// Verbindet Spielkern, SceneKit und Anzeige
 final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     @Published var bereit = false
@@ -16,133 +14,197 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
     @Published var meldung = ""
     @Published var lage = Lage.flug
     @Published var traegt = false
-    @Published var marken: [Marke] = []
     @Published var ziele: [Ziel] = []
     @Published var kurs: Float = 0
-    @Published var abend = false
     @Published var balz: Float = 0
     @Published var ort = SIMD2<Float>(0, 0)
     @Published var ruettelt = false
-    @Published var partnerOrt = SIMD2<Float>(0, 0)
+    @Published var partnerOrt: SIMD2<Float>? = nil
     @Published var horstOrt: SIMD2<Float>? = nil
+    @Published var artId = "raufuss"
+    @Published var uhr = ""
+    @Published var tageszeit = ""
+    @Published var licht: Float = 1
+    @Published var deckung: Float = 0
+    @Published var hassen: Float = 0
+    @Published var gehasst = false
+    @Published var raffung: Float = 1
+    @Published var fokusText: String? = nil
+    @Published var beuteDa = false
+    @Published var stoesst = false
+    @Published var bildrate = 0
     let szene = SCNScene(), kamera = SCNNode()
     var spiel: Spiel!, revier: Revier!, steuer = Steuer(), pause = false
-    private var vogel: Vogel!, partner: Vogel!, maeuse: [SCNNode] = [], sonne = SCNNode(), letzteZeit: TimeInterval = 0, zeit: Float = 0, anzeigeZeit: TimeInterval = 0
-    private var kamPos = V3(0, 0, 0), kamBlick = V3(0, 0, 0), kamFov: Float = 60, rueckweg = false
+    private var vogel: Vogel!, partner: Vogel!, himmel: Himmel!, tiere: Tierdarsteller!, weiden: [Weide] = [], marken: [SCNNode] = [], markenAlpha: [Int: Float] = [:], letzteZeit: TimeInterval = 0, zeit: Float = 0, anzeigeZeit: TimeInterval = 0
+    private var kamPos = V3(0, 0, 0), kamBlick = V3(0, 0, 0), kamFov: Float = 60, letztePos = V3(0, 0, 0)
+    private var tipp: CGPoint? = nil
     let ton = Ton()
     weak var sicht: SCNView?
     let demo: Int? = { let a = ProcessInfo.processInfo.arguments; if let i = a.firstIndex(of: "-demo"), i + 1 < a.count { return Int(a[i + 1]) }; return nil }()
+    /// 60 oder 120 Bilder je Sekunde, bleibt gespeichert
+    @Published var bilderZiel: Int = UserDefaults.standard.integer(forKey: "bilder") == 120 ? 120 : 60 { didSet { UserDefaults.standard.set(bilderZiel, forKey: "bilder"); sicht?.preferredFramesPerSecond = bilderZiel; stufe = 0; ruhe = 4; stufeSetzen(0) } }
+    static let arten: [Art] = [.raufuss, .uhu]
 
     override init() {
         super.init()
         let c = SCNCamera(); c.zNear = 0.12; c.zFar = 14000; c.fieldOfView = 60; c.wantsHDR = true; c.exposureOffset = 0.15; c.bloomIntensity = 0.12; c.bloomThreshold = 0.95; c.contrast = 0.06; c.saturation = 1.06; c.motionBlurIntensity = 0
-        kamera.camera = c; szene.rootNode.addChildNode(kamera)
-        let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .deferred; l.shadowMapSize = CGSize(width: 2048, height: 2048); l.shadowCascadeCount = 3; l.maximumShadowDistance = 220; l.shadowSampleCount = 8; l.shadowRadius = 2; l.shadowColor = UIColor(white: 0, alpha: 0.55); l.shadowBias = 2
-        sonne.light = l; szene.rootNode.addChildNode(sonne)
-        let um = SCNNode(); um.light = SCNLight(); um.light!.type = .ambient; um.light!.color = UIColor(red: 0.74, green: 0.76, blue: 0.79, alpha: 1); um.light!.intensity = 560; um.name = "umgebung"; szene.rootNode.addChildNode(um)
-        licht(abend: false)
+        kamera.camera = c; szene.rootNode.addChildNode(kamera); himmel = Himmel(szene)
+        for i in 0..<16 {
+            let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = Szene.markenBild(i == 0); m.writesToDepthBuffer = false; m.readsFromDepthBuffer = false; m.blendMode = .alpha; m.isDoubleSided = true
+            let p = SCNPlane(width: 1, height: 1); p.materials = [m]; let n = SCNNode(geometry: p); n.constraints = [SCNBillboardConstraint()]; n.renderingOrder = 2000; n.isHidden = true; n.castsShadow = false; szene.rootNode.addChildNode(n); marken.append(n)
+        }
+        let wahl = Szene.arten.first { $0.id == (demo.map { [5, 6, 7, 17].contains($0) ? "uhu" : "raufuss" } ?? UserDefaults.standard.string(forKey: "art") ?? "raufuss") } ?? .raufuss
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), r = Revier(welt: w)
-            r.baue { p, t in DispatchQueue.main.async { self.fortschritt = p * 0.9; self.ladeText = t } }
-            let v = Vogel(), p = Vogel(), s = Spiel(welt: w); s.baumwipfel = { [weak r] a, b in r?.wipfel(a, b) }
+            let w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), r = Revier(welt: w); weiden = Weide.lies(Lader.roh("zaun"))
+            r.baue { p, t in DispatchQueue.main.async { self.fortschritt = p * 0.8; self.ladeText = t } }
+            DispatchQueue.main.async { self.ladeText = "Tiere kommen ins Revier" }
             var l = Leser(Lader.roh("maus")); let np = l.u32(), ni = l.u32(), a = l.feld(Float.self, np * 3), n = l.feld(Float.self, np * 3), u = l.feld(Float.self, np * 2), fe = l.feld(Float.self, np * 3), i = l.feld(UInt32.self, ni); var m = Netz()
             for k in 0..<np { m.p.append([a[k * 3], a[k * 3 + 2], -a[k * 3 + 1]]); m.n.append([n[k * 3], n[k * 3 + 2], -n[k * 3 + 1]]); m.uv.append([u[k * 2], 1 - u[k * 2 + 1]]); m.f.append([fe[k * 3], fe[k * 3 + 1], fe[k * 3 + 2], 1]) }; m.i = i
-            let mm = SCNMaterial(); mm.lightingModel = .physicallyBased; mm.diffuse.contents = Lader.bild("maus"); mm.roughness.contents = NSNumber(value: 0.75); mm.metalness.contents = NSNumber(value: 0); let mg = m.geometrie(mm)
+            let mm = SCNMaterial(); mm.lightingModel = .physicallyBased; mm.diffuse.contents = Lader.bild("maus"); mm.roughness.contents = NSNumber(value: 0.75); mm.metalness.contents = NSNumber(value: 0); let mg = m.geometrie(mm), wurzel = SCNNode(), td = Tierdarsteller(wurzel, maus: mg)
+            DispatchQueue.main.async { self.fortschritt = 0.93; self.ladeText = "Gras wächst" }
+            let s = neuesSpiel(w, r, wahl), v = Vogel(VogelBau.fuer(wahl)), p = Vogel(VogelBau.fuer(wahl))
+            r.graeserVorab(s.flug.pos)
             DispatchQueue.main.async { [self] in
-                revier = r; spiel = s; vogel = v; partner = p; szene.rootNode.addChildNode(r.wurzel); szene.rootNode.addChildNode(v.knoten); szene.rootNode.addChildNode(p.knoten)
-                for _ in s.maeuse { let k = SCNNode(geometry: mg); k.isHidden = true; szene.rootNode.addChildNode(k); maeuse.append(k) }
-                stelleDemo(); let f = s.flug; kamPos = f.pos - f.richtung * 2.7 + [0, 0.8, 0]; kamBlick = f.pos; r.aktualisiere(f.pos, agl: s.hoeheUeberGrund); ziele = s.ziele; pause = demo == nil; bereit = true; ton.start()
+                revier = r; tiere = td; szene.rootNode.addChildNode(r.wurzel); szene.rootNode.addChildNode(wurzel); einsetzen(s, v, p); stelleDemo(); kameraSetzen(); r.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund); pause = demo == nil; bereit = true; ton.start()
             }
         }
     }
-    func licht(abend: Bool) {
-        self.abend = abend; let b = Lader.bild(abend ? "himmel_abend" : "himmel_tag"); szene.background.contents = b; szene.lightingEnvironment.contents = b; szene.lightingEnvironment.intensity = abend ? 0.9 : 1.25
-        // Sonnenrichtung aus dem Himmelsbild (u, v)
-        let u: Float = abend ? 0.600 : 0.595, v: Float = abend ? 0.394 : 0.234, el = (0.5 - v) * .pi, az = (u - 0.5) * 2 * .pi, d = V3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
-        sonne.simdPosition = d * 100; sonne.simdLook(at: [0, 0, 0]); sonne.light!.intensity = abend ? 900 : 1350; sonne.light!.color = abend ? UIColor(red: 1, green: 0.78, blue: 0.55, alpha: 1) : UIColor(red: 1, green: 0.95, blue: 0.86, alpha: 1)
-        szene.fogStartDistance = 500; szene.fogEndDistance = abend ? 9000 : 11000; szene.fogDensityExponent = 1.1; szene.fogColor = abend ? UIColor(red: 0.80, green: 0.70, blue: 0.62, alpha: 1) : UIColor(red: 0.70, green: 0.77, blue: 0.86, alpha: 1)
-        spiel?.tag = abend ? 0.35 : 1
+    private func neuesSpiel(_ w: Welt, _ r: Revier, _ a: Art) -> Spiel {
+        let s = Spiel(welt: w, art: a, weiden: weiden), innen = a.nachtaktiv; s.sitze = { [weak r] p, d in r?.sitze(p, d, innen: innen) ?? [] }; s.laub = { [weak r] p in r?.laub(p) ?? 0 }; return s
     }
-    private func stelleDemo() {
-        guard let d = demo else { return }
-        let w = spiel.welt
-        switch d {
-        case 1: spiel.flug.schlagKraft = 1; steuer.schlag = true
-        case 2: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 5, w.hoehe(m.x, m.n) + 5, -(m.n - 6)); spiel.flug.kurs = atan2(5, 6); spiel.flug.gamma = -0.5; steuer.stoss = true; steuer.y = 0.1
-        case 3: spiel.flug.pos = V3(5230, w.hoehe(5230, 2850) + 22, -2850); spiel.flug.kurs = -1.4
-        case 5: let p = V3(5230, w.hoehe(5230, 2850) + 20, -2850); if let b = revier.wipfel(p, 60) { spiel.flug.pos = b + V3(-0.047, 0.177, 0.037); spiel.flug.lage = .ansitz; spiel.flug.v = 0; spiel.flug.kurs = 0.9 }
-        case 4: licht(abend: true); spiel.flug.pos.y += 60
-        case 6, 7: spiel.flug.schlagKraft = 1; spiel.flug.schlagWeite = 0.95; spiel.flug.schlagPhase = d == 6 ? 0.98 : 0.66; spiel.flug.pos.y += 20
-        case 8: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 8, w.hoehe(m.x - 8, m.n - 9) + 2.2, -(m.n - 9)); spiel.flug.kurs = atan2(8, 9); spiel.flug.v = 12
-        case 9: spiel.flug.pos = V3(5390, w.hoehe(5390, 3990) + 13, -3990); spiel.flug.kurs = 1.1
-        case 12: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 1.2, w.hoehe(m.x, m.n) + 1.0, -(m.n - 1.2)); spiel.flug.kurs = 0.78; maeuse.first?.isHidden = false
-        case 11: spiel.flug.pos.y -= 45; steuer.schlag = true; steuer.x = 0.25; steuer.y = -0.05
-        case 10: spiel.flug.pos = V3(5300, w.hoehe(5300, 3640) + 1.9, -3640); spiel.flug.kurs = 0.5; spiel.flug.v = 11
-        default: break
+    private func einsetzen(_ s: Spiel, _ v: Vogel, _ p: Vogel) {
+        vogel?.knoten.removeFromParentNode(); partner?.knoten.removeFromParentNode(); spiel = s; vogel = v; partner = p; szene.rootNode.addChildNode(v.knoten); szene.rootNode.addChildNode(p.knoten); ziele = s.ziele; artId = s.art.id; markenAlpha = [:]; steuer = Steuer()
+    }
+    private func kameraSetzen() { let f = spiel.flug; kamPos = f.pos - f.richtung * 2.7 * gross + [0, 0.8 * gross, 0]; kamBlick = f.pos; letztePos = f.pos }
+    private var gross: Float { spiel.art.spannweite / 1.36 }
+    /// Art wechseln: neues Spiel im selben Revier
+    func waehle(_ id: String) {
+        guard bereit, id != artId, let a = Szene.arten.first(where: { $0.id == id }) else { return }
+        bereit = false; ladeText = a.name + " wird vorbereitet"; fortschritt = 0.95; UserDefaults.standard.set(id, forKey: "art"); let r = revier!
+        DispatchQueue.global(qos: .userInitiated).async { [self] in let s = neuesSpiel(r.welt, r, a), v = Vogel(VogelBau.fuer(a)), p = Vogel(VogelBau.fuer(a)); DispatchQueue.main.async { [self] in einsetzen(s, v, p); kameraSetzen(); bereit = true } }
+    }
+    static func markenBild(_ fokus: Bool) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { k in
+            let c = k.cgContext; c.setLineCap(.round)
+            for (farbe, breite) in [(UIColor(white: 0, alpha: 0.55), fokus ? CGFloat(13) : 9), (fokus ? UIColor(red: 1, green: 0.80, blue: 0.25, alpha: 1) : UIColor(white: 1, alpha: 0.95), fokus ? CGFloat(7) : 4)] {
+                c.setStrokeColor(farbe.cgColor); c.setLineWidth(breite)
+                if fokus { for (x, y) in [(20.0, 20.0), (108, 20), (108, 108), (20, 108)] as [(CGFloat, CGFloat)] { let dx: CGFloat = x < 64 ? 26 : -26, dy: CGFloat = y < 64 ? 26 : -26; c.move(to: CGPoint(x: x + dx, y: y)); c.addLine(to: CGPoint(x: x, y: y)); c.addLine(to: CGPoint(x: x, y: y + dy)); c.strokePath() } }
+                else { c.move(to: CGPoint(x: 40, y: 22)); c.addLine(to: CGPoint(x: 64, y: 44)); c.addLine(to: CGPoint(x: 88, y: 22)); c.strokePath() }
+            }
         }
     }
 
+    // MARK: Demo-Ansichten fuer Kontrollbilder
+    private func stelleDemo() {
+        guard let d = demo else { return }
+        let w = spiel.welt, s = spiel!
+        func hin(_ x: Float, _ n: Float, _ h: Float, _ k: Float) { s.flug.pos = V3(x, w.hoehe(x, n) + h, -n); s.flug.kurs = k }
+        func setze(_ a: TierArt, _ i: Int, _ x: Float, _ n: Float, _ blick: Float, _ tun: Tier.Tun, hoch: Float = 0) {
+            let q = s.natur.tiere.indices.filter { s.natur.tiere[$0].art == a }; guard i < q.count else { return }; let k = q[i]
+            s.natur.tiere[k].x = x; s.natur.tiere[k].n = n; s.natur.tiere[k].y = w.hoehe(x, n) + hoch; s.natur.tiere[k].blick = blick; s.natur.tiere[k].tun = tun; s.natur.tiere[k].zeit = 99; s.natur.tiere[k].aktiv = true; s.natur.tiere[k].schlag = 1; s.natur.tiere[k].gruppe = 0; s.natur.tiere[k].phase = Float(i) * 0.23 + Float(a.rawValue) * 0.37; s.natur.tiere[k].bau = (x, n)
+        }
+        switch d {
+        case 1: hin(5150, 3250, 0.19, 0.55); s.flug.lage = .boden; s.flug.abheben(s.art)
+        case 2: hin(5150, 3250, 24, 0.55); s.lauf.stunde = 9.5; steuer.ruettel = true
+        case 3: hin(5810, 2890, 15, 0.5); s.lauf.stunde = 10
+        case 4: s.lauf.stunde = 20.55; hin(5300, 3050, 70, -1.2)
+        case 5: s.lauf.stunde = 20.3; hin(5230, 2850, 20, 0.9); if let b = s.sitze(s.flug.pos, 60).max(by: { revier.laub($0) < revier.laub($1) }) { s.flug.pos = b + V3(0, s.art.steh, 0); s.flug.lage = .ansitz; s.flug.v = 0; s.deckung = revier.laub(b) }
+        case 6: s.lauf.stunde = 23.3; hin(5330, 3120, 9, 0.4); steuer.schlag = true
+        case 7, 17: s.lauf.stunde = 10.5; hin(5150, 3250, 30, 0.55); s.flug.schlagKraft = d == 7 ? 0 : 1; s.flug.schlagPhase = 0.02
+        case 10: hin(5560, 3120, 5, 0.3); s.lauf.stunde = 9.5
+        case 11: hin(5150, 3250, 25, 0.55); steuer.schlag = true; steuer.x = 0.25; steuer.y = -0.05
+        case 12: hin(5150, 3250, 14, 0.55); setze(.feldmaus, 0, 5150 + 8, 3250 + 14, 1.2, .frisst); s.natur.tiere[0].gesehen = 1; s.fokus = 0
+        case 13: s.lauf.stunde = 22.4; hin(5480, 3720, 24, 0.5)
+        case 14: hin(5150, 3250, 45, 0.55); for (i, a) in [TierArt.bussard, .milan, .turmfalke, .wanderfalke].enumerated() { setze(a, 0, 5150 + 2 + Float(i) * 2.4, 3250 + 9 - Float(i) * 0.9, 1.9, .kreist, hoch: 45.3) }
+        case 15: hin(5150, 3250, 1.0, 0); for (i, e) in ([(.kuh, -3.6), (.pferd, -0.9), (.reh, 1.1), (.rehbock, 2.5), (.schaf, 3.9), (.fuchs, 5.2)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, 5150 + e.1, 3250 + 6.5, 1.35, i % 2 == 0 ? .frisst : .erstarrt) }; for i in s.natur.tiere.indices where s.natur.tiere[i].weide < 0 && [.kuh, .pferd, .schaf].contains(s.natur.tiere[i].art) { s.natur.tiere[i].weide = -1 }
+        case 16: hin(5150, 3250, 0.6, 0); for (i, e) in ([(.hase, -1.9), (.kaninchen, -1.15), (.iltis, -0.55), (.fasan, 0.2), (.kraehe, 1.0), (.taube, 1.5), (.star, 1.9), (.ente, 2.5)] as [(TierArt, Float)]).enumerated() { setze(e.0, 0, 5150 + e.1, 3250 + 3.1, i % 2 == 0 ? 1.4 : -1.3, .erstarrt) }; setze(.kraehe, 1, 5150 - 1, 3250 + 5, 1.3, .fliegt, hoch: 1.5); setze(.taube, 1, 5150 + 0.5, 3250 + 5, 1.3, .fliegt, hoch: 1.6); setze(.reiher, 0, 5150 + 3.2, 3250 + 4.5, -1.3, .erstarrt)
+        case 18: hin(5150, 3250, 1.2, 0.55); s.flug.v = 11
+        default: break
+        }
+        revier.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund); revier.graeserVorab(s.flug.pos)
+    }
+
+    // MARK: Schleife
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime t: TimeInterval) {
         guard let s = spiel, bereit else { letzteZeit = t; return }
-        let dt = pause ? 0 : Float(min(0.05, max(0, t - letzteZeit))); letzteZeit = t
-        zeit += dt; s.steuer = steuer; if dt > 0, demo == nil { regle(dt) }
+        let roh = t - letzteZeit, dt = pause ? 0 : Float(min(0.05, max(0, roh))); letzteZeit = t
+        zeit += dt; s.steuer = steuer; if roh > 0, roh < 1 { mittel += (Float(roh) - mittel) * 0.04 }; if dt > 0, demo == nil { regle(dt) }
         if demo == 11 { bilder += 1; if t - bildZeit > 5 { print("BILDRATE \(Double(bilder) / max(0.1, t - bildZeit)) Ort \(s.flug.pos) v \(s.flug.v) Hoehe \(s.hoeheUeberGrund)"); bilder = 0; bildZeit = t } }
-        let halt = demo != nil && demo != 11 && zeit > (demo == 2 ? 0.55 : demo == 6 || demo == 7 ? 0.02 : 1.2)
+        let halt = demo != nil && demo != 11 && zeit > ([1: 2.6, 2: 2.4, 6: 1.4, 14: 0.05, 15: 0.03, 16: 0.03, 17: 0.02][demo!] ?? 1.1)
         if !halt && dt > 0 { let n = max(1, Int((dt / 0.0125).rounded(.up))); for _ in 0..<n { s.schritt(dt / Float(n)) } }
         SCNTransaction.begin(); SCNTransaction.disableActions = true
-        vogel.haltung(s.flug, zeit: zeit); partner.haltung(s.partner, zeit: zeit + 3)
-        for (i, m) in s.maeuse.enumerated() {
-            let k = maeuse[i], d = laenge(V3(m.x, m.y, -m.n) - s.flug.pos)
-            k.isHidden = !(m.aktiv && m.tun != .imBau && d < 170)
-            if m.tun == .gefangen { k.simdPosition = s.fang + V3(0, -0.03, 0); k.simdEulerAngles = [0.3, -s.flug.kurs + 1.2, 0] } else { let huepf = m.tempo > 0 ? abs(sin(zeit * 17 + Float(i))) * 0.012 : 0; k.simdPosition = [m.x, m.y + 0.004 + huepf, -m.n]; k.simdEulerAngles = [0, -m.blick, 0] }
-        }
-        kameraFuehren(dt, s); SCNTransaction.commit()
-        revier.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund); ton.mische(s.flug)
-        if t - anzeigeZeit > 0.066 { anzeigeZeit = t; zeige(s, renderer) }
+        vogel.haltung(s.flug, zeit: zeit); let da = s.partnerDa; partner.knoten.isHidden = !da; if da { partner.haltung(s.partner, zeit: zeit + 3) }
+        kameraFuehren(dt, s); himmel.stelle(s.lauf, kamera: kamera, eule: s.art.nachtaktiv, zeit: zeit); revier.nacht(himmel.nacht)
+        tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, fang: s.flug.fang, kurs: s.flug.kurs); markiere(s, renderer, dt)
+        let verdeckt = s.flug.lage == .ansitz && s.deckung > 0.35; if verdeckt != astDa { astDa = verdeckt; revier.zeigeAst(verdeckt ? s.flug.pos - V3(0, s.art.steh, 0) : nil) }
+        SCNTransaction.commit()
+        revier.aktualisiere(s.flug.pos, agl: s.hoeheUeberGrund, vor: V3(s.flug.richtung.x, 0, s.flug.richtung.z) * min(26, s.flug.v * 1.5)); ton.mische(s.flug)
+        if t - anzeigeZeit > 0.066 { anzeigeZeit = t; zeige(s) }
     }
-    private var bilder = 0, bildZeit: TimeInterval = 0
-    private var mittelDt: Float = 1 / 60, ruhe: Float = 6, stufe = 0
-    /// Senkt schrittweise Aufloesung, Gras und Nahbaeume, falls das Geraet nicht mitkommt
+    private var bilder = 0, bildZeit: TimeInterval = 0, astDa = false
+    private var mittel: Float = 1 / 60, ruhe: Float = 6, stufe = 0
+    /// Senkt schrittweise Aufloesung, Gras und Nahbaeume, falls das Geraet die gewaehlte Bildrate nicht haelt
     private func regle(_ dt: Float) {
-        mittelDt += (dt - mittelDt) * 0.03; ruhe -= dt
-        guard ruhe < 0, mittelDt > 1 / 34, stufe < 3 else { return }
-        stufe += 1; ruhe = 4; mittelDt = 1 / 60; revier.dichte = [1, 0.7, 0.45, 0.3][stufe]; revier.nahZahl = [56, 40, 26, 16][stufe]; let st = stufe
+        ruhe -= dt; let grenze: Float = bilderZiel == 120 ? 1 / 88 : 1 / 50
+        guard ruhe < 0, mittel > grenze, stufe < 4 else { return }
+        stufe += 1; ruhe = 3.5; mittel = 1 / Float(bilderZiel); stufeSetzen(stufe)
+    }
+    private func stufeSetzen(_ st: Int) {
+        guard let r = revier else { return }
+        r.dichte = [1, 0.75, 0.55, 0.38, 0.25][st]; r.nahZahl = [56, 42, 30, 20, 14][st]
         DispatchQueue.main.async { [self] in
-            if let v = sicht { v.contentScaleFactor = min(v.contentScaleFactor, [3, 1.7, 1.4, 1.1][st]) }
-            sonne.light?.maximumShadowDistance = [220, 160, 110, 70][st]; if st >= 2 { sonne.light?.shadowSampleCount = 4; sicht?.antialiasingMode = .none }
+            if let v = sicht { v.contentScaleFactor = min(UIScreen.main.scale, [3, 1.7, 1.45, 1.2, 1.0][st]); v.antialiasingMode = st >= 2 ? .none : .multisampling2X }
+            himmel.licht.light?.maximumShadowDistance = [220, 170, 120, 80, 50][st]; himmel.licht.light?.shadowSampleCount = st >= 2 ? 4 : 8
         }
+    }
+    /// Markierungen sitzen als Schilder direkt im Raum am Tier, bei jedem Bild an der richtigen Stelle
+    private func markiere(_ s: Spiel, _ r: SCNSceneRenderer, _ dt: Float) {
+        let f = s.flug, liste = s.getragen == nil ? s.entdeckt : [], fk = s.fokus, maß = tan(kamFov * .pi / 360)
+        if let p = tipp { tipp = nil; var best: (CGFloat, Int)? = nil; for i in liste { let o = s.natur.tiere[i].ort, q = r.projectPoint(SCNVector3(o.x, o.y + 0.1, o.z)); if q.z > 0, q.z < 1 { let d = hypot(CGFloat(q.x) - p.x, CGFloat(q.y) - p.y); if d < 75, d < best?.0 ?? 999 { best = (d, s.natur.tiere[i].id) } } }; if let b = best { s.fokussiere(id: b.1) } }
+        var naechste = 1
+        for i in liste.sorted(by: { laenge(s.natur.tiere[$0].ort - f.pos) < laenge(s.natur.tiere[$1].ort - f.pos) }) {
+            let t = s.natur.tiere[i], ist = i == fk; if !ist && naechste >= marken.count { continue }
+            let al = min(1, (markenAlpha[t.id] ?? 0) + dt * 3); markenAlpha[t.id] = al
+            let n = marken[ist ? 0 : naechste]; if !ist { naechste += 1 }
+            let d = laenge(t.ort - kamPos), g = max(ist ? 0.34 : 0.22, d * maß * (ist ? 0.088 : 0.058)); n.simdPosition = t.ort + V3(0, ist ? 0.05 : 0.05 + g * 0.42, 0); n.simdScale = V3(repeating: g); n.opacity = CGFloat(al) * (ist ? 1 : 0.8); n.isHidden = false
+        }
+        if fk == nil || s.getragen != nil { marken[0].isHidden = true }; for k in naechste..<marken.count { marken[k].isHidden = true }
+        if markenAlpha.count > 60 { let l = Set(liste.map { s.natur.tiere[$0].id }); markenAlpha = markenAlpha.filter { l.contains($0.key) } }
     }
     private func kameraFuehren(_ dt: Float, _ s: Spiel) {
-        let f = s.flug, w = s.welt; let vor = V3(sin(f.kurs), 0, -cos(f.kurs)), k = 1 - exp(-dt * 6)
+        let f = s.flug, w = s.welt, gr = gross; let vor = V3(sin(f.kurs), 0, -cos(f.kurs)), k = 1 - exp(-dt * 6)
         var ziel: V3, blick: V3, fov: Float
+        let beute = s.fokus.map { s.natur.tiere[$0].ort }
         switch f.lage {
         case .flug:
-            let r = f.richtung; let ab = misch(2.55, 2.15, f.angelegt)
-            ziel = f.pos - norm(vor * 0.75 + r * 0.45) * ab + V3(0, misch(0.80, 0.66, f.angelegt), 0); blick = f.pos + r * 5 + V3(0, 0.15, 0); fov = 60 + f.angelegt * 14
-            if f.ruetteln > 0.05 { let q = weich(0.2, 0.9, f.ruetteln); ziel = ziel * (1 - q) + (f.pos - vor * 1.8 + V3(0, 1.15, 0)) * q; blick = blick * (1 - q) + (f.pos + vor * 16 - V3(0, max(6, s.hoeheUeberGrund * 0.62), 0)) * q; fov = misch(fov, 40, q) }
-        default: ziel = f.pos - vor * 1.35 + V3(cos(f.kurs), 0, sin(f.kurs)) * 0.75 + V3(0, 0.36, 0); blick = f.pos + vor * 3 + V3(0, 0.05, 0); fov = 56
+            let r = f.richtung; let ab = misch(2.55, 2.15, f.angelegt) * gr
+            ziel = f.pos - norm(vor * 0.75 + r * 0.45) * ab + V3(0, misch(0.80, 0.66, f.angelegt) * gr, 0); blick = f.pos + r * 5 + V3(0, 0.15, 0); fov = 60 + f.angelegt * 10 + weich(14, 30, f.v) * 8
+            if f.ruetteln > 0.05 { let q = weich(0.2, 0.9, f.ruetteln); ziel = ziel * (1 - q) + (f.pos - vor * 1.8 * gr + V3(0, 1.15 * gr, 0)) * q; blick = blick * (1 - q) + (f.pos + vor * 16 - V3(0, max(6, s.hoeheUeberGrund * 0.62), 0)) * q; fov = misch(fov, 42, q) }
+            // Mit Fokus schwenkt der Blick zur Beute, der Vogel bleibt im Bild
+            if let b = beute { let d = b - f.pos, e = abs(winkel(atan2(d.x, -d.z) - f.kurs)), q = weich(1.3, 0.5, e) * (s.stoesst ? 0.75 : misch(0.42, 0.7, f.ruetteln)); blick = blick * (1 - q) + (f.pos + norm(d) * max(6, min(laenge(d), 30))) * q }
+        default: ziel = f.pos - vor * 1.35 * gr + V3(cos(f.kurs), 0, sin(f.kurs)) * 0.75 * gr + V3(0, 0.36 * gr, 0); blick = f.pos + vor * 3 + V3(0, 0.05, 0); fov = 56; if let b = beute { blick = blick * 0.5 + (f.pos + norm(b - f.pos) * 3) * 0.5 }
         }
         kamPos += (f.pos - letztePos) * (f.lage == .flug ? 1 : 0); letztePos = f.pos
-        kamPos += (ziel - kamPos) * k; kamBlick += (blick - kamBlick) * (1 - exp(-dt * 10)); kamFov += (fov - kamFov) * k
+        kamPos += (ziel - kamPos) * k; kamBlick += (f.pos - letzterBlick); letzterBlick = f.pos; kamBlick += (blick - kamBlick) * (1 - exp(-dt * 9)); kamFov += (fov - kamFov) * k
         kamPos.y = max(kamPos.y, w.hoehe(kamPos.x, -kamPos.z) + 0.22)
-        if demo == 2 { let q = f.pos + V3(cos(f.kurs), 0.05, sin(f.kurs)) * 2.1; kamPos = [q.x, max(q.y, w.hoehe(q.x, -q.z) + 0.3), q.z]; kamBlick = f.pos }
-        if demo == 6 || demo == 7 || demo == 5 { let q = f.pos + V3(cos(f.kurs), 0.10, sin(f.kurs)) * (demo == 6 ? 1.0 : 1.5) + vor * (demo == 6 ? -2.0 : 1.3); kamPos = q; kamBlick = f.pos }
-        if demo == 12 { let m = s.maeuse[0], q = V3(m.x + cos(m.blick) * 0.24, 0, -m.n + sin(m.blick) * 0.24); kamPos = [q.x, w.hoehe(q.x, -q.z) + 0.10, q.z]; kamBlick = V3(m.x, m.y + 0.01, -m.n); kamFov = 50 }
-        kamera.simdPosition = kamPos; kamera.simdLook(at: kamBlick, up: norm(V3(0, 1, 0) + V3(cos(f.kurs), 0, sin(f.kurs)) * f.quer * 0.22), localFront: [0, 0, -1]); kamera.camera!.fieldOfView = CGFloat(kamFov)
-    }
-    private var letztePos = V3(0, 0, 0)
-    private func zeige(_ s: Spiel, _ r: SCNSceneRenderer) {
-        let f = s.flug; var ma: [Marke] = []; let b = r.currentViewport
-        // Bewegungssehen: nur Maeuse, die sich ruehren, fallen dem Vogel auf
-        if s.getragen == nil && (f.ruetteln > 0.4 || f.angelegt > 0.4 || f.lage == .ansitz || s.hoeheUeberGrund < 40) {
-            for m in s.maeuse where m.aktiv && m.tun != .imBau && m.tun != .gefangen {
-                let p = V3(m.x, m.y + 0.05, -m.n), d = laenge(p - f.pos); if d > 130 || (m.tempo == 0 && d > 45) { continue }
-                let q = r.projectPoint(SCNVector3(p.x, p.y, p.z)); if q.z > 0, q.z < 1, q.x > 0, q.y > 0, CGFloat(q.x) < b.width, CGFloat(q.y) < b.height { ma.append(Marke(id: m.id, x: CGFloat(q.x), y: CGFloat(q.y), groesse: CGFloat(klemme(900 / d, 14, 60)), art: m.tun == .flieht ? 1 : 0)) }
-            }
+        switch demo {
+        case 1: let q = f.pos + V3(cos(f.kurs), 0.05, sin(f.kurs)) * 2.3 - vor * 0.6; kamPos = [q.x, max(q.y, w.hoehe(q.x, -q.z) + 0.4), q.z]; kamBlick = f.pos
+        case 5: kamPos = f.pos + vor * 1.5 + V3(cos(f.kurs), 0.05, sin(f.kurs)) * 0.9 + V3(0, 0.1, 0); kamBlick = f.pos + V3(0, 0.08, 0)
+        case 7: kamPos = f.pos + vor * 1.9 + V3(cos(f.kurs), 0, sin(f.kurs)) * 1.1 + V3(0, -0.15, 0); kamBlick = f.pos
+        case 14: kamPos = f.pos + V3(1, -1.6, 0); kamBlick = f.pos + V3(5.5, 1.0, -8); kamFov = 50
+        case 15: kamPos = V3(5150, w.hoehe(5150, 3250) + 1.6, -3249); kamBlick = V3(5150.4, w.hoehe(5150, 3256) + 0.8, -3256.5); kamFov = 62
+        case 16: kamPos = V3(5150.3, w.hoehe(5150, 3250) + 0.75, -3250.3); kamBlick = V3(5150.3, w.hoehe(5150, 3253) + 0.35, -3253.1); kamFov = 62
+        default: break
         }
-        let z = s.ziele, me = s.meldungZeit > 0 ? s.meldung : ""
+        kamera.simdPosition = kamPos; kamera.simdLook(at: kamBlick, up: norm(V3(0, 1, 0) + V3(cos(f.kurs), 0, sin(f.kurs)) * f.quer * 0.20), localFront: [0, 0, -1]); kamera.camera!.fieldOfView = CGFloat(kamFov)
+    }
+    private var letzterBlick = V3(0, 0, 0)
+    func tippe(_ p: CGPoint) { tipp = p }
+    private func zeige(_ s: Spiel) {
+        let f = s.flug, z = s.ziele, me = s.meldungZeit > 0 ? s.meldung : "", ft = s.fokus.map { i -> String in let t = s.natur.tiere[i]; return "\(Tierdaten.alle[t.art]!.name) · \(Int(laenge(t.ort - f.pos))) m" }, da = !s.entdeckt.isEmpty, rate = Int((1 / max(0.002, mittel)).rounded())
         DispatchQueue.main.async { [self] in
-            tempo = Int(f.v * 3.6); hoehe = Int(s.hoeheUeberGrund); steigen = f.steigen; puste = s.puste; energie = s.energie; meldung = me; if lage != f.lage { lage = f.lage }; traegt = s.getragen != nil; marken = ma; ziele = z; kurs = f.kurs; balz = s.gepaart ? 0 : s.balz; ort = [f.pos.x, -f.pos.z]; partnerOrt = [s.partner.pos.x, -s.partner.pos.z]; horstOrt = s.horst.map { [$0.x, -$0.z] }; ruettelt = f.ruetteln > 0.3
+            tempo = Int(f.v * 3.6); hoehe = max(0, Int(s.hoeheUeberGrund)); steigen = f.steigen; puste = s.puste; energie = s.energie; if meldung != me { meldung = me }; if lage != f.lage { lage = f.lage }; traegt = s.getragen != nil; ziele = z; kurs = f.kurs; balz = s.gepaart ? 0 : s.balz; ort = [f.pos.x, -f.pos.z]
+            partnerOrt = s.partnerDa ? [s.partner.pos.x, -s.partner.pos.z] : nil; horstOrt = s.horst.map { [$0.x, -$0.z] }; ruettelt = f.ruetteln > 0.3; uhr = s.lauf.uhr; tageszeit = s.lauf.name; licht = s.lauf.licht; deckung = s.deckung; hassen = s.hassen; gehasst = s.gehasst; raffung = s.lauf.raffung; fokusText = ft; beuteDa = da; stoesst = s.stoesst; bildrate = rate
         }
     }
 }
