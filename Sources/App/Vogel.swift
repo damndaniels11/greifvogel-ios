@@ -39,7 +39,7 @@ final class Vogel {
         let g = SCNGeometry(sources: [roh(p, .vertex, 3), roh(n, .normal, 3), roh(u, .texcoord, 2)], elements: [SCNGeometryElement(indices: i, primitiveType: .triangles)])
         let m = SCNMaterial(); m.lightingModel = .physicallyBased; m.diffuse.contents = Vogel.farbe; m.normal.contents = Vogel.relief; m.normal.intensity = 0.8; m.roughness.contents = NSNumber(value: 0.8); m.metalness.contents = NSNumber(value: 0); m.isDoubleSided = true; m.diffuse.mipFilter = .linear; m.diffuse.maxAnisotropy = 8
         g.materials = [m]; _ = haut(x, g, np)
-        let fp = l.feld(Float.self, nf * 3), fn = l.feld(Float.self, nf * 3), fu = l.feld(Float.self, nf * 2), fx = l.feld(Float.self, nf * 5); var fc = l.feld(Float.self, nf * 3); for k in fc.indices { fc[k] = min(1.6, pow(fc[k], 2.2) * 1.12) }
+        let fp = l.feld(Float.self, nf * 3), fn = l.feld(Float.self, nf * 3), fu = l.feld(Float.self, nf * 2), fx = l.feld(Float.self, nf * 5); var fc = l.feld(Float.self, nf * 3); for k in fc.indices { fc[k] = min(1.6, pow(fc[k], 2.2) * 1.28) }
         var fi: [UInt32] = []; for q in 0..<UInt32(nf / 4) { let e = q * 4; fi += [e, e + 1, e + 2, e, e + 2, e + 3] }
         let fg = SCNGeometry(sources: [roh(fp, .vertex, 3), roh(fn, .normal, 3), roh(fu, .texcoord, 2), roh(fc, .color, 3)], elements: [SCNGeometryElement(indices: fi, primitiveType: .triangles)])
         let fm = SCNMaterial(); fm.lightingModel = .physicallyBased; fm.diffuse.contents = Vogel.feder; fm.roughness.contents = NSNumber(value: 0.85); fm.metalness.contents = NSNumber(value: 0); fm.isDoubleSided = true; fm.diffuse.mipFilter = .linear; fm.blendMode = .replace

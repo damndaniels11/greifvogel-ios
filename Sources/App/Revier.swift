@@ -32,7 +32,7 @@ final class Revier {
         float dist = length(_surface.position);
         float nah = 1.0 - smoothstep(60.0, 420.0, dist);
         float d1 = gv_noise(wp.xz * 0.55), d2 = gv_noise(wp.xz * 3.1), d3 = gv_noise(wp.xz * 13.0);
-        float s = mix(1.0, 0.62 + 0.30 * d1 + 0.28 * d2 + 0.24 * d3, nah);
+        float s = mix(1.0, 0.56 + 0.28 * d1 + 0.34 * d2 + 0.34 * d3, nah);
         _surface.diffuse.rgb *= s;
         """]
         baumStoff.diffuse.contents = Lader.bild("baum", "png"); grasStoff.diffuse.contents = Lader.bild("gras", "png")
@@ -46,7 +46,7 @@ final class Revier {
         float fern = smoothstep(900.0, 3000.0, length(_surface.position));
         _surface.diffuse.rgb *= mix((1.25 - best * 1.05) * (0.72 + 0.5 * id), 0.86, fern);
         """]
-        nahStoff.isDoubleSided = true
+        nahStoff.isDoubleSided = true; nahStoff.diffuse.contents = Lader.bild("blatt", "png"); nahStoff.shaderModifiers = [.fragment: Revier.alphaSchnitt]; nahStoff.blendMode = .replace
         hausStoff.isDoubleSided = true
         hausStoff.shaderModifiers = [.surface: Revier.rauschen + """
         #pragma body
@@ -56,9 +56,10 @@ final class Revier {
         float wand = step(abs(wn.y), 0.1) * (1.0 - smoothstep(350.0, 900.0, dist));
         float h = wp.x * wn.z - wp.z * wn.x;
         float2 f = abs(fract(float2(h / 3.1, wp.y / 2.8)) - 0.5);
-        float fen = wand * step(f.x, 0.19) * step(f.y, 0.23);
+        float belegt = step(0.34, gv_hash(floor(float2(h / 3.1, wp.y / 2.8)) + 3.0));
+        float fen = wand * belegt * step(f.x, 0.15) * step(f.y, 0.21) * 0.8;
         _surface.diffuse.rgb *= 0.78 + 0.34 * gv_noise(wp.xz * 0.8 + wp.y);
-        _surface.diffuse.rgb = mix(_surface.diffuse.rgb, float3(0.05, 0.06, 0.08), fen);
+        _surface.diffuse.rgb = mix(_surface.diffuse.rgb, float3(0.10, 0.11, 0.12), fen);
         """]
     }
 
@@ -158,16 +159,16 @@ final class Revier {
             let nq = Int(zahl[k]), a = l.feld(Float.self, nq * 32); var m = Netz(); m.p.reserveCapacity(nq * 4)
             for v in 0..<(nq * 4) {
                 let o = v * 8; m.p.append(V3(a[o], a[o + 2], -a[o + 1])); m.n.append(norm(V3(a[o + 3], a[o + 5], -a[o + 4]) + V3(0, 0.35, 0)))
-                let r = a[o + 6], t = a[o + 7]
+                let r = a[o + 6], t = a[o + 7]; m.uv.append(r < 0 ? SIMD2(0.5, 0.5) : [SIMD2<Float>(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)][v % 4])
                 if r < 0 { m.f.append(SIMD4(0.085, 0.066, 0.05, 1)) } else {
                     let g: SIMD3<Float> = (k == 5 || k == 6) ? SIMD3(0.030, 0.062, 0.018) : k >= 7 ? SIMD3(0.16, 0.24, 0.045) : SIMD3(0.105, 0.17, 0.030)
-                    let q = g * (0.35 + 0.95 * t) * (0.8 + 0.4 * r); m.f.append(SIMD4(q, 1))
+                    let q = g * (0.35 + 0.95 * t) * (1.0 + 0.5 * r); m.f.append(SIMD4(q, 1))
                 }
             }
             for q in 0..<nq { let e = UInt32(q * 4); m.i += [e, e + 1, e + 2, e, e + 2, e + 3] }
             formen.append(m.geometrie(nahStoff))
         }
-        for _ in 0..<46 { let n = SCNNode(); n.isHidden = true; wurzel.addChildNode(n); nahKnoten.append(n); nahArt.append(-1) }
+        for _ in 0..<34 { let n = SCNNode(); n.isHidden = true; wurzel.addChildNode(n); nahKnoten.append(n); nahArt.append(-1) }
     }
 
     private func baeume(um p: V3, _ r: Float) -> [(p: V3, art: Int, s: Float)] {
@@ -216,10 +217,10 @@ final class Revier {
     private var fertig: [(Int, SCNNode)] = [], grasFertig: [(SIMD2<Int32>, SCNNode)] = []
     private func grasstueck(_ k: SIMD2<Int32>) -> SCNNode {
         var m = Netz(); let kx = Int(k.x), kn = Int(k.y)
-        for i in 0..<430 {
+        for i in 0..<620 {
             let x = (Float(kx) + streu(kx * 977 + i, kn)) * 9, n = (Float(kn) + streu(kx, kn * 977 + i)) * 9, b = welt.boden(x, n)
-            guard b == .wiese || b == .sonst || b == .obst || b == .gebuesch || (b == .acker && i % 3 == 0) else { continue }
-            let s = 0.16 + 0.20 * streu(i, kx + kn), w = streu(i * 7, kx) * 3.14, o = V3(x, welt.hoehe(x, n) - 0.02, -n), v = 0.75 + 0.5 * streu(i, kn * 3)
+            guard b == .wiese || b == .sonst || b == .obst || b == .gebuesch || (b == .acker && i % 5 == 0) else { continue }
+            let s = 0.10 + 0.15 * streu(i, kx + kn), w = streu(i * 7, kx) * 3.14, o = V3(x, welt.hoehe(x, n) - 0.02, -n), v = 1.7 + 0.9 * streu(i, kn * 3)
             for q in 0..<2 { let a = w + Float(q) * 1.57, d = V3(cos(a), 0, sin(a)) * s; m.viereck(o - d, o + d, o + d + V3(0, s * 1.5, 0), o - d + V3(0, s * 1.5, 0), V3(0, 1, 0), [SIMD2(0, 1), SIMD2(1, 1), SIMD2(1, 0), SIMD2(0, 0)], SIMD4(v, v, v * 0.9, 1)) }
         }
         let n = SCNNode(); if !m.p.isEmpty { n.geometry = m.geometrie(grasStoff) }; n.castsShadow = false; return n

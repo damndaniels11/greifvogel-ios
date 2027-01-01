@@ -39,7 +39,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         kamera.camera = c; szene.rootNode.addChildNode(kamera)
         let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .deferred; l.shadowMapSize = CGSize(width: 2048, height: 2048); l.shadowCascadeCount = 3; l.maximumShadowDistance = 220; l.shadowSampleCount = 8; l.shadowRadius = 2; l.shadowColor = UIColor(white: 0, alpha: 0.55); l.shadowBias = 2
         sonne.light = l; szene.rootNode.addChildNode(sonne)
-        let um = SCNNode(); um.light = SCNLight(); um.light!.type = .ambient; um.light!.color = UIColor(red: 0.62, green: 0.70, blue: 0.82, alpha: 1); um.light!.intensity = 520; um.name = "umgebung"; szene.rootNode.addChildNode(um)
+        let um = SCNNode(); um.light = SCNLight(); um.light!.type = .ambient; um.light!.color = UIColor(red: 0.74, green: 0.76, blue: 0.79, alpha: 1); um.light!.intensity = 560; um.name = "umgebung"; szene.rootNode.addChildNode(um)
         licht(abend: false)
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let w = Welt(hoehe: Lader.roh("hoehe"), land: Lader.roh("land")), r = Revier(welt: w)
@@ -51,7 +51,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
             DispatchQueue.main.async { [self] in
                 revier = r; spiel = s; vogel = v; partner = p; szene.rootNode.addChildNode(r.wurzel); szene.rootNode.addChildNode(v.knoten); szene.rootNode.addChildNode(p.knoten)
                 for _ in s.maeuse { let k = SCNNode(geometry: mg); k.isHidden = true; szene.rootNode.addChildNode(k); maeuse.append(k) }
-                stelleDemo(); let f = s.flug; kamPos = f.pos - f.richtung * 3.4 + [0, 1, 0]; kamBlick = f.pos; r.aktualisiere(f.pos, agl: s.hoeheUeberGrund); ziele = s.ziele; bereit = true; ton.start()
+                stelleDemo(); let f = s.flug; kamPos = f.pos - f.richtung * 3.4 + [0, 1, 0]; kamBlick = f.pos; r.aktualisiere(f.pos, agl: s.hoeheUeberGrund); ziele = s.ziele; pause = demo == nil; bereit = true; ton.start()
             }
         }
     }
@@ -70,6 +70,7 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
         case 1: spiel.flug.schlagKraft = 1; steuer.schlag = true
         case 2: let m = spiel.maeuse[0]; spiel.flug.pos = V3(m.x - 5, w.hoehe(m.x, m.n) + 5, -(m.n - 6)); spiel.flug.kurs = atan2(5, 6); spiel.flug.gamma = -0.5; steuer.stoss = true; steuer.y = 0.1
         case 3: spiel.flug.pos = V3(5230, w.hoehe(5230, 2850) + 22, -2850); spiel.flug.kurs = -1.4
+        case 5: let p = V3(5230, w.hoehe(5230, 2850) + 20, -2850); if let b = revier.wipfel(p, 60) { spiel.flug.pos = b + V3(0, 0.24, 0); spiel.flug.lage = .ansitz; spiel.flug.v = 0; spiel.flug.kurs = 0.9 }
         case 4: licht(abend: true); spiel.flug.pos.y += 60
         default: break
         }
@@ -77,10 +78,10 @@ final class Szene: NSObject, ObservableObject, SCNSceneRendererDelegate {
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime t: TimeInterval) {
         guard let s = spiel, bereit else { letzteZeit = t; return }
-        let dt = Float(min(0.05, max(0, t - letzteZeit))); letzteZeit = t; if pause { return }
+        let dt = pause ? 0 : Float(min(0.05, max(0, t - letzteZeit))); letzteZeit = t
         zeit += dt; s.steuer = steuer
         let halt = demo != nil && zeit > (demo == 2 ? 0.55 : 1.2)
-        if !halt { let n = max(1, Int((dt / 0.0125).rounded(.up))); for _ in 0..<n { s.schritt(dt / Float(n)) } }
+        if !halt && dt > 0 { let n = max(1, Int((dt / 0.0125).rounded(.up))); for _ in 0..<n { s.schritt(dt / Float(n)) } }
         SCNTransaction.begin(); SCNTransaction.disableActions = true
         vogel.haltung(s.flug, zeit: zeit); partner.haltung(s.partner, zeit: zeit + 3)
         for (i, m) in s.maeuse.enumerated() {
