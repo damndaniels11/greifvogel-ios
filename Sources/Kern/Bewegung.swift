@@ -118,7 +118,7 @@ struct Bewegung {
         // Kopf: ruht im Raum, gleicht Schraeglage und Nicken aus und schaut in die Kurve, zur Beute oder ruckartig umher
         blickZeit -= dt; if blickZeit <= 0 { let s1 = sitz > 0.5; blickZeit = s1 ? z.f(0.7, art.eule ? 4 : 2.4) : z.f(1.2, 4); blickSoll = s1 ? [z.f(-1.1, 1.1) * (art.eule ? 1.5 : 1), z.f(-0.25, 0.18)] : [z.f(-0.20, 0.20), z.f(-0.10, 0.03)] }
         var soll = blickSoll; if rt > 0.5 { soll = [blickSoll.x * 0.5, -0.60] }
-        if let p = ziel { let d = p - f.pos, g = winkel(atan2(d.x, -d.z) - f.kurs), e = atan2(d.y, max(0.1, (d.x * d.x + d.z * d.z).squareRoot())); if abs(g) < (art.eule ? 2.4 : 1.5) { soll = [g * frei * 0.8 + g * sitz, klemme(e, -1.1, 0.5) + 0.05] } }
+        if let p = ziel { let d = p - f.pos - V3(0, f.lage == .flug ? 0 : art.steh * 0.55, 0), g = winkel(atan2(d.x, -d.z) - f.kurs), e = atan2(d.y, max(0.1, (d.x * d.x + d.z * d.z).squareRoot())); if abs(g) < (art.eule ? 2.4 : 1.5) { soll = [g * frei * 0.8 + g * sitz, klemme(e, -1.1, 0.5) + (f.lage == .flug ? 0.05 : -0.04)] } }
         blick += (soll - blick) * k(ziel == nil ? 13 : 8)
         let grenze: Float = art.eule ? 2.35 : 1.35, gier = klemme(blick.x + q * 0.28 * frei, -grenze, grenze), heben = klemme(misch(nick * 0.10, 0, sitz) + blick.y + ruft * 0.12, -1.2, 0.5), neigung = -q * 0.38 * frei + (art.eule && sitz > 0.9 ? sin(zeit * 0.23) * 0.10 : 0)
         // Kopf im Raum ausrichten (gieren um die Senkrechte), dann in den Rumpf zurueckrechnen

@@ -57,7 +57,7 @@ final class Szene: NSObject, ObservableObject {
     }
     private func einsetzen(_ s: Spiel, _ v: Vogel, _ p: Vogel) {
         v.bewegung.bueck = v.form.bueck; v.bewegung.luftgriff = v.form.luftgriff; zupferAlt = s.zupfer; gepacktAlt = s.gepackt; jahrAnlegen(s); s.chronik = chronik; if demo == nil, let b = Szene.lies("stand_\(s.art.id)"), let z = try? JSONDecoder().decode(Spielstand.self, from: b) { s.spielstand = z }; s.letzterOrt = s.flug.pos; verlorenAlt = s.verloren.nr; gespienAlt = s.gespieen; spiel = s; vogel = v; partner = p; schar.voegel = [v, p] + tiere.voegel; artId = s.art.id; markenAlpha = [:]; steuer = Steuer(); landeZiel = nil
-        (pfahl, schauKurs, schauFrei) = schauplatz(s); drehung = 0.9; drehWeg = 0
+        (pfahl, schauKurs, schauFrei) = schauplatz(s); drehung = schauFrei ? 0.6 : 0.9; drehWeg = 0
     }
     /// Jahreszeit, in der das Revier gerade steht; gilt fuer alle Arten und bleibt gespeichert
     @Published private(set) var jahreszeit = "Frühling"
@@ -77,16 +77,18 @@ final class Szene: NSObject, ObservableObject {
     /// Ein typischer Ansitz fuer jede Art: Felsnische, Falkenkasten, Kirchturm, Baumhoehle, Waldrand oder Weidepfahl. `frei`: die Kamera kann ganz herum
     private func schauplatz(_ s: Spiel) -> (V3, Float, Bool) {
         let f = s.flug.pos, b = s.welt.bauten, id = s.art.id; func nah(_ l: [Sitz], _ x: Float, _ n: Float) -> Sitz? { l.min { hypot($0.p.x - x, $0.p.z + n) < hypot($1.p.x - x, $1.p.z + n) } }
+        // Auf einem freien Ast zeigt die Brust ins Licht, nicht in den Schatten
+        func zurSonne(_ k: Float) -> Float { let l = s.lauf.sonne, a = atan2(l.x, -l.z); return cos(k - a) < 0 ? k + .pi : k }
         switch id {
         case "uhu": if let q = nah(b?.nischen ?? [], 6420, 3550), let k = q.kurs { return (q.p, k, false) }
         case "wanderfalke": if let q = b?.kaesten.first(where: { $0.ort == .falken }), let k = q.kurs { return (q.p, k, false) }
         case "schleiereule": if let l = b?.luken.min(by: { laenge($0.aussen - f) < laenge($1.aussen - f) }) { return (l.aussen, atan2(l.hinaus.x, -l.hinaus.z), false) }
         case "steinkauz", "waldkauz", "raufusskauz", "sperlingskauz", "habichtskauz": if let h = s.natur.hoehlen.filter({ $0.passt(id) }).min(by: { laenge($0.p - f) < laenge($1.p - f) }) { return (h.p, h.kurs, false) }
-        case "fischadler": let l = revier.sitze(V3(f.x, s.welt.hoehe(f.x, -f.z) + 8, f.z), 420, kg: 1.5).filter { $0.ort == .ast }; if let q = l.min(by: { laenge($0.p - f) + 60 * revier.laub($0.p) < laenge($1.p - f) + 60 * revier.laub($1.p) }) { return (q.p, q.kurs ?? 0.6, true) }
-        case "habicht", "sperber", "waldohreule", "wespenbussard", "merlin": let l = revier.sitze(V3(5900, s.welt.hoehe(5900, 2500) + 9, -2500), 70, kg: s.art.masse).filter { $0.ort == .ast }; if let q = l.min(by: { revier.laub($0.p) < revier.laub($1.p) }) { return (q.p, q.kurs ?? 0.6, true) }
+        case "fischadler": let l = revier.sitze(V3(f.x, s.welt.hoehe(f.x, -f.z) + 8, f.z), 420, kg: 1.5).filter { $0.ort == .ast }; if let q = l.min(by: { laenge($0.p - f) + 60 * revier.laub($0.p) < laenge($1.p - f) + 60 * revier.laub($1.p) }) { return (q.p, zurSonne(q.kurs ?? 2.5), true) }
+        case "habicht", "sperber", "waldohreule", "wespenbussard", "merlin": let l = revier.sitze(V3(5900, s.welt.hoehe(5900, 2500) + 9, -2500), 70, kg: s.art.masse).filter { $0.ort == .ast }; if let q = l.min(by: { revier.laub($0.p) < revier.laub($1.p) }) { return (q.p, zurSonne(q.kurs ?? 2.5), true) }
         default: break
         }
-        return (revier.linien.sitze(f, 240).first { $0.y - s.welt.hoehe($0.x, -$0.z) < 2 } ?? V3(f.x, s.welt.hoehe(f.x, -f.z), f.z), 0.6, true)
+        return (revier.linien.sitze(f, 240).first { $0.y - s.welt.hoehe($0.x, -$0.z) < 2 } ?? V3(f.x, s.welt.hoehe(f.x, -f.z), f.z), 2.5, true)
     }
     /// Auf dem Startbild dreht man sich mit dem Finger um den Vogel
     func drehe(_ weg: CGFloat) { let w = Float(weg); drehung -= (w - drehWeg) * 0.008; drehWeg = w; drehRuhe = 0 }
@@ -292,7 +294,10 @@ final class Szene: NSObject, ObservableObject {
     private func kameraFuehren(_ dt: Float, _ s: Spiel, _ f: Flug) {
         let w = s.welt, gr = gross, vor = V3(sin(f.kurs), 0, -cos(f.kurs)), k = 1 - exp(-dt * 6)
         if vorschau {
-            drehRuhe += dt; if drehRuhe > 2.5 { drehung += dt * 0.16 * weich(2.5, 4, drehRuhe) }; let a: Float = schauFrei ? drehung : .pi - schauKurs + 0.95 * sin(drehung - 0.5), g = s.art.steh * 2.2 + 0.10, d = g * 2.5; kamPos = f.pos + V3(sin(a) * d, g * 0.25, cos(a) * d); let rechts = norm(V3(cos(a), 0, -sin(a))); kamBlick = f.pos + V3(0, g * 0.06, 0) - rechts * g * 0.62; kamFov = 36
+            drehRuhe += dt
+            // Ohne Finger kehrt die Kamera nach vorn zurueck und pendelt langsam um das Gesicht, statt den Vogel auch von hinten zu zeigen
+            if schauFrei, drehRuhe > 4 { let u: Float = drehung - 2 * .pi * (drehung / (2 * .pi)).rounded(), soll: Float = 0.75 * sin(zeit * 0.17 + 0.9), zug: Float = min(1, dt * 0.7) * weich(4, 6, drehRuhe); drehung = u + (soll - u) * zug } else if !schauFrei, drehRuhe > 2.5 { drehung += dt * 0.16 * weich(2.5, 4, drehRuhe) }
+            let a: Float = .pi - schauKurs + (schauFrei ? drehung : 0.95 * sin(drehung - 0.5)), g = s.art.steh * 2.2 + 0.10, d = g * 2.5; kamPos = f.pos + V3(sin(a) * d, g * 0.25, cos(a) * d); let rechts = norm(V3(cos(a), 0, -sin(a))); kamBlick = f.pos + V3(0, g * 0.06, 0) - rechts * g * 0.62; kamFov = 36
             blicke(kamPos, kamBlick, V3(0, 1, 0), 36); letztePos = s.flug.pos; return
         }
         var ziel: V3, blick: V3, fov: Float; let beute = s.fokus.map { s.natur.tiere[$0].ort }

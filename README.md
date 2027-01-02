@@ -20,7 +20,7 @@ IPA bauen: Actions → „Unsignierte IPA bauen“ → Run workflow.
 - Gebäude ohne Angaben im Freiland gelten als Hütten, Scheunen und Hallen
 
 ### Tonaufnahmen
-Rufe und Gesänge sind echte Aufnahmen aus dem Tierstimmenarchiv des Museums für Naturkunde Berlin und von xeno-canto (über Wikimedia Commons), geschnitten und entrauscht. Urheber und Lizenzen je Art stehen in [`Resources/rufe_quellen.txt`](Resources/rufe_quellen.txt) und im Spiel unter Einstellungen. Ein Teil steht unter CC BY-NC-SA und darf deshalb nicht kommerziell genutzt werden.
+Rufe und Gesänge sind echte Aufnahmen aus dem Tierstimmenarchiv des Museums für Naturkunde Berlin und von xeno-canto (über Wikimedia Commons), geschnitten und entrauscht. Für Merlin, Korn- und Wiesenweihe gab es keine nutzbare freie Aufnahme; ihre Rufe sind aus einzelnen echten Lauten naher Verwandter zusammengesetzt und in Tonhöhe und Tempo angepasst. Urheber und Lizenzen je Art stehen in [`Resources/rufe_quellen.txt`](Resources/rufe_quellen.txt) und im Spiel unter Einstellungen. Ein Teil steht unter CC BY-NC-SA und darf deshalb nicht kommerziell genutzt werden.
 
 ### Tiermodelle
 Alle Modelle wurden vereinfacht, auf echte Größe gebracht und mit eigenen Bewegungen versehen.
