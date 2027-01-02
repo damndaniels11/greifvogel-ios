@@ -43,35 +43,42 @@ final class Ton {
     func start() {
         try? AVAudioSession.sharedInstance().setCategory(.ambient); try? AVAudioSession.sharedInstance().setActive(true)
         let rate = maschine.outputNode.outputFormat(forBus: 0).sampleRate; guard rate > 0, let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { return }
-        Rufe.da.lade(rate); var a: Float = 0, b: Float = 0, saat: UInt32 = 1, l: Float = 0, w0: Float = 0, w1: Float = 0, w2: Float = 0, wz: Float = 0, r1: Float = 0, r2: Float = 0, r3: Float = 0, ro = SIMD2<Float>(0, 0), di = SIMD2<Float>(0, 0), dp: Float = 0, dv: Float = 0, ra: Float = 0, h1: Float = 0, h2: Float = 0, tr: Float = 0, tf: Float = 2000, tp: Float = 0; let dt = 1 / Float(rate)
+        Rufe.da.lade(rate); let dt = 1 / Float(rate)
         let q = AVAudioSourceNode(format: fmt) { [weak self] _, _, n, liste in
-            guard let s = self else { return noErr }; let p = UnsafeMutableAudioBufferListPointer(liste), links = p[0].mData!.assumingMemoryBound(to: Float.self), rechts = p[p.count > 1 ? 1 : 0].mData!.assumingMemoryBound(to: Float.self)
-            if s.riegel.try() { for w in s.warte { if let k = s.spuren.firstIndex(where: { !$0.an }) { s.spuren[k] = w } }; s.warte.removeAll(keepingCapacity: true); s.riegel.unlock() }
-            for i in 0..<Int(n) {
-                saat = saat &* 1664525 &+ 1013904223; let r = Float(Int32(bitPattern: saat)) / 2147483648
-                a += (r - a) * s.hell; b += (a - b) * s.hell; let wisch = s.schlag * max(0, sin(s.phase * 6.2832)) * s.leise; l += (s.laut * (1 + wisch * 2.2) - l) * 0.002
-                var x = b * l, y = b * l
-                for k in 0..<16 where s.spuren[k].an { if s.still, s.spuren[k].eigen { s.spuren[k].blende -= dt * 7; if s.spuren[k].blende <= 0 { s.spuren[k].an = false; continue } }; let v = s.spuren[k].naechste(dt, r) * s.spuren[k].blende; x += v.x * s.spuren[k].l; y += v.y * s.spuren[k].r }
-                // Wespen: mehrere leicht verstimmte Fluegelschlaege um 200 Hz
-                s.summIst += (s.summ - s.summIst) * 0.0004
-                if s.summIst > 0.0005 { wz += dt; w0 += 196 * dt; w1 += (227 + 9 * sin(wz * 5)) * dt; w2 += (243 + 14 * sin(wz * 3.1)) * dt; if w0 > 1 { w0 -= 1 }; if w1 > 1 { w1 -= 1 }; if w2 > 1 { w2 -= 1 }; let q = ((w0 - 0.5) * (0.6 + 0.4 * sin(wz * 7)) + (w1 - 0.5) * (0.6 + 0.4 * sin(wz * 4.3 + 1)) + (w2 - 0.5) * (0.5 + 0.5 * sin(wz * 2.7 + 2))) * s.summIst; x += q * (1 - max(0, s.summSeite) * 0.6); y += q * (1 + min(0, s.summSeite) * 0.6) }
-                // Autos rauschen vorbei, Trecker tuckern: Zuendungen um 42 Hz, jede ein kurzer, gedaempfter Schlag
-                ro += (s.rollen - ro) * 0.0003; di += (s.diesel - di) * 0.0003
-                if ro.x > 0.0008 || di.x > 0.0008 {
-                    r1 += (r - r1) * 0.11; r2 += (r1 - r2) * 0.07; r3 += (r2 - r3) * 0.006; let w = (r2 - r3) * ro.x * 1.5; dp += 42 * dt; if dp > 1 { dp -= 1; dv = 1 + 0.35 * r }; dv *= 1 - 95 * dt
-                    let m = (dv * sin(dp * 11) * 0.34 + r2 * dv * 1.4) * di.x; x += w * (1 - 0.6 * max(0, ro.y)) + m * (1 - 0.6 * max(0, di.y)); y += w * (1 - 0.6 * max(0, -ro.y)) + m * (1 - 0.6 * max(0, -di.y))
-                }
-                // Regen: helles Rauschen und einzelne Tropfen
-                ra += (s.regen - ra) * 0.00008
-                if ra > 0.002 {
-                    h1 += (r - h1) * 0.22; h2 += ((r - h1) - h2) * 0.45; if abs(r) > 0.9978 { tr = 1; tf = 1500 + 2900 * abs(a * 3).truncatingRemainder(dividingBy: 1) }; tr *= 1 - 210 * dt; tp += tf * dt; if tp > 1 { tp -= 1 }
-                    let w = h2 * ra * 0.050 + sin(tp * 6.2832) * tr * ra * 0.022; x += w; y += w * 0.94 + h1 * ra * 0.004
-                }
-                links[i] = tanh(x); rechts[i] = tanh(y)
-            }
-            return noErr
+            guard let s = self else { return noErr }; let p = UnsafeMutableAudioBufferListPointer(liste), links = p[0].mData!.assumingMemoryBound(to: Float.self), rechts = p[p.count > 1 ? 1 : 0].mData!.assumingMemoryBound(to: Float.self); s.fuelle(links, rechts, Int(n), dt); return noErr
         }
         maschine.attach(q); maschine.connect(q, to: maschine.mainMixerNode, format: fmt); try? maschine.start()
+    }
+    /// Was die Klangerzeugung von einem Abschnitt zum naechsten behaelt
+    private struct Zustand { var a: Float = 0, b: Float = 0, saat: UInt32 = 1, l: Float = 0, w0: Float = 0, w1: Float = 0, w2: Float = 0, wz: Float = 0, r1: Float = 0, r2: Float = 0, r3: Float = 0, ro = SIMD2<Float>(0, 0), di = SIMD2<Float>(0, 0), dp: Float = 0, dv: Float = 0, ra: Float = 0, h1: Float = 0, h2: Float = 0, tr: Float = 0, tf: Float = 2000, tp: Float = 0 }
+    private var z = Zustand()
+    /// Rechnet die naechsten `n` Abtastwerte fuer beide Ohren. Laeuft auf dem Tonfaden
+    private func fuelle(_ links: UnsafeMutablePointer<Float>, _ rechts: UnsafeMutablePointer<Float>, _ n: Int, _ dt: Float) {
+        var a = z.a, b = z.b, saat = z.saat, l = z.l, w0 = z.w0, w1 = z.w1, w2 = z.w2, wz = z.wz, r1 = z.r1, r2 = z.r2, r3 = z.r3, ro = z.ro, di = z.di, dp = z.dp, dv = z.dv, ra = z.ra, h1 = z.h1, h2 = z.h2, tr = z.tr, tf = z.tf, tp = z.tp
+        if riegel.try() { for w in warte { if let k = spuren.firstIndex(where: { !$0.an }) { spuren[k] = w } }; warte.removeAll(keepingCapacity: true); riegel.unlock() }
+        for i in 0..<n {
+            saat = saat &* 1664525 &+ 1013904223; let r = Float(Int32(bitPattern: saat)) / 2147483648
+            a += (r - a) * hell; b += (a - b) * hell; let wisch = schlag * max(0, sin(phase * 6.2832)) * leise; l += (laut * (1 + wisch * 2.2) - l) * 0.002
+            var x = b * l, y = b * l
+            for k in 0..<16 where spuren[k].an { if still, spuren[k].eigen { spuren[k].blende -= dt * 7; if spuren[k].blende <= 0 { spuren[k].an = false; continue } }; let v = spuren[k].naechste(dt, r) * spuren[k].blende; x += v.x * spuren[k].l; y += v.y * spuren[k].r }
+            // Wespen: mehrere leicht verstimmte Fluegelschlaege um 200 Hz
+            summIst += (summ - summIst) * 0.0004
+            if summIst > 0.0005 { wz += dt; w0 += 196 * dt; w1 += (227 + 9 * sin(wz * 5)) * dt; w2 += (243 + 14 * sin(wz * 3.1)) * dt; if w0 > 1 { w0 -= 1 }; if w1 > 1 { w1 -= 1 }; if w2 > 1 { w2 -= 1 }; let q = ((w0 - 0.5) * (0.6 + 0.4 * sin(wz * 7)) + (w1 - 0.5) * (0.6 + 0.4 * sin(wz * 4.3 + 1)) + (w2 - 0.5) * (0.5 + 0.5 * sin(wz * 2.7 + 2))) * summIst; x += q * (1 - max(0, summSeite) * 0.6); y += q * (1 + min(0, summSeite) * 0.6) }
+            // Autos rauschen vorbei, Trecker tuckern: Zuendungen um 42 Hz, jede ein kurzer, gedaempfter Schlag
+            ro += (rollen - ro) * 0.0003; di += (diesel - di) * 0.0003
+            if ro.x > 0.0008 || di.x > 0.0008 {
+                r1 += (r - r1) * 0.11; r2 += (r1 - r2) * 0.07; r3 += (r2 - r3) * 0.006; let w = (r2 - r3) * ro.x * 1.5; dp += 42 * dt; if dp > 1 { dp -= 1; dv = 1 + 0.35 * r }; dv *= 1 - 95 * dt
+                let m = (dv * sin(dp * 11) * 0.34 + r2 * dv * 1.4) * di.x; x += w * (1 - 0.6 * max(0, ro.y)) + m * (1 - 0.6 * max(0, di.y)); y += w * (1 - 0.6 * max(0, -ro.y)) + m * (1 - 0.6 * max(0, -di.y))
+            }
+            // Regen: helles Rauschen und einzelne Tropfen
+            ra += (regen - ra) * 0.00008
+            if ra > 0.002 {
+                h1 += (r - h1) * 0.22; h2 += ((r - h1) - h2) * 0.45; if abs(r) > 0.9978 { tr = 1; tf = 1500 + 2900 * abs(a * 3).truncatingRemainder(dividingBy: 1) }; tr *= 1 - 210 * dt; tp += tf * dt; if tp > 1 { tp -= 1 }
+                let w = h2 * ra * 0.050 + sin(tp * 6.2832) * tr * ra * 0.022; x += w; y += w * 0.94 + h1 * ra * 0.004
+            }
+            links[i] = tanh(x); rechts[i] = tanh(y)
+        }
+        z.a = a; z.b = b; z.saat = saat; z.l = l; z.w0 = w0; z.w1 = w1; z.w2 = w2; z.wz = wz; z.r1 = r1; z.r2 = r2; z.r3 = r3; z.ro = ro; z.di = di; z.dp = dp; z.dv = dv; z.ra = ra; z.h1 = h1; z.h2 = h2; z.tr = tr; z.tf = tf; z.tp = tp
     }
     func mische(_ f: Flug, _ a: Art) { let v = min(1, f.v / 36), sturz = weich(30, 80, f.v); laut = f.lage == .flug ? 0.22 + v * v * 2.2 + sturz * 3 : 0.11; laut += boe * 0.55; hell = 0.03 + v * 0.18 + sturz * 0.2 + boe * 0.05; schlag = f.schlagKraft; phase = f.schlagPhase; leise = a.eule ? 0.06 : 1 }
     /// Laesst eine Stimme an einem Ort erklingen; gehoert wird vom Vogel mit Kurs `kurs`. Die Aufnahme hat Vorrang, nur wo es keine gibt, wird der Ruf nachgebildet
