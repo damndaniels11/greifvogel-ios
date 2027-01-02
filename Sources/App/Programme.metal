@@ -294,9 +294,14 @@ vertex FernAus vs_fernbaum(uint vid [[vertex_id]], uint iid [[instance_id]], con
     if (oben) { float ra = m.x * 0.53; o = mitte + re * (q.x * ra) + ho * (q.y * ra); } else { float2 S = float2(m.x / baumMass[art].x, m.y / baumMass[art].y) * max(baumMass[art].x, baumMass[art].y) * 0.51; o = fuss + re * (q.x * S.x * (z2 > 0.5 ? 1.0 : -1.0)) + ho * (m.y * 0.5 + q.y * S.y); ao = mix(mix(0.42, 0.10, dicht), 1.0, weich(-0.9 + 0.35 * dicht, 0.60, q.y)); }
     a.uv = float2(u, (reihe + 0.997 - 0.994 * (q.y * 0.5 + 0.5)) / 3.0); float3 n = normalize(re * (q.x * 0.85) + float3(0.0, 1.0, 0.0) * (q.y * 0.45 + 0.55) + v * 0.55); float l = dot(n, r.licht.xyz), durch = pow(max(dot(normalize(o), r.licht.xyz), 0.0), 3.0) * 0.30;
     float3 ll = r.lichtFarbe.rgb * (max(l * 0.80 + 0.20, 0.0) * mix(0.55, 1.0, ao) + durch) + umlicht(r, n) * ao; float3 jt = jahreston(r, art, z); a.bluete = float4(bluetenfarbe(art, z) * ll, blueht(r, art, z, t.s)); a.licht = baumton(t.f, art, z) * ll; a.ton = jt; a.laub = float4(belaubt(r, art, z, t.s), ll);
+    if (a.laub.x < 0.02) { a.laub.x = -weich(140.0, 700.0, d) * (0.45 + 0.55 * dicht); }    // ganz kahl: je weiter weg und je dichter der Bestand, desto geschlossener wirkt das Astwerk
     if (r.wetter.x > 0.01 && a.laub.x > 0.5) { a.bluete = float4(schneefarbe * ll, r.wetter.x * 0.72 * weich(-0.9, 0.5, q.y)); } a.nebel = dunstwert(r, o); a.pos = r.sicht * float4(o, 1.0); return a;
 }
 fragment float4 fs_fernbaum(FernAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], texture2d<float> tBaum [[texture(0)]], texture2d<float> tKahl [[texture(1)]]) {
+    if (e.laub.x < 0.01) {    // Winter: nur das Astwerk, ein einziger Griff in die Textur
+        float2 k = tKahl.sample(klemm, e.uv).rg; float a = clamp(k.y * (1.55 - 1.45 * e.laub.x), 0.0, 1.0); if (e.blende < 0.999) { a *= step(raster(e.pos.xy), e.blende); } if (a < 0.06) { discard_fragment(); }
+        float3 h = mix(float3(0.205, 0.172, 0.148) * k.x, schneefarbe, r.wetter.x * 0.50 * weich(0.42, 0.80, k.x)) * e.laub.yzw; return ausgabe(r, h * e.nebel.w + e.nebel.rgb, a, e.pos.xy);
+    }
     float4 t = tBaum.sample(klemm, e.uv); float a = kante(t.a, 0.40); float3 c = t.rgb * e.licht * mix(float3(1.0), e.ton, weich(1.02, 1.18, t.g / max(t.r, 0.004)));
     if (e.bluete.w > 0.01) { float2 u = e.uv * float2(900.0, 280.0); c = mix(c, e.bluete.rgb * (0.50 + 6.0 * t.g), e.bluete.w * 0.92 * weich(0.34, 0.52, rausch(u) * 0.6 + rausch(u * 2.7) * 0.4)); }
     // Kahle Kronen: das Astwerk ohne Laub; im Herbst lichtet sich die Krone in Bueschen
@@ -331,6 +336,7 @@ vertex LaubAus vs_laub(uint vid [[vertex_id]], uint iid [[instance_id]], constan
     if (a.sicht < 0.03) { a.pos = float4(9.0, 9.0, 9.0, 1.0); a.licht = float3(0.0); a.nebel = float4(0.0); return a; }
     // Jahreszeit: jede Karte mit Blaettern faellt, faerbt oder blueht fuer sich
     uint art = uint(i.vor.x + 0.5); float z = i.vor.y, bz = fract(float(b0) * 0.61803 * 0.25 + z * 7.0); bool kahl = bz > belaubt(r, art, z, i.ort.w);
+    if (kahl && fract(bz * 9.7) < 0.15 + 0.35 * weich(14.0, 60.0, dm)) { a.pos = float4(9.0, 9.0, 9.0, 1.0); a.licht = float3(0.0); a.nebel = float4(0.0); return a; }    // kahle Zweige: weiter weg reichen weniger Karten
     float3 jt = jahreston(r, art, fract(z + 0.12 * bz));
     float sch = schattenecke(r, tSchatten, rel, n), nl = dot(n, l), gegen = max(dot(v, l), 0.0); gegen *= gegen;
     if (!kahl && fract(bz * 3.1) < r.wetter.x * 0.85 * weich(0.05, 0.55, n.y)) { a.kahl = 3.0; a.licht = schneefarbe * (r.lichtFarbe.rgb * sch * (0.30 + 0.65 * max(nl, 0.0)) + umlicht(r, n)); a.nebel = dunstwert(r, rel); return a; }
