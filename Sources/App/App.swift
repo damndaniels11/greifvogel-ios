@@ -140,12 +140,19 @@ struct Stick: View {
     }
 }
 struct Balken: View { let bild: String, wert: Float, farbe: Color; var body: some View { HStack(spacing: 7) { Image(systemName: bild).frame(width: 18); ZStack(alignment: .leading) { Capsule().fill(.white.opacity(0.22)); Capsule().fill(farbe).frame(width: 120 * CGFloat(max(0.02, wert))) }.frame(width: 120, height: 7) } } }
+/// Meldet, wo ein Element gerade auf dem Bildschirm liegt
+struct Lagen: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { _, neu in neu } }
+}
+struct Lagemelder: View { let id: String; var body: some View { GeometryReader { g in Color.clear.preference(key: Lagen.self, value: [id: g.frame(in: .global)]) } } }
 struct Anzeige: View {
     @ObservedObject var s: Szene; @Binding var pause: Bool
     private var a: Art { Art.mit(s.artId) }
     @ObservedObject private var e = Einstellungen.da
     /// Grosse Karte offen; die Marken werden beim Oeffnen einmal geholt
     @State private var marken: [Kartenmarke]? = nil
+    @State private var ausweichen: CGFloat = 0
     var body: some View {
         GeometryReader { g in inhalt(s.stand).frame(width: g.size.width, height: g.size.height).environment(\.flaeche, g.size).environment(\.imSitzen, sitzt) }
             .overlay { if let k = marken { Grosskarte(stand: s.stand, marken: k) { marken = nil; s.pause = false } } }
@@ -163,16 +170,22 @@ struct Anzeige: View {
             Color.white.opacity(0.001).onTapGesture(coordinateSpace: .global) { s.tippe($0) }
                 .simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onChanged { d in if e.w.umschauen || sitzt { s.umschauen(d.translation, e.w.schau) } }.onEnded { _ in s.umschauenEnde() }).allowsHitTesting(!e.bearbeiten)
             Stick { lenke($0) }
-            anzeigen(h).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 3)
+            anzeigen(h).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 3).onPreferenceChange(Lagen.self) { l in weicheAus(l) }
             if !h.meldung.isEmpty { VStack { Text(h.meldung).font(.headline).multilineTextAlignment(.center).frame(maxWidth: 480).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.vertical, 9).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18)); Spacer() }.padding(.top, 62).foregroundStyle(.white).allowsHitTesting(false) }
             if sitzt { sitzKnoepfe(h) } else { flugKnoepfe(h) }
         }
     }
+    /// Liegt die Uhr ueber der Aufgabenliste, rutscht die Liste darunter, egal wohin beide geschoben wurden
+    private func weicheAus(_ l: [String: CGRect]) {
+        guard !e.bearbeiten, let u = l["uhr"], let z = l["ziele"] else { return }
+        let frei = z.offsetBy(dx: 0, dy: -ausweichen), neu: CGFloat = u.insetBy(dx: -4, dy: -3).intersects(frei) ? max(0, u.maxY + 6 - frei.minY) : 0
+        if abs(neu - ausweichen) > 0.5 { ausweichen = neu }
+    }
     @ViewBuilder private func anzeigen(_ h: Stand) -> some View {
         if e.w.werte || e.bearbeiten { werte(h).allowsHitTesting(e.bearbeiten).anzeige("werte", .topLeading, 44, 22) }
         if e.w.karte || e.bearbeiten { Karte(ort: h.ort, kurs: h.kurs, partner: h.partnerOrt, horst: h.horstOrt, brut: h.brutOrte).contentShape(Circle()).onTapGesture { if !e.bearbeiten { s.steuer = Steuer(); s.pause = true; marken = s.kartenmarken() } }.anzeige("karte", .topLeading, 44, 158) }
-        uhr(h).allowsHitTesting(e.bearbeiten).anzeige("uhr", .topTrailing, -102, 26)
-        if e.w.ziele || e.bearbeiten { ziele(h).allowsHitTesting(e.bearbeiten).anzeige("ziele", .topTrailing, -44, 74) }
+        uhr(h).background(Lagemelder(id: "uhr")).allowsHitTesting(e.bearbeiten).anzeige("uhr", .topTrailing, -102, 26)
+        if e.w.ziele || e.bearbeiten { ziele(h).background(Lagemelder(id: "ziele")).allowsHitTesting(e.bearbeiten).anzeige("ziele", .topTrailing, -44, 74).offset(y: e.bearbeiten ? 0 : ausweichen) }
         if e.w.fps || e.bearbeiten { Text("\(h.bildrate) fps").font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(h.bildrate * 10 >= s.bilderZiel * 9 ? .green : .orange).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.45), in: Capsule()).allowsHitTesting(e.bearbeiten).anzeige("fps", .top, 0, 14) }
         if let t = h.fokusText ?? (e.bearbeiten ? "Feldmaus · 42 m" : nil) { HStack(spacing: 7) { Image(systemName: "scope").foregroundStyle(.yellow); Text(t).monospacedDigit() }.font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.45), in: Capsule()).allowsHitTesting(e.bearbeiten).anzeige("fokus", .bottomTrailing, -44, -(22 + 156 * e.knopfmass(sitzt) + 28)) }
         VStack { HStack { Spacer(); Button { pause = true; s.pause = true } label: { Image(systemName: "pause.fill").padding(12).background(.black.opacity(0.35), in: Circle()) }.disabled(e.bearbeiten) }; Spacer() }.padding(.horizontal, 44).padding(.vertical, 22)

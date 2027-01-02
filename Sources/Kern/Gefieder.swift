@@ -114,9 +114,9 @@ struct Gefieder {
                 let nr = simd_normalize(n + si * q.roll); rahmen.append(Rahmen(a: a, b: b, sa: si, sb: si, na: nr, nb: nr, d: d, bieg: 0)); continue
             }
             let S = q.seite > 0 ? R : L, s = q.seite, kn = S.kn, f = S.f, H = S.h
-            let pa = kn[0] * q.w.x + kn[1] * q.w.y + kn[2] * q.w.z + kn[3] * q.w.w + SIMD2(q.uf * (1 - f), q.of)
+            let pa = kn[0] * q.w.x + kn[1] * q.w.y + kn[2] * q.w.z + kn[3] * q.w.w + SIMD2(q.uf * (1 - f), q.of * (q.art > 0.5 ? 1 - 0.95 * f : 1))
             var d2 = SIMD2<Float>(0, 1), pb = pa
-            if q.art > 0.5 { pb = kn[0] * q.w2.x + kn[1] * q.w2.y + kn[2] * q.w2.z + kn[3] * q.w2.w + SIMD2(0, q.of2); let e = pb - pa; d2 = e / max(1e-5, simd_length(e)) }
+            if q.art > 0.5 { pb = kn[0] * q.w2.x + kn[1] * q.w2.y + kn[2] * q.w2.z + kn[3] * q.w2.w + SIMD2(0, q.of2 * (1 - 0.95 * f)); let e = pb - pa; d2 = e / max(1e-5, simd_length(e)) }
             else { let t = q.th0 + (q.th1 - q.th0) * f + H.pfeil * (1 - 0.35 * f); d2 = [cos(t), sin(t)]; pb = pa + d2 * (q.len * (1 + (q.lenF - 1) * f)) }
             let (u, w, n) = achsen(H.flap * q.fl, H.inc * q.fl, s), wr = kn[2]
             func raum(_ p: SIMD2<Float>, _ z: Float, _ k: Float) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {
@@ -170,19 +170,25 @@ struct Gefieder {
     }
     /// Wie viel breiter und hoeher der Rumpf mit aufgeplustertem Gefieder wird
     static let bausch = SIMD2<Float>(0.19, 0.15)
+    /// Anteil des Halses an der Kopfdrehung: Eulen drehen den Schaedel unter dem Gefieder, der Hals nickt nur mit
+    func halsanteil(_ q: simd_quatf) -> simd_quatf {
+        let eins = simd_quatf(angle: 0, axis: [0, 1, 0]); if !m.eule { return simd_slerp(eins, q, 0.45) }
+        let hoch = q.act(SIMD3<Float>(0, 1, 0)), w: Float = atan2(hoch.z, hoch.y), nick = simd_quatf(angle: w, axis: [1, 0, 0]), dreh = nick.inverse * q
+        return simd_quatf(angle: w * 0.34, axis: [1, 0, 0]) * simd_slerp(eins, dreh, 0.30)
+    }
     /// Lage aller Gelenke als Matrizen im Modellraum
     func knochen(_ h: Haltung) -> [simd_float4x4] {
         let o = gelenkpunkte(); var r = [simd_float4x4](repeating: matrix_identity_float4x4, count: Gefieder.gelenke)
         func um(_ p: SIMD3<Float>, _ q: simd_quatf, _ gr: Float = 1) -> simd_float4x4 { var t = simd_float4x4(q); if gr != 1 { t.columns.0 *= gr; t.columns.1 *= gr; t.columns.2 *= gr }; let v = p - q.act(p) * gr; t.columns.3 = [v.x, v.y, v.z, 1]; return t }
         func kq(_ a: Float) -> simd_quatf { simd_quatf(angle: -h.kopf.x * a, axis: [0, 1, 0]) * simd_quatf(angle: h.kopf.y * a, axis: [1, 0, 0]) * simd_quatf(angle: -h.kopf.z * a, axis: [0, 0, 1]) }
         r[0].columns.0.x = 1 + Gefieder.bausch.x * h.plus; r[0].columns.1.y = 1 + Gefieder.bausch.y * h.plus; let gross = 1 + 0.07 * h.plus
-        if let q = h.kopfQ { let a = simd_slerp(simd_quatf(angle: 0, axis: [0, 1, 0]), q, 0.45) * simd_quatf(angle: h.hals, axis: [1, 0, 0]); r[1] = um(o[1], a, gross); r[2] = r[1] * um(o[2], a.inverse * q) } else { r[1] = um(o[1], kq(0.45), gross); r[2] = r[1] * um(o[2], kq(0.55)) }
+        if let q = h.kopfQ { let a = halsanteil(q) * simd_quatf(angle: h.hals, axis: [1, 0, 0]); r[1] = um(o[1], a, gross); r[2] = r[1] * um(o[2], a.inverse * q) } else { r[1] = um(o[1], kq(0.45), gross); r[2] = r[1] * um(o[2], kq(0.55)) }
         for i in 0..<2 { r[25 + i] = r[2] * um(o[25 + i], simd_quatf(angle: (1 - h.ohr) * 1.18, axis: [1, 0, 0]) * simd_quatf(angle: (1 - h.ohr) * (i == 0 ? 0.25 : -0.25), axis: [0, 0, 1])) }
         for i in 0..<2 {
             let b = 3 + i * 11, s: Float = i == 0 ? 1 : -1, tr = h.tritt[i], p = gebeugt(h.bein[i], h.knicks + tr.y, h.neigung, tr.x, h.kipp), x = SIMD3<Float>(1, 0, 0), seit = simd_quatf(angle: klemme(tr.z / max(0.01, m.schenkel + m.lauf), -0.5, 0.5), axis: [0, 0, 1])
             r[b] = um(o[b], seit * simd_quatf(angle: -p.x, axis: x), 1 - 0.34 * h.einzug - 0.46 * weich(0.6, 1, h.einzug)); r[b].columns.3 += SIMD4(-s * 0.08, m.eule ? -0.06 : 0.06, -0.42, 0) * (h.einzug * m.rumpf); r[b + 1] = r[b] * um(o[b + 1], simd_quatf(angle: -p.y, axis: x)); r[b + 2] = r[b + 1] * um(o[b + 2], simd_quatf(angle: -p.z, axis: x))
             // Hosen: im Sitzen dicker, ohne Lauf und Fuss mitzuvergroessern
-            if h.plus > 0.01 { var g = matrix_identity_float4x4; let k = 1 + 0.24 * h.plus; g.columns.0.x = k; g.columns.2.z = k; g.columns.3 = [o[b].x * (1 - k), 0, o[b].z * (1 - k), 1]; r[b] = r[b] * g }
+            if h.plus > 0.01 { var g = matrix_identity_float4x4; let k = 1 + 0.08 * h.plus; g.columns.0.x = k; g.columns.2.z = k; g.columns.3 = [o[b].x * (1 - k), 0, o[b].z * (1 - k), 1]; r[b] = r[b] * g }
             for z in 0..<4 { let d = zehe(z, s), ax = simd_normalize(simd_cross(d, [0, -1, 0])); r[b + 3 + z * 2] = r[b + 2] * um(o[b + 3 + z * 2], simd_quatf(angle: p.w * 0.95 - 0.10, axis: ax)); r[b + 4 + z * 2] = r[b + 3 + z * 2] * um(o[b + 4 + z * 2], simd_quatf(angle: p.w * 1.15, axis: ax)) }
         }
         return r

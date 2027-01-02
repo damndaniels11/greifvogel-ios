@@ -105,6 +105,10 @@ static float3 relief(float3 rel, float3 n, float h, float stark) {
     float3 dx = dfdx(rel), dy = dfdy(rel), a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a); float3 g = (a * dfdx(h) + b * dfdy(h)) * sign(det);
     return normalize(abs(det) * n - g * stark);
 }
+/// Wie relief, aber sanft begrenzt: im Gefieder kippt so kein einzelner Bildpunkt ins Licht
+static float3 reliefSanft(float3 rel, float3 n, float h, float stark) {
+    float3 dx = dfdx(rel), dy = dfdy(rel), a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a); float3 g = (a * dfdx(h) + b * dfdy(h)) * sign(det) * stark / max(abs(det), 1e-12); float l = length(g); return normalize(n - g * (min(l, 0.9) / (1.0 + 2.2 * l) / max(l, 1e-6)));
+}
 
 // MARK: Gelaende
 struct Kachel { float2 ort; float schritt, nah, fern, a, b, c; };
@@ -414,7 +418,11 @@ struct VogelAus { float4 pos [[position]]; float3 rel; float3 n; float2 uv; floa
 vertex VogelAus vs_vogel(uint vid [[vertex_id]], constant Rahmen& r [[buffer(0)]], const device float3* p [[buffer(1)]], const device float3* n [[buffer(2)]], const device float2* uv [[buffer(3)]], const device float4* f [[buffer(4)]], constant float4x4& m [[buffer(5)]], constant float4& wind [[buffer(6)]]) {
     // Fahrtwind und Boeen: Schwingenspitzen zittern, das Kleingefieder legt sich in Wellen. wind: Staerke, Spannweite, Nummer
     VogelAus a; float3 o = p[vid], nn = n[vid]; float2 u = uv[vid]; if (f[vid].w < 0.5) {
-        float t = r.kamera.w; if (u.y < 0.392) { float k = u.y < 0.2445 ? u.y / 0.2445 : u.x < 0.345 ? (u.y - 0.2455) / 0.146 : 0.25, s = floor(u.x * 60.0); o += nn * (k * k * wind.x * wind.y * 0.0042 * (sin(t * 71.0 + s * 2.1 + wind.z) + 0.6 * sin(t * 113.0 + s * 3.7 + k * 4.0))); }
+        float t = r.kamera.w; if (u.y < 0.392) {
+            // Ober- und Unterseite einer Feder sind zwei Blaetter: beide muessen sich gleich bewegen, sonst taucht die helle Unterseite oben auf
+            float px = u.x * 2048.0, s, k, seite = 1.0; if (u.y < 0.2445) { k = u.y / 0.2445; if (px < 1440.0) { s = floor(px / 72.0); if (s > 9.5) { s -= 10.0; seite = -1.0; } } else { s = floor((px - 1440.0) / 100.0); if (s > 2.5) { s -= 3.0; seite = -1.0; } s += 11.0; } }
+            else { k = px < 576.0 ? (u.y - 0.2455) / 0.146 : 0.25; s = floor(px / 96.0); if (s > 2.5 && px < 576.0) { seite = -1.0; } s = 20.0; if (px >= 640.0) { seite = -1.0; s = 26.0; } else if (px >= 576.0) { s = 26.0; } }
+            o += nn * seite * (k * k * wind.x * wind.y * 0.0030 * (sin(t * 71.0 + s * 2.1 + wind.z) + 0.6 * sin(t * 113.0 + s * 3.7 + k * 4.0))); }
         else { o += nn * (wind.x * wind.y * 0.0011 * (sin(t * 23.0 + o.z * 95.0 + o.x * 60.0 + wind.z) + 0.7 * sin(t * 37.0 - o.z * 150.0 + o.y * 80.0))); } }
     a.rel = (m * float4(o, 1.0)).xyz; a.n = (m * float4(n[vid], 0.0)).xyz; a.uv = uv[vid]; a.f = f[vid].xyz; a.haut = f[vid].w; a.pos = r.sicht * float4(a.rel, 1.0); return a;
 }
@@ -422,7 +430,7 @@ vertex SchattenAus vs_vogel_s(uint vid [[vertex_id]], const device float3* p [[b
 fragment float4 fs_vogel(VogelAus e [[stage_in]], bool vorn [[front_facing]], constant Rahmen& r [[buffer(0)]], texture2d<float> tFeder [[texture(0)]], depth2d_array<float> tSchatten [[texture(1)]]) {
     // Alpha der Federtafel: Umriss der Feder; Haut: f.w 1 = nackte Haut, Schnabel, Fuss, 0 = Gefieder
     float4 t = tFeder.sample(klemm, e.uv); float a = kante(t.a, 0.45); if (a < 0.02) { discard_fragment(); } float d = length(e.rel); float3 v = -e.rel / d, n = normalize(e.n), l = r.licht.xyz; if (dot(n, v) < -0.15) { n = -n; }
-    float flaum = weich(0.0, -0.8, e.haut), haut = max(e.haut, 0.0); float3 c = t.rgb * e.f; if (d < 14.0) { n = relief(e.rel, n, hell(t.rgb), mix(0.0010, 0.0003, flaum) * (1.0 - d / 14.0)); } float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy), nl = dot(n, l), sanft = clamp((nl + 0.25) / 1.25, 0.0, 1.0);
+    float flaum = weich(0.0, -0.8, e.haut), haut = max(e.haut, 0.0); float3 c = t.rgb * e.f; if (d < 14.0) { n = reliefSanft(e.rel, n, hell(t.rgb), mix(0.0010, 0.0003, flaum) * (1.0 - d / 14.0)); } float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy), nl = dot(n, l), sanft = clamp((nl + 0.25) / 1.25, 0.0, 1.0);
     // Gefieder streut weich, schimmert am Rand und laesst Gegenlicht durch die Schwingen
     float gefieder = 1.0 - haut; c *= 1.0 - 0.30 * r.rand.w * gefieder; float3 um = umlicht(r, n); um = mix(um, float3(hell(um)), 0.42 * clamp(0.5 - n.y, 0.0, 1.0)); float3 hv = normalize(l + v); float rnd = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0), sp = pow(max(dot(n, hv), 0.0), mix(18.0, 60.0, haut)) * mix(mix(0.10, 0.03, flaum), 0.35, haut); float3 k = c * (r.lichtFarbe.rgb * mix(max(nl, 0.0), sanft * sanft, 0.6 * gefieder) * sch + um);
     k += c * float3(1.20, 1.0, 0.72) * r.lichtFarbe.rgb * max(-nl, 0.0) * 0.30 * gefieder * mix(0.35, 1.0, sch); k += (r.lichtFarbe.rgb * sch * sp + um * rnd * mix(0.22, 0.34, flaum) * gefieder) * (0.35 + 0.65 * hell(c)); return ausgabe(r, dunst(r, k, e.rel), a, e.pos.xy);
@@ -430,11 +438,11 @@ fragment float4 fs_vogel(VogelAus e [[stage_in]], bool vorn [[front_facing]], co
 struct AugeAus { float4 pos [[position]]; float3 rel; float3 n; float2 q; };
 vertex AugeAus vs_auge(uint vid [[vertex_id]], uint iid [[instance_id]], constant Rahmen& r [[buffer(0)]], const device packed_float3* kugel [[buffer(1)]], const device float4x4* m [[buffer(2)]]) { float3 k = float3(kugel[vid]); AugeAus a; a.rel = (m[iid] * float4(k, 1.0)).xyz; a.n = (m[iid] * float4(k, 0.0)).xyz;
     // q.x: nach oben, q.y: nach hinten, von der Blickachse aus gemessen
-    float3 o = normalize(m[iid][1].xyz), h = normalize(float3(0.0, 1.0, 0.0) - o * o.y), w = cross(h, o) * (iid == 0 ? -1.0 : 1.0), g = (m[iid] * float4(k.x, 0.0, k.z, 0.0)).xyz / length(m[iid][0].xyz); a.q = float2(dot(g, h), dot(g, w)) * (k.y > 0.0 ? 1.0 : 9.0); a.pos = r.sicht * float4(a.rel, 1.0); return a; }
+    float3 o = normalize(m[iid][1].xyz), h = normalize(float3(0.0, 1.0, 0.0) - o * o.y), w = cross(h, o) * (iid == 0 ? -1.0 : 1.0), g = (m[iid] * float4(k.x, 0.0, k.z, 0.0)).xyz / length(m[iid][0].xyz); a.q = float2(dot(g, h), dot(g, w)) * (k.y > 0.0 ? 1.69 : 9.0)     /* flacher, tief sitzender Augapfel: sichtbar ist nur seine Kuppe */; a.pos = r.sicht * float4(a.rel, 1.0); return a; }
 struct AugeFarbe { float4 iris, ring, lid; };                  // iris.w: Pupille, ring.w: 1 mit Augenring
 fragment float4 fs_auge(AugeAus e [[stage_in]], constant Rahmen& r [[buffer(0)]], constant AugeFarbe& f [[buffer(1)]], depth2d_array<float> tSchatten [[texture(0)]]) {
-    float q = length(e.q), w = atan2(e.q.y, e.q.x), d = length(e.rel), px = 0.02; float3 n = normalize(e.n), v = -e.rel / d, l = r.licht.xyz; float fas = 0.82 + 0.30 * rausch(float2(w * 9.0, q * 5.0)); float3 c = f.iris.rgb * fas * mix(1.05, 0.52, weich(f.iris.w, 0.74, q));
-    c = mix(c, float3(0.004), weich(f.iris.w + px, f.iris.w - px, q)); c = mix(c, float3(0.010, 0.008, 0.007), weich(0.70, 0.76, q)); if (f.ring.w > 0.5) { c = mix(c, f.ring.rgb, weich(0.86, 0.90, q)); }
+    float q = length(e.q), w = atan2(e.q.y, e.q.x), d = length(e.rel), px = 0.02; float3 n = normalize(e.n), v = -e.rel / d, l = r.licht.xyz; float fas = 0.82 + 0.30 * rausch(float2(w * 9.0, q * 5.0)); float3 c = f.iris.rgb * fas * mix(1.05, 0.50, weich(f.iris.w, 1.0, q));
+    c = mix(c, float3(0.004), weich(f.iris.w + px, f.iris.w - px, q)); c = mix(c, float3(0.010, 0.008, 0.007), weich(0.98, 1.06, q));
     // Die Nickhaut wischt milchig von vorn oben ueber das Auge, Eulen schliessen dazu das obere Lid. q.x zeigt nach oben, q.y nach hinten
     float haut = weich(0.03, -0.03, dot(e.q, normalize(float2(-0.45, 0.9))) + 1.05 - 2.1 * f.lid.x) * step(0.01, f.lid.x), deckel = weich(0.03, -0.03, 1.05 - 2.1 * f.lid.y - e.q.x) * step(0.01, f.lid.y); c = mix(c, float3(0.17, 0.185, 0.20) * (0.85 + 0.3 * rausch(e.q * 9.0)), haut * 0.86); c = mix(c, f.ring.w > 0.5 ? f.ring.rgb * 0.8 : float3(0.20, 0.16, 0.13), deckel);
     float sch = schattenwert(r, tSchatten, e.rel, n, e.pos.xy); float3 s = reflect(-v, n); float fres = 0.04 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 4.0); float3 k = c * (r.lichtFarbe.rgb * max(dot(n, l) * 0.7 + 0.3, 0.0) * sch + umlicht(r, n)) + mix(r.umUnten.rgb, mix(r.rand.rgb, r.zenit.rgb, max(s.y, 0.0)), weich(-0.1, 0.25, s.y)) * fres * (1.0 - 0.7 * max(haut, deckel));

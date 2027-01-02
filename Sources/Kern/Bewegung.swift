@@ -77,7 +77,7 @@ struct Bewegung {
         if art.id.hasSuffix("milan") { h.sRoll += sin(zeit * 1.7) * 0.16 * frei * (1 - tief) }      // Milane steuern sichtbar mit dem Schwanz
 
         // Beine: im Flug ganz im Bauchgefieder, beim Zugriff weit vorgestreckt, im Sitzen unter dem Koerper
-        let greif = max(f.faenge, weich(0.25, 0.9, f.bremse)) * frei, aufrecht: Float = (art.eule ? 1.08 : 0.91) + 0.06 * sin(zeit * 0.31) - 0.34 * mantel, strecken = weich(0.5, 1, f.faenge)
+        let greif = max(f.faenge, weich(0.25, 0.9, f.bremse)) * frei, aufrecht: Float = (art.eule ? 1.26 : 0.91) + 0.06 * sin(zeit * 0.31) - 0.34 * mantel, strecken = weich(0.5, 1, f.faenge)
         func bm(_ a: SIMD4<Float>, _ b: SIMD4<Float>, _ t: Float) -> SIMD4<Float> { a + (b - a) * t }
         let ruhe = SIMD4<Float>(1.52, 0.02, 0.20, 1.0), vor = bm(SIMD4(0.10, 0.20, -0.25, 0.25), SIMD4(-0.75, -0.25, -0.30, 0), strecken), hocke: Float = art.eule ? 0.62 : art.stossart == .falten && art.vStoss > 55 ? 0.66 : 0.78, rueck: Float = art.eule ? 0.10 : 0.24, stand = SIMD4<Float>(aufrecht - hocke, hocke + rueck, -rueck, 0.10)
         var bein = bm(ruhe, vor, weich(0, 1, greif))

@@ -297,7 +297,8 @@ final class Szene: NSObject, ObservableObject {
             drehRuhe += dt
             // Ohne Finger kehrt die Kamera nach vorn zurueck und pendelt langsam um das Gesicht, statt den Vogel auch von hinten zu zeigen
             if schauFrei, drehRuhe > 4 { let u: Float = drehung - 2 * .pi * (drehung / (2 * .pi)).rounded(), soll: Float = 0.75 * sin(zeit * 0.17 + 0.9), zug: Float = min(1, dt * 0.7) * weich(4, 6, drehRuhe); drehung = u + (soll - u) * zug } else if !schauFrei, drehRuhe > 2.5 { drehung += dt * 0.16 * weich(2.5, 4, drehRuhe) }
-            let a: Float = .pi - schauKurs + (schauFrei ? drehung : 0.95 * sin(drehung - 0.5)), g = s.art.steh * 2.2 + 0.10, d = g * 2.5; kamPos = f.pos + V3(sin(a) * d, g * 0.25, cos(a) * d); let rechts = norm(V3(cos(a), 0, -sin(a))); kamBlick = f.pos + V3(0, g * 0.06, 0) - rechts * g * 0.62; kamFov = 36
+            let a: Float = .pi - schauKurs + (schauFrei ? drehung : 0.95 * sin(drehung - 0.5)), g = s.art.steh * 1.05 + 0.52, d = g * 2.5;     // gleicher Abstand fuer alle bis auf einen Rest: kleine Arten sehen klein aus
+                kamPos = f.pos + V3(sin(a) * d, g * 0.25, cos(a) * d); let rechts = norm(V3(cos(a), 0, -sin(a))); kamBlick = f.pos + V3(0, g * 0.06, 0) - rechts * g * 0.62; kamFov = 36
             blicke(kamPos, kamBlick, V3(0, 1, 0), 36); letztePos = s.flug.pos; return
         }
         var ziel: V3, blick: V3, fov: Float; let beute = s.fokus.map { s.natur.tiere[$0].ort }
