@@ -77,7 +77,8 @@ struct Startbild: View {
     static let zeiten: [(String, String, Float)] = [("Frühling", "leaf", 121), ("Sommer", "sun.max", 191), ("Herbst", "wind", 293), ("Winter", "snowflake", 18)]
     var body: some View {
         ZStack(alignment: .topLeading) {
-            LinearGradient(colors: [.black.opacity(0.78), .black.opacity(0.0)], startPoint: .leading, endPoint: .center); LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
+            Color.white.opacity(0.001).gesture(DragGesture(minimumDistance: 3).onChanged { s.drehe($0.translation.width) }.onEnded { _ in s.drehenEnde() })
+            LinearGradient(colors: [.black.opacity(0.78), .black.opacity(0.0)], startPoint: .leading, endPoint: .center).allowsHitTesting(false); LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     Steckbrief(a: Art.mit(s.artId)); Spacer()

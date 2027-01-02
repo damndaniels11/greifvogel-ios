@@ -5,7 +5,7 @@ import simd
 /// Was sich alle Voegel einer Art teilen: Gefieder, Federtafel, Augen
 final class Vogelform {
     let id: String, art: Art, g: Gefieder, zahl: Int, folge: MTLBuffer, folgeZahl: Int, tex: MTLBuffer, farb: MTLBuffer, tafel: MTLTexture
-    struct AugeFarbe { var iris: SIMD4<Float>, ring: SIMD4<Float> }
+    struct AugeFarbe { var iris: SIMD4<Float>, ring: SIMD4<Float>, lid = SIMD4<Float>(0, 0, 0, 0) }
     let auge: AugeFarbe
     /// Schnabelspitze in Ruhelage: der vorderste Punkt des Kopfs auf der Mittellinie
     private(set) var schnabel = V3(0, 0, 0)
@@ -38,8 +38,10 @@ final class Vogelform {
 /// Ein Vogel in der Szene. Jede Feder wird je Bild im Spielkern gestellt und direkt in den Grafikspeicher geschrieben
 final class Vogel {
     let form: Vogelform; var bewegung: Bewegung, sichtbar = false, gross: Float = 1, wirftSchatten = true
+    /// Wie stark der Wind im Gefieder zerrt: 0 Flaute ... 1 Sturm oder Sturzflug
+    var wind: Float = 0.1; let nummer: Float
     private var puffer: [MTLBuffer] = [], stand = 0, kopfLage = matrix_identity_float4x4; private(set) var gestellt = false, fuesse = V3(0, 0, 0), fussRechts = V3(0, 0, 0)
-    init(_ f: Vogelform, sitzt: Bool, saat: UInt64 = 7) { form = f; bewegung = Bewegung(f.art, sitzt: sitzt, saat: saat); for _ in 0..<Zeichner.bilder { puffer.append(Grafik.puffer(f.zahl * 32)) } }
+    init(_ f: Vogelform, sitzt: Bool, saat: UInt64 = 7) { nummer = Float(saat % 97) * 0.37; form = f; bewegung = Bewegung(f.art, sitzt: sitzt, saat: saat); for _ in 0..<Zeichner.bilder { puffer.append(Grafik.puffer(f.zahl * 32)) } }
     /// Rechnet die Haltung aus; darf auf einem Nebenfaden laufen
     func rechne(_ h: Haltung) {
         gestellt = true; stand = (stand + 1) % puffer.count; let g = form.g, n = g.ecke.count, p = puffer[stand].contents().bindMemory(to: SIMD3<Float>.self, capacity: form.zahl * 2), q = p + form.zahl
@@ -81,8 +83,11 @@ final class Vogelschar: Zeichenbar {
     }
     func male(_ z: Zeichner, _ e: MTLRenderCommandEncoder) {
         guard !liste.isEmpty else { return }; z.nimm(e, "vs_vogel", "fs_vogel", .schnitt); z.setzeSchatten(e, 1)
-        for (v, m, _) in liste { var q = m; v.lege(e); v.legeNormalen(e); e.setVertexBuffer(v.form.tex, offset: 0, index: 3); e.setVertexBuffer(v.form.farb, offset: 0, index: 4); e.setVertexBytes(&q, length: 64, index: 5); e.setFragmentTexture(v.form.tafel, index: 0); e.drawIndexedPrimitives(type: .triangle, indexCount: v.form.folgeZahl, indexType: .uint32, indexBuffer: v.form.folge, indexBufferOffset: 0) }
-        z.nimm(e, "vs_auge", "fs_auge", .voll); z.setzeSchatten(e, 0); e.setVertexBuffer(kugel, offset: 0, index: 1)
-        for (v, m, d) in liste where d < 60 { let r = z.ring.lege(v.augen(m)); var f = v.form.auge; e.setVertexBuffer(r.b, offset: r.o, index: 2); e.setFragmentBytes(&f, length: 32, index: 1); e.drawIndexedPrimitives(type: .triangle, indexCount: kugelZahl, indexType: .uint32, indexBuffer: kugelFolge, indexBufferOffset: 0, instanceCount: 2) }
+        for (v, m, _) in liste { var q = m; v.lege(e); v.legeNormalen(e); e.setVertexBuffer(v.form.tex, offset: 0, index: 3); e.setVertexBuffer(v.form.farb, offset: 0, index: 4); e.setVertexBytes(&q, length: 64, index: 5); var w = SIMD4(v.wind, v.form.art.spannweite, v.nummer, 0); e.setVertexBytes(&w, length: 16, index: 6); e.setFragmentTexture(v.form.tafel, index: 0); e.drawIndexedPrimitives(type: .triangle, indexCount: v.form.folgeZahl, indexType: .uint32, indexBuffer: v.form.folge, indexBufferOffset: 0) }
+        let t = z.rahmen.kamera.w, nacht = z.rahmen.licht.w; z.nimm(e, "vs_auge", "fs_auge", .voll); z.setzeSchatten(e, 0); e.setVertexBuffer(kugel, offset: 0, index: 1)
+        for (v, m, d) in liste where d < 60 { let r = z.ring.lege(v.augen(m)); var f = v.form.auge; e.setVertexBuffer(r.b, offset: r.o, index: 2)
+            // Alle paar Sekunden ein Lidschlag, selten doppelt; die Pupille folgt dem Licht
+            let takt: Float = 3.4 + (v.nummer * 1.7).truncatingRemainder(dividingBy: 2.6), u = (t + v.nummer * 3).truncatingRemainder(dividingBy: takt), zu: Float = weich(0, 0.07, u) * weich(0.24, 0.12, u), langsam: Float = v.form.art.eule && Int((t + v.nummer * 3) / takt) % 3 == 0 ? weich(0, 0.16, u) * weich(0.75, 0.45, u) : 0; f.lid = SIMD4(max(zu, langsam), langsam, 0, 0); f.iris.w *= v.form.art.eule ? misch(0.84, 1.72, nacht) : misch(0.90, 1.32, nacht)
+            e.setFragmentBytes(&f, length: 48, index: 1); e.drawIndexedPrimitives(type: .triangle, indexCount: kugelZahl, indexType: .uint32, indexBuffer: kugelFolge, indexBufferOffset: 0, instanceCount: 2) }
     }
 }

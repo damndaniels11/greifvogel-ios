@@ -4,7 +4,7 @@ import SwiftUI
 final class Einstellungen: ObservableObject {
     static let da = Einstellungen()
     struct Werte: Codable, Equatable {
-        var fps = false, karte = true, ziele = true, werte = true, umgekehrt = false, umschauen = true
+        var fps = false, karte = true, ziele = true, werte = true, umgekehrt = false, umschauen = true, zeitlupe = false
         var gross: Double = 1, deckung: Double = 1, stick: Double = 1, schau: Double = 1
         /// Aus frueheren Fassungen: eine gemeinsame Verschiebung und Groesse je Element fuer Flug und Ansitz. Gilt nur noch, solange auf einer Seite nichts Eigenes eingestellt ist
         var orte: [String: [Double]] = [:], groessen: [String: Double] = [:]
@@ -16,7 +16,7 @@ final class Einstellungen: ObservableObject {
         /// Fehlende Angaben aus frueheren Fassungen bekommen ihren Ausgangswert, statt alles zu verwerfen
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self); func b(_ k: CodingKeys, _ v: Bool) -> Bool { (try? c.decode(Bool.self, forKey: k)) ?? v }; func z(_ k: CodingKeys) -> Double { (try? c.decode(Double.self, forKey: k)) ?? 1 }
-            fps = b(.fps, false); karte = b(.karte, true); ziele = b(.ziele, true); werte = b(.werte, true); umgekehrt = b(.umgekehrt, false); umschauen = b(.umschauen, true); gross = z(.gross); deckung = z(.deckung); stick = z(.stick); schau = z(.schau)
+            fps = b(.fps, false); karte = b(.karte, true); ziele = b(.ziele, true); werte = b(.werte, true); umgekehrt = b(.umgekehrt, false); umschauen = b(.umschauen, true); zeitlupe = b(.zeitlupe, false); gross = z(.gross); deckung = z(.deckung); stick = z(.stick); schau = z(.schau)
             orte = (try? c.decode([String: [Double]].self, forKey: .orte)) ?? [:]; groessen = (try? c.decode([String: Double].self, forKey: .groessen)) ?? [:]; plaetze = (try? c.decode([String: [Double]].self, forKey: .plaetze)) ?? [:]; masse = (try? c.decode([String: Double].self, forKey: .masse)) ?? [:]; ohneAlt = (try? c.decode([String].self, forKey: .ohneAlt)) ?? []
         }
     }
@@ -134,6 +134,7 @@ struct Einstellungsbild: View {
                 Toggle("Rundkarte", isOn: $e.w.karte); Toggle("Energie, Ausdauer und Tempo", isOn: $e.w.werte); Toggle("Aufgaben", isOn: $e.w.ziele)
                 regler("Größe aller Knöpfe", $e.w.gross, 0.5...2.2); regler("Deckkraft der Knöpfe", $e.w.deckung, 0.25...1)
                 HStack { Text("Lage und Größe jedes Knopfs, des Joysticks und der Anzeigen"); Spacer(); Button("Anpassen", action: verschieben).buttonStyle(.bordered) }
+                Toggle("Zeitlupe im Augenblick des Zugriffs", isOn: $e.w.zeitlupe)
                 kopf("JAHRESZEIT")
                 HStack { Text("Jetzt im Revier"); Spacer(); Picker("Jahreszeit", selection: Binding(get: { s.jahreszeit }, set: { n in if let z = Startbild.zeiten.first(where: { $0.0 == n }) { s.stelleJahr(z.2) } })) { ForEach(Startbild.zeiten, id: \.0) { Text($0.0).tag($0.0) } }.pickerStyle(.segmented).frame(width: 360) }
                 Toggle("Jahreszeit läuft weiter: nach jeder Nacht sind fünf Tage vergangen", isOn: $jahr).onChange(of: jahr) { s.jahrLaeuft(jahr) }
