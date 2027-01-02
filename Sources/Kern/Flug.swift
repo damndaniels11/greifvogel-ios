@@ -33,6 +33,8 @@ struct Flug {
 
     /// Wind gegenueber dem ueblichen Tag
     var windstark: Float = 1
+    /// Zaehlt, wie oft der Vogel gegen ein Haus geflogen ist, und wie schnell zuletzt
+    var prall = 0, prallV: Float = 0
     mutating func schritt(_ dt: Float, _ roh: Steuer, _ art: Art, _ welt: Welt, tag: Float, kraft: Float) {
         guard lage == .flug else { v = 0; leistung = 0; schlagKraft = 0; quer *= 1 - min(1, dt * 4); steigen = 0; angelegt *= 1 - min(1, dt * 5); ruetteln *= 1 - min(1, dt * 6); faenge *= 1 - min(1, dt * 4); bremse *= 1 - min(1, dt * 5); start = 0; fuehrung = nil; return }
         let k = { (r: Float) in 1 - exp(-dt * r) }
@@ -106,7 +108,7 @@ struct Flug {
         steigen += (u.y - steigen) * k(3)
         pos += u * dt; begrenze(); takten(dt, art, schlag)
         // Hauswand: abdrehen und hochziehen
-        if welt.innen(pos.x, -pos.z, pos.y) { pos -= u * dt * 1.5; kurs += (s.x >= 0 ? 1 : -1) * 1.3; v = max(art.vMin, v * 0.5); gamma = 0.5; start = 0.9; startWinkel = 0.6 }
+        if welt.innen(pos.x, -pos.z, pos.y) { prall += 1; prallV = v; pos -= u * dt * 1.5; kurs += (s.x >= 0 ? 1 : -1) * 1.3; v = max(art.vMin, v * 0.5); gamma = 0.5; start = 0.9; startWinkel = 0.6 }
         let boden = welt.grund(pos.x, -pos.z, pos.y) + steh + 0.01
         if pos.y < boden {
             pos.y = boden

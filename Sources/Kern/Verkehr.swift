@@ -85,6 +85,8 @@ final class Verkehr {
     private func strasse(_ f: Fahrt, _ i: Int) -> Strasse { f.eigen ?? netz.kanten[f.plan[i].k] }
     private func vorwaerts(_ f: Fahrt, _ i: Int) -> Bool { f.eigen != nil || f.plan[i].vor }
     /// Abstand nach rechts von der Wegmitte
+    /// Fahrende Autos und Trecker um einen Ort, mit Tempo
+    func nahe(_ p: V3, _ r: Float) -> [(V3, Float)] { fahrten.compactMap { f in guard f.aktiv, f.art != .mensch else { return nil }; let m = (f.vorn + f.hinten) * 0.5; if abs(m.x - p.x) > r || abs(m.y + p.z) > r { return nil }; return (V3(m.x, welt.hoehe(m.x, m.y) + 0.8, -m.y), f.v) } }
     private func quer(_ f: Fahrt, _ i: Int) -> Float {
         let e = strasse(f, i), vor = vorwaerts(f, i); if e.art == 11 { return 0 }; let park = f.eigen != nil ? 0 : netz.parkseite(f.plan[i].k) * (vor ? 1 : -1)
         switch f.art {

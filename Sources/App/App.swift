@@ -28,24 +28,20 @@ struct Hauptansicht: View {
     @State private var start = false
     @State private var pause = false
     @State private var einstellen = false
+    @State private var sammlung = false
     @ObservedObject private var e = Einstellungen.da
     var body: some View {
         ZStack {
             Color.black
             SzenenSicht(s: s)
-            if !s.bereit { Ladebild(s: s) } else if !start && (s.demo == nil || s.demo == "start") { Startbild(s: s, einstellen: { einstellen = true }) { start = true; s.losfliegen() } } else { Anzeige(s: s, pause: $pause) }
-            if pause && !e.bearbeiten { Pausenbild(s: s, weiter: { pause = false; s.pause = false }, wahl: { pause = false; s.pause = true; s.vorschau = true; start = false }, einstellen: { einstellen = true }) }
+            if !s.bereit { Ladebild(s: s) } else if !start && (s.demo == nil || s.demo == "start") { Startbild(s: s, einstellen: { einstellen = true }, sammeln: { sammlung = true }) { start = true; s.losfliegen() } } else { Anzeige(s: s, pause: $pause) }
+            if pause && !e.bearbeiten { Pausenbild(s: s, weiter: { pause = false; s.pause = false }, wahl: { pause = false; s.pause = true; s.vorschau = true; start = false }, einstellen: { einstellen = true }, sammeln: { s.sichere(); sammlung = true }) }
             if einstellen && !e.bearbeiten { Einstellungsbild(s: s, verschieben: { if !start { start = true; s.losfliegen() }; pause = true; s.pause = true; e.bearbeiten = true }, zu: { einstellen = false }) }
             if e.bearbeiten { Bearbeitungsleiste { e.bearbeiten = false } }
+            if sammlung { Sammlungsbild(chronik: s.chronik, start: s.artId, maus: s.spiel?.maustext ?? "") { sammlung = false } }
         }
-    }
-}
-struct Ladebild: View {
-    @ObservedObject var s: Szene
-    var body: some View {
-        ZStack { Color(red: 0.05, green: 0.07, blue: 0.07)
-            VStack(spacing: 18) { Text("Greifvogel").font(.system(size: 44, weight: .semibold, design: .serif)); Text("Revier Brenig · Bornheim").foregroundStyle(.secondary); ProgressView(value: min(1, Double(s.fortschritt))).frame(width: 300).tint(.white); Text(s.ladeText).font(.footnote).foregroundStyle(.secondary); Text("Die ganze Karte wird vorab geladen, danach stockt nichts mehr.").font(.caption2).foregroundStyle(.tertiary); if let t = Startspur.voriger { Text("Der vorige Start endete bei: \(t)").font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 700) } }
-        }
+        .onAppear { if s.demo == "sammlung" { sammlung = true } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in s.sichere() }
     }
 }
 /// Die 23 Arten nach Verwandtschaft
@@ -76,7 +72,7 @@ struct Steckbrief: View {
     private func wert(_ w: String, _ t: String) -> some View { VStack(alignment: .leading, spacing: 0) { Text(w).font(.system(size: 17, weight: .semibold)).monospacedDigit(); Text(t).font(.caption2).foregroundStyle(.secondary) } }
 }
 struct Startbild: View {
-    @ObservedObject var s: Szene; let einstellen: () -> Void, los: () -> Void
+    @ObservedObject var s: Szene; let einstellen: () -> Void, sammeln: () -> Void, los: () -> Void
     /// Jahreszeiten mit dem Tag im Jahr, an dem sie beginnen: 1. Mai, 11. Juli, 21. Oktober, 19. Januar
     static let zeiten: [(String, String, Float)] = [("Frühling", "leaf", 121), ("Sommer", "sun.max", 191), ("Herbst", "wind", 293), ("Winter", "snowflake", 18)]
     var body: some View {
@@ -87,6 +83,7 @@ struct Startbild: View {
                     Steckbrief(a: Art.mit(s.artId)); Spacer()
                     VStack(alignment: .trailing, spacing: 14) {
                         Button(action: einstellen) { Label("Einstellungen", systemImage: "gearshape.fill").font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10).background(.black.opacity(0.45), in: Capsule()) }
+                        Button(action: sammeln) { Label("Sammlung", systemImage: "leaf.fill").font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10).background(.black.opacity(0.45), in: Capsule()) }
                         Button(action: los) { Text(s.artLaedt ? "Federn werden sortiert …" : "Losfliegen").font(.headline).padding(.horizontal, 34).padding(.vertical, 14).background(.white.opacity(s.artLaedt ? 0.5 : 1), in: Capsule()).foregroundStyle(.black) }.disabled(s.artLaedt)
                     }
                 }.padding(.top, 34)
@@ -182,6 +179,7 @@ struct Anzeige: View {
     private func werte(_ h: Stand) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Balken(bild: "bolt.heart", wert: h.energie, farbe: h.energie < 0.25 ? .red : .green); Balken(bild: "wind", wert: h.puste, farbe: .cyan)
+            if h.verletzt > 0.05 { Balken(bild: "bandage.fill", wert: 1 - h.verletzt, farbe: .red) }
             HStack(spacing: 14) { Text("\(h.tempo) km/h").foregroundStyle(h.tempo > 120 ? .orange : .white); Text("\(h.hoehe) m"); Text(String(format: "%+.1f m/s", h.steigen)).foregroundStyle(h.steigen > 0.4 ? .green : .white) }.font(.system(.subheadline, design: .monospaced).weight(.medium))
             if a.nachtaktiv && h.licht > 0.25 { if h.lage == .ansitz { Balken(bild: "leaf.fill", wert: h.deckung, farbe: h.deckung > 0.6 ? .green : .orange) }; Balken(bild: "bird.fill", wert: h.hassen, farbe: h.gehasst ? .red : .yellow) } else if h.gehasst { Balken(bild: "bird.fill", wert: h.hassen, farbe: .red) }
         }
@@ -203,6 +201,7 @@ struct Anzeige: View {
         if e.bearbeiten || h.klatschen { Knopf(t: a.eule ? "Klatschen" : "Flattern", bild: "hands.clap", an: false, farbe: .yellow, id: "klatschen", 3, 0) { if $0 { s.spiel.balz.klatsche(s.spiel) } } }
         if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow, 3, 1) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
         if e.bearbeiten || h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false, 4, 0) { if $0 { s.spiel.fallenlassen() } } }
+        if h.zieht || (e.bearbeiten && Spiel.zug[a.id] != nil) { Knopf(t: "Ziehen", bild: "globe.europe.africa", an: false, farbe: .yellow, 4, 1) { if $0 { s.spiel.ziehen() } } }
     }
     @ViewBuilder private func sitzKnoepfe(_ h: Stand) -> some View {
         Knopf(t: "Abflug", bild: "arrow.up.right", an: false, 0, 0) { if $0 { s.steuer = Steuer(); s.spiel.starten() } }
@@ -218,6 +217,8 @@ struct Anzeige: View {
         if e.bearbeiten || !h.horstDa { Knopf(t: "Brutplatz", bild: "house", an: false, farbe: h.gepaart ? .yellow : .white, 4, 0) { if $0 { s.spiel.baueHorst() } } }
         if e.bearbeiten || h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false, 4, 1) { if $0 { s.spiel.fallenlassen() } } }
         if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow, 5, 0) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
+        if e.bearbeiten || h.versteckbar { Knopf(t: "Verstecken", bild: "archivebox", an: false, 5, 1) { if $0 { s.spiel.verstecken() } } }
+        if e.bearbeiten || h.depot { Knopf(t: "Depot", bild: "archivebox.fill", an: true, farbe: .yellow, 6, 0) { if $0 { s.spiel.depotHolen() } } }
     }
 }
 /// Rundkarte: 1,4 km Umkreis, Flugrichtung oben
@@ -241,7 +242,7 @@ struct Karte: View, Equatable {
     }
 }
 struct Pausenbild: View {
-    @ObservedObject var s: Szene; let weiter: () -> Void, wahl: () -> Void, einstellen: () -> Void
+    @ObservedObject var s: Szene; let weiter: () -> Void, wahl: () -> Void, einstellen: () -> Void, sammeln: () -> Void
     private var a: Art { Art.mit(s.artId) }
     private func zeile(_ b: String, _ t: String) -> some View { HStack(alignment: .top, spacing: 10) { Image(systemName: b).frame(width: 24); Text(t).fixedSize(horizontal: false, vertical: true) } }
     var body: some View {
@@ -252,10 +253,10 @@ struct Pausenbild: View {
                 VStack(alignment: .leading, spacing: 8) {
                     zeile("l.joystick", "Stick: lenken, steigen, sinken. Nach dem Landen läufst du damit herum, bis du auf Abflug drückst."); zeile("hare", "Jagen: flieg die Beute selbst an. Kommst du nah genug heran, greifen die Fänge von allein zu."); zeile("arrow.down.to.line", "Landen: der grüne Ring zeigt, wo du landest. Du kannst auch jeden Ast, Balken, Turmsims, jedes Dach und jede Wiese antippen.")
                     if s.artId == "wespenbussard" { zeile("ant", "Wespen: folge einer heimfliegenden Wespe, dann findest du ihr Nest im Boden. Lande darauf, um es auszugraben.") }
-                zeile("map", "Karte: tippe auf die Rundkarte, dann öffnet sich die große Revierkarte."); zeile("scope", "Blick: markiert Beute und hält sie im Auge. Lenken musst du selbst."); zeile("arrow.left.and.right", "Umschauen: wisch mit dem rechten Daumen über den Bildschirm."); zeile("leaf", "Nest: setz dich auf einen guten Platz und drück „Brutplatz“. Dann Äste im Baum abbrechen oder Fallholz greifen und damit am Nest landen."); zeile("music.note", "Ruf: das Weibchen antwortet aus seinem Revier, dann steht es als gelber Punkt auf der Karte. Die Balz dauert drei Tage.")
+                zeile("map", "Karte: tippe auf die Rundkarte, dann öffnet sich die große Revierkarte."); zeile("scope", "Blick: markiert Beute und hält sie im Auge. Lenken musst du selbst."); zeile("arrow.left.and.right", "Umschauen: wisch mit dem rechten Daumen über den Bildschirm."); zeile("leaf", "Nest: setz dich auf einen guten Platz und drück „Brutplatz“. Dann Äste im Baum abbrechen oder Fallholz greifen und damit am Nest landen."); zeile("music.note", "Ruf: das Weibchen antwortet aus seinem Revier, dann steht es als gelber Punkt auf der Karte. Die Balz dauert drei Tage."); zeile("bird", "Brut: ist das Nest fertig und ihr seid ein Paar, legt dein Weibchen. Bring ihm Beute, später den Jungen: mit der Beute am Nest landen."); zeile("archivebox", "Versteck: mit Beute auf einem Ast kannst du sie ablegen und später holen.")
                 }.font(.subheadline).frame(width: 560, alignment: .leading)
                 Text("Gerade: \(s.stand.bildrate) Bilder pro Sekunde · Grafik \(s.stand.grafik, specifier: "%.1f") ms · Rechnen \(s.stand.rechnen, specifier: "%.1f") ms · Schärfe \(s.stand.schaerfe) %").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
-                HStack(spacing: 16) { Button("Anderer Vogel", action: wahl).buttonStyle(.bordered); Button("Einstellungen", action: einstellen).buttonStyle(.bordered); Button("Weiterfliegen", action: weiter).buttonStyle(.borderedProminent) }
+                HStack(spacing: 16) { Button("Anderer Vogel", action: wahl).buttonStyle(.bordered); Button("Einstellungen", action: einstellen).buttonStyle(.bordered); Button("Sammlung", action: sammeln).buttonStyle(.bordered); Button("Weiterfliegen", action: weiter).buttonStyle(.borderedProminent) }
             }
         }.foregroundStyle(.white)
     }

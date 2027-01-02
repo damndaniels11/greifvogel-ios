@@ -99,6 +99,13 @@ final class Linien {
     }
     /// Lichtkegel der Laternen, nachts ueber den Boden gelegt
     func scheine(_ z: Zeichner, _ e: MTLRenderCommandEncoder) { guard z.rahmen.licht.w > 0.02 else { return }; z.nimm(e, "vs_schein", "fs_schein", .glanz); for i in lampenSicht { if let t = lampen[i].1 { zeichne(e, t) } } }
+    /// Schneidet der kurze Weg von `a` nach `b` einen Leitungsdraht? Der Durchhang folgt derselben Kurve wie beim Zeichnen
+    func draht(_ a: V3, _ b: V3) -> Bool {
+        let cx = Int(a.x / Linien.z), cn = Int(-a.z / Linien.z); for j in (cn - 1)...(cn + 1) { for i in (cx - 1)...(cx + 1) { for (u, v, art) in feld[j * 1000 + i] ?? [] where art > 4 {
+            let e = V3(v.x - u.x, 0, v.z - u.z), L = max(1, laenge(e)), s = V3(-e.z, 0, e.x) / L, gross = art == 6, d0 = a - u, d1 = b - u, q0: Float = (d0 * s).sum(), q1: Float = (d1 * s).sum(), t: Float = ((d0 + d1) * 0.5 * e).sum() / (L * L); if t < 0.02 || t > 0.98 || min(abs(q0), abs(q1)) > 9 { continue }
+            let boden = u.y + (v.y - u.y) * t, durch = L * 0.022 * 4 * t * (1 - t), y = (a.y + b.y) * 0.5 - boden + durch; for w in (gross ? [-5.5, 0, 5.5] : [-0.8, 0, 0.8]) as [Float] where (q0 - w) * (q1 - w) <= 0 { for h in (gross ? [26, 21] : [7.85]) as [Float] where abs(y - h) < 0.45 { return true } }
+        } } }; return false
+    }
     func sitze(_ p: V3, _ r: Float) -> [V3] {
         var a: [V3] = []; let k = Int(r / Linien.z) + 1, cx = Int(p.x / Linien.z), cn = Int(-p.z / Linien.z)
         for j in max(0, cn - k)...(cn + k) { for i in max(0, cx - k)...(cx + k) { for q in pfahl[j * 1000 + i] ?? [] where laenge(q - p) < r { a.append(q) } } }

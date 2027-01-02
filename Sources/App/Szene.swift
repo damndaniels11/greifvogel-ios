@@ -7,7 +7,7 @@ import simd
 struct Stand: Equatable {
     var tempo = 0, hoehe = 0, steigen: Float = 0, puste: Float = 1, energie: Float = 1, meldung = "", lage = Lage.flug, traegt = false, ziele: [Ziel] = []
     var kurs: Float = 0, ort = SIMD2<Float>(0, 0), ruettelt = false, partnerOrt: SIMD2<Float>? = nil, horstOrt: SIMD2<Float>? = nil, brutOrte: [SIMD2<Float>] = [], uhr = "", tageszeit = "", datum = "", wetterbild = "", licht: Float = 1, deckung: Float = 0, hassen: Float = 0, gehasst = false, raffung: Float = 1
-    var fokusText: String? = nil, beuteDa = false, bildrate = 0, uebergabe = false, klatschen = false, gepaart = false, horstDa = false, sammelt = false, scharrt = false, stoff = false, lauscht = false, landbar = false, grafik: Float = 0, rechnen: Float = 0, schaerfe = 100, abfliegen = false, stoss = false
+    var fokusText: String? = nil, beuteDa = false, bildrate = 0, uebergabe = false, klatschen = false, gepaart = false, horstDa = false, sammelt = false, scharrt = false, stoff = false, lauscht = false, landbar = false, versteckbar = false, depot = false, zieht = false, junge: [Float] = [], verletzt: Float = 0, grafik: Float = 0, rechnen: Float = 0, schaerfe = 100, abfliegen = false, stoss = false
 }
 
 /// Verbindet Spielkern, Zeichenmaschine und Anzeige
@@ -52,17 +52,18 @@ final class Szene: NSObject, ObservableObject {
     private func neuesSpiel(_ w: Welt, _ r: Landschaft, _ a: Art) -> Spiel {
         let s = Spiel(welt: w, art: a, weiden: weiden), kg = a.masse; s.sitze = { [weak r, weak s] p, d in
             guard let r = r else { return [] }; var a = r.sitze(p, d, kg: kg); if let n = s?.nest, laenge(n.ort - p) < d { a.append(Sitz(p: n.ort, ort: .nest)) }; if let id = s?.art.id { for h in r.hoehlen(p, d) where h.passt(id) && laenge(h.p - p) < d { a.append(Sitz(p: h.p, kurs: h.kurs, ort: .hoehle)) } }; if s?.art.brut == .feldgehoelz { for q in r.altnester(p, d) { a.append(Sitz(p: q, ort: .nest)) } }; return a }
-        s.altnester = { [weak r] p, d in r?.altnester(p, d) ?? [] }; s.natur.baumSitze = { [weak r] p, d in r?.schlafaeste(p, d) ?? [] }; s.natur.ansitze = { [weak r] p, d in r?.sitze(p, d, kg: 0.3) ?? [] }; s.natur.hoehlen = r.hoehlen.values.flatMap { $0 }.sorted { $0.p.x < $1.p.x }; s.natur.besiedle(s.flug.pos); s.laub = { [weak r] p in r?.laub(p) ?? 0 }; return s
+        s.altnester = { [weak r] p, d in r?.altnester(p, d) ?? [] }; s.natur.baumSitze = { [weak r] p, d in r?.schlafaeste(p, d) ?? [] }; s.natur.ansitze = { [weak r] p, d in r?.sitze(p, d, kg: 0.3) ?? [] }; s.natur.hoehlen = r.hoehlen.values.flatMap { $0 }.sorted { $0.p.x < $1.p.x }; s.natur.besiedle(s.flug.pos); s.laub = { [weak r] p in r?.laub(p) ?? 0 }
+        s.leitung = { [weak r] a, b in r?.linien.draht(a, b) ?? false }; s.autos = { [weak self] p in self?.verkehr?.nahe(p, 12) ?? [] }; return s
     }
     private func einsetzen(_ s: Spiel, _ v: Vogel, _ p: Vogel) {
-        v.bewegung.bueck = v.form.bueck; v.bewegung.luftgriff = v.form.luftgriff; zupferAlt = s.zupfer; gepacktAlt = s.gepackt; jahrAnlegen(s); spiel = s; vogel = v; partner = p; schar.voegel = [v, p] + tiere.voegel; artId = s.art.id; markenAlpha = [:]; steuer = Steuer(); landeZiel = nil
+        v.bewegung.bueck = v.form.bueck; v.bewegung.luftgriff = v.form.luftgriff; zupferAlt = s.zupfer; gepacktAlt = s.gepackt; jahrAnlegen(s); s.chronik = chronik; if demo == nil, let b = Szene.lies("stand_\(s.art.id)"), let z = try? JSONDecoder().decode(Spielstand.self, from: b) { s.spielstand = z }; s.letzterOrt = s.flug.pos; verlorenAlt = s.verloren.nr; gespienAlt = s.gespieen; spiel = s; vogel = v; partner = p; schar.voegel = [v, p] + tiere.voegel; artId = s.art.id; markenAlpha = [:]; steuer = Steuer(); landeZiel = nil
         let f = s.flug.pos; pfahl = revier.linien.sitze(f, 240).first { $0.y - s.welt.hoehe($0.x, -$0.z) < 2 } ?? V3(f.x, s.welt.hoehe(f.x, -f.z), f.z)
     }
     /// Jahreszeit, in der das Revier gerade steht; gilt fuer alle Arten und bleibt gespeichert
     @Published private(set) var jahreszeit = "Frühling"
     private func jahrAnlegen(_ s: Spiel) {
         let d = UserDefaults.standard; if demo == nil { s.lauf.jahrtag = d.object(forKey: "jahrtag") == nil ? 121 : d.float(forKey: "jahrtag"); s.lauf.laeuft = d.object(forKey: "jahrlaeuft") == nil || d.bool(forKey: "jahrlaeuft") }
-        s.lauf.stunde = s.art.nachtaktiv ? s.lauf.untergang - 0.25 : max(8.6, s.lauf.aufgang + 0.7); s.wetter = demo == nil ? Wetter.beginn(s.lauf, saat: Int(s.lauf.jahrtag) + Int(Date().timeIntervalSince1970 / 600) % 997) : Wetter(); if demo == "winter" { s.lauf.jahrtag = 18; s.wetter.schneedecke = 1; s.wetter.decke = 0.2 }; if demo == "herbst" { s.lauf.jahrtag = 296; s.lauf.stunde = 9.4; s.wetter.nebel = 0.8 }; let n = s.lauf.jahreszeit; if n != jahreszeit { DispatchQueue.main.async { self.jahreszeit = n } }
+        s.lauf.stunde = s.art.nachtaktiv ? s.lauf.untergang - 0.25 : max(8.6, s.lauf.aufgang + 0.7); s.wetter = demo == nil ? Wetter.beginn(s.lauf, saat: Int(s.lauf.jahrtag) + Int(Date().timeIntervalSince1970 / 600) % 997) : Wetter(); if demo == "winter" { s.lauf.jahrtag = 18; s.wetter.schneedecke = 1; s.wetter.decke = 0.2 }; if demo == "sammlung" { chronik = Chronik(); for (k, f) in Federmass.federn("maeusebussard").enumerated() where k % 3 != 1 { _ = chronik.feder("maeusebussard", f.name, ort: "im Wald", tag: "12. August") } }; if demo == "herbst" { s.lauf.jahrtag = 296; s.lauf.stunde = 9.4; s.wetter.nebel = 0.8 }; let n = s.lauf.jahreszeit; if n != jahreszeit { DispatchQueue.main.async { self.jahreszeit = n } }
     }
     /// Ob nach jeder Nacht ein Stueck Jahr vergeht oder die gewaehlte Jahreszeit bleibt
     func jahrLaeuft(_ an: Bool) { UserDefaults.standard.set(an, forKey: "jahrlaeuft"); spiel?.lauf.laeuft = an }
@@ -71,6 +72,40 @@ final class Szene: NSObject, ObservableObject {
     private func inDerLuft(_ s: Spiel, _ dt: Float) {
         var w: Float = 0; for d in [SIMD2<Float>(0, 0), [13, 4], [-9, 11], [3, -14], [-14, -6]] { let b = s.welt.boden(kamPos.x + d.x, -kamPos.z + d.y); if b == .wald { w += 0.2 } else if b == .obst || b == .gebuesch { w += 0.1 } }; waldnah = waldnah < 0 ? w : waldnah + (w - waldnah) * min(1, max(dt, 0.01) * 1.5); let tau = himmel.werte.luft.z
         luftbild.hoehe = revier.hoeheTex; luftbild.stelle(s.lauf, s.wetter, wind: s.welt.wind, wald: waldnah, tief: kamPos.y - s.welt.hoehe(kamPos.x, -kamPos.z), sonne: s.lauf.sonne.y, tau: tau)
+    }
+    // MARK: Speichern
+    private(set) var chronik = Szene.lies("chronik").flatMap { try? JSONDecoder().decode(Chronik.self, from: $0) } ?? Chronik()
+    private static func datei(_ n: String) -> URL { let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]; return d.appendingPathComponent(n + ".json") }
+    private static func lies(_ n: String) -> Data? { try? Data(contentsOf: datei(n)) }
+    private var sicherUhr: Float = 0
+    /// Lebenslauf, Sammlung und der Stand dieser Art bleiben auf dem Geraet
+    func sichere() {
+        guard let s = spiel, demo == nil else { return }; chronik = s.chronik; if let b = try? JSONEncoder().encode(chronik) { try? b.write(to: Szene.datei("chronik"), options: .atomic) }; if let b = try? JSONEncoder().encode(s.spielstand) { try? b.write(to: Szene.datei("stand_" + s.art.id), options: .atomic) }
+    }
+
+    // MARK: Brut, Funde, Mauser und Gewoelle im Bild
+    private var verlorenAlt = 0, gespienAlt = 0, fallend: [(ort: V3, zeit: Float, art: String, lang: Float, grund: Float)] = [], ballen: [(ort: V3, zeit: Float, grund: Float)] = []
+    private func lebensbild(_ s: Spiel, _ dt: Float) {
+        tiere.frei.removeAll(keepingCapacity: true); tiere.schnee = s.wetter.schneedecke; guard !vorschau else { return }; let f = s.flug; func yaw(_ k: Float) -> simd_quatf { simd_quatf(angle: -k, axis: [0, 1, 0]) }; func nick(_ w: Float) -> simd_quatf { simd_quatf(angle: w, axis: [1, 0, 0]) }
+        sicherUhr += dt; if sicherUhr > 25 { sicherUhr = 0; sichere() }
+        if let q = s.familie, let n = s.nest, s.art.brut != .hoehle, s.art.brut != .obstbaum, laenge(n.ort - kamPos) < 260 {
+            let R: Float = n.plan?.radius ?? 0.26 * klemme(s.art.spannweite, 0.5, 1.4), l: Float = 0.049 * pow(s.art.spannweite, 0.65) * (s.art.eule ? 0.90 : 1), sitztSie = s.balz.nestplatz != nil && s.balz.vogel.lage == .ansitz
+            for k in 0..<q.eier { let w = Float(k) * 2.4 + 0.5, r: Float = q.eier == 1 ? 0 : l * (k < 5 ? 0.66 : 0.30); tiere.lege(Kueken.ei(q.d.ei, k % 3), n.ort + V3(cos(w) * r, l * 0.40 + 0.004, sin(w) * r), yaw(w * 1.7), l) }
+            let im = q.imNest; for (o, k) in im.enumerated() {
+                let j = q.jungen[k], a = j.alter / q.d.nest, st = a < 0.36 ? 0 : 1, h: Float = 0.37 * s.art.spannweite * Familie.gross(a); if sitztSie, a < 0.2 { continue }
+                let w = Float(o) / Float(max(1, im.count)) * 6.283 + 0.6, r: Float = max(h * 0.34, min(R * 0.72, h * 0.30 + 0.30 * s.art.steh)), p = n.ort + V3(cos(w) * r, 0.004, sin(w) * r), e = Float(j.saat % 97) / 97, bett = j.bettelt, zu = f.pos - p, nah = laenge(zu) < 30
+                let schaut: Float = nah ? atan2(zu.x, -zu.z) : w + 1.57 + 0.7 * sin(zeit * 0.23 + e * 9), kurs: Float = schaut + 0.10 * sin(zeit * 1.3 + e * 20) * bett, wipp: Float = bett * 0.018 * h * abs(sin(zeit * 8 + e * 7)), ort = p + V3(0, wipp, 0), frisst = q.fuettert == k && s.mahl != nil
+                let offen = frisst || (bett > 0.4 && sin(zeit * 6.5 + e * 11) > -0.35), muede: Float = weich(0.45, 0.1, bett) * weich(0.1, 0.6, sin(zeit * 0.11 + e * 6)); tiere.lege(Kueken.rumpf(s.art, st), ort, yaw(kurs) * nick(0.06 * sin(zeit * 2 + e * 5) * bett), h)
+                let heben: Float = frisst ? 0.25 : bett * (0.50 + 0.16 * sin(zeit * 8 + e * 7)) - 0.55 * muede, dreh: Float = (1 - bett) * 0.6 * sin(zeit * 0.5 + e * 13); tiere.lege(Kueken.kopf(s.art, st, offen: offen), ort + yaw(kurs).act(V3(0, 0.56 * h, -0.03 * h)), yaw(kurs + dreh) * nick(heben), h)
+            }
+        }
+        // Mauserfedern und Gewoelle unter den Schlafplaetzen
+        for q in s.funde where laenge(q.ort - kamPos) < 60 { let a = Art.mit(q.art); if case .feder(let n) = q.was { tiere.lege(Kueken.feder(q.art), q.ort + V3(0, 0.012, 0), yaw(q.blick), Federmass.lang(q.art, n) / 1000) } else { tiere.lege(Kueken.gewoelle, q.ort, yaw(q.blick), 0.050 * pow(a.spannweite, 0.6)) } }
+        // Die eigene Feder trudelt herab, das eigene Gewoelle faellt vom Ansitz
+        if s.verloren.nr != verlorenAlt { verlorenAlt = s.verloren.nr; fallend.append((f.pos - f.richtung * 0.3, 0, s.art.id, Federmass.lang(s.art.id, s.verloren.feder) / 1000, 0)); if fallend.count > 8 { fallend.removeFirst() } }
+        for k in fallend.indices { var q = fallend[k]; let g = s.welt.grund(q.ort.x, -q.ort.z, q.ort.y) + 0.012; if q.ort.y > g { q.zeit += dt; q.ort += V3(0.35 * sin(q.zeit * 2.3), -0.75 - 0.25 * sin(q.zeit * 4.6), 0.30 * cos(q.zeit * 1.9)) * dt + s.welt.wind * (0.5 * dt); q.ort.y = max(q.ort.y, g); tiere.lege(Kueken.feder(q.art), q.ort, simd_quatf(angle: q.zeit * 2.6, axis: [0, 1, 0]) * nick(0.5 * sin(q.zeit * 4.6)), q.lang) } else { tiere.lege(Kueken.feder(q.art), q.ort, simd_quatf(angle: q.zeit * 2.6, axis: [0, 1, 0]), q.lang) }; fallend[k] = q }
+        if s.gespieen != gespienAlt { gespienAlt = s.gespieen; ballen.append((vogel.schnabel, 0, 0)); if ballen.count > 10 { ballen.removeFirst() } }
+        for k in ballen.indices { var q = ballen[k]; let g = s.welt.grund(q.ort.x, -q.ort.z, q.ort.y); if q.ort.y > g { q.zeit += dt; q.ort.y = max(g, q.ort.y - 9.8 * q.zeit * dt) }; ballen[k] = q; tiere.lege(Kueken.gewoelle, q.ort, yaw(Float(k) * 2.1) * nick(q.ort.y > g ? q.zeit * 5 : 0), 0.050 * pow(s.art.spannweite, 0.6)) }
     }
     private func kameraSetzen() { let f = spiel.flug; kamPos = f.pos - f.richtung * 2.7 * gross + [0, 0.8 * gross, 0]; kamBlick = f.pos; letztePos = f.pos; letzterBlick = f.pos }
     private var gross: Float { 0.16 + spiel.art.spannweite / 1.46 }
@@ -96,7 +131,7 @@ final class Szene: NSObject, ObservableObject {
         male(z, ziel); rechenzeit += (Float((CACurrentMediaTime() - anfang) * 1000) - rechenzeit) * 0.05; if t - anzeigeZeit > 0.08 { anzeigeZeit = t; zeige(s) }
     }
     private var teile: [Zeichenbar] { [schar, tiere, strasse, revier, himmel, luftbild, marken] }
-    private func rahmen() -> Rahmen { var r = himmel.werte; r.kamera.w = zeit.truncatingRemainder(dividingBy: 3600); r.stufen = [SIMD4(10, 36, 120, 900), SIMD4(10, 34, 110, 800), SIMD4(9, 32, 100, 700), SIMD4(9, 30, 90, 600), SIMD4(8, 28, 80, 500), SIMD4(8, 26, 70, 420)][stufe]; r.vogel = SIMD4(vogel.bewegung.ort - blickJetzt.ort, fluegelwind); r.baum = revier.baumWerte; r.baum.z = 0.45 + 1.9 * spiel.wetter.wind; let ueber: Float = kamPos.y - spiel.welt.hoehe(kamPos.x, -kamPos.z), boden: Float = weich(26, 9, ueber); let dunkel: Float = max(0, waldnah) * boden, laub: Float = 0.3 + 0.7 * spiel.lauf.laub, heller: Float = 1 + 0.42 * dunkel * laub; r.lichtFarbe.w *= heller; return r }
+    private func rahmen() -> Rahmen { var r = himmel.werte; r.kamera.w = zeit.truncatingRemainder(dividingBy: 3600); r.stufen = [SIMD4(10, 36, 120, 900), SIMD4(10, 34, 110, 800), SIMD4(9, 32, 100, 700), SIMD4(9, 30, 90, 600), SIMD4(8, 28, 80, 500), SIMD4(8, 26, 70, 420)][stufe]; r.vogel = SIMD4(vogel.bewegung.ort - blickJetzt.ort, fluegelwind); r.baum = revier.baumWerte; r.baum.z = 0.45 + 1.9 * spiel.wetter.wind; let ueber: Float = kamPos.y - spiel.welt.hoehe(kamPos.x, -kamPos.z), boden: Float = weich(26, 9, ueber); let dunkel: Float = max(0, waldnah) * boden, laub: Float = 0.3 + 0.7 * spiel.lauf.laub, heller: Float = 1 + 0.42 * dunkel * laub; r.lichtFarbe.w *= heller; let nest: V3 = spiel.nest.map { $0.ort - blickJetzt.ort } ?? V3(9999, 0, 0); r.glut.w = nest.x; r.wolke.w = nest.y; r.wolkenSchatten.w = nest.z; return r }
     private func male(_ z: Zeichner, _ ziel: @escaping () -> CAMetalDrawable?) { let g = bildGroesse(); var d: CAMetalDrawable?; z.bild(blickJetzt, rahmen(), teile, breite: g.x, hoehe: g.y, hole: { d = ziel(); return d?.texture }, zeige: { c in if let q = d { c.present(q) } }) }
     /// Bildpunkte, in denen gerechnet wird; der Bildschirm vergroessert weich auf seine volle Aufloesung
     func bildGroesse() -> SIMD2<Int> { let k = Szene.schaerfe[stufe]; return SIMD2(Int(Float(flaeche.x) * k) / 8 * 8, Int(Float(flaeche.y) * k) / 8 * 8) }
@@ -111,12 +146,14 @@ final class Szene: NSObject, ObservableObject {
         let blick = s.fokus.map { s.natur.tiere[$0].ort } ?? (f.lage != .flug && b.da(s) && laenge(b.vogel.pos - f.pos) < 40 && !vorschau ? b.vogel.pos : nil), da = b.da(s) && !vorschau && laenge(b.vogel.pos - kamPos) < 1300
         let h = vogel.bewegung.schritt(f, dt, erregt: erregt, ziel: vorschau ? nil : blick, mantelt: f.lage == .boden && s.getragen != nil && !vorschau, ruft: weich(0.6, 1, b.erregt) * (f.lage == .flug ? 0 : 1), traegt: beute != nil ? min(1, 0.30 + 1.6 * kg / s.art.masse) : stoff ? 0.35 : 0, picken: vorschau || f.lage == .flug ? nil : pickt(s), luftmahl: vorschau ? 0 : s.luftmahl); vogel.sichtbar = true; partner.sichtbar = da; partner.gross = b.groesse
         if da { let h2 = partner.bewegung.schritt(b.vogel, dt, erregt: max(b.erregt, 0.0), ziel: f.pos, mantelt: false), v = vogel!, p = partner!; DispatchQueue.concurrentPerform(iterations: 2) { $0 == 0 ? v.rechne(h) : p.rechne(h2) } } else { vogel.rechne(h) }
-        fluegelwind += ((f.lage == .flug && !vorschau ? f.schlagKraft * weich(4, 1, s.hoeheUeberGrund) : 0) - fluegelwind) * min(1, echt * 6); kameraFuehren(vorschau ? echt : dt, s, f); himmel.stelle(s.lauf, s.wetter, nass: vorschau ? 0 : s.gefieder, eule: s.art.eule); inDerLuft(s, echt); nester(s); tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, dt: probeHalt ? 0 : dt, fang: vogel.fang(stoff ? 0.02 : kg), kurs: f.kurs, blick: f.pos, haengt: haengt, hub: hub, mahl: s.mahl, schnabel: vogel.schnabel); schar.voegel = [vogel, partner] + tiere.voegel; rupfung(s, f, echt)
-        strassenleben(s, dt); marken.liste.removeAll(keepingCapacity: true); if !vorschau { markiere(s, dt); landeplatz(s, echt) }
+        fluegelwind += ((f.lage == .flug && !vorschau ? f.schlagKraft * weich(4, 1, s.hoeheUeberGrund) : 0) - fluegelwind) * min(1, echt * 6); kameraFuehren(vorschau ? echt : dt, s, f); himmel.stelle(s.lauf, s.wetter, nass: vorschau ? 0 : s.gefieder, eule: s.art.eule); inDerLuft(s, echt); nester(s); lebensbild(s, probeHalt ? 0 : dt); tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, dt: probeHalt ? 0 : dt, fang: vogel.fang(stoff ? 0.02 : kg), kurs: f.kurs, blick: f.pos, haengt: haengt, hub: hub, mahl: s.mahl, schnabel: vogel.schnabel); schar.voegel = [vogel, partner] + tiere.voegel; rupfung(s, f, echt)
+        strassenleben(s, dt); marken.liste.removeAll(keepingCapacity: true); guard !vorschau else { return }; markiere(s, dt); landeplatz(s, echt); let puls: Float = 0.5 + 0.25 * sin(zeit * 3)
+        for q in s.funde where q.gesehen { let d = laenge(q.ort - kamPos); if d < 55 { marken.liste.append(.init(ort: q.ort + V3(0, 0.05, 0), gross: max(0.16, d * tan(kamFov * .pi / 360) * 0.035), farbe: SIMD4(1, 0.96, 0.82, puls * weich(55, 40, d)), form: 2)) } }
+        for q in s.depots { let d = laenge(q.ort - kamPos); if d < 60, d > 2 { marken.liste.append(.init(ort: q.ort + V3(0, 0.1, 0), gross: max(0.16, d * tan(kamFov * .pi / 360) * 0.035), farbe: SIMD4(0.95, 0.5, 0.65, 0.6 * weich(60, 45, d)), form: 2)) } }
     }
     /// Was der Schnabel gerade tut: fressen nach dem Ablauf der Mahlzeit; beim Abbrechen, Einbauen, Scharren und Graben beugt sich der Vogel im Takt zur Arbeit
     private func pickt(_ s: Spiel) -> Picken? {
-        if let m = s.mahl { return m.picken }; guard s.arbeit > 0 || s.bauZeit > 0 || s.graben > 0 else { return nil }; let w = zeit * (s.graben > 0 ? 6.5 : 4.2); return Picken(beuge: 0.72 + 0.28 * sin(w), seite: 0.22 * sin(zeit * 2.3), hoch: 0)
+        if let m = s.mahl { return m.picken }; if s.wuergen > 0.01 { return Picken(beuge: 0.34 * s.wuergen, seite: 0.05 * sin(zeit * 7), hoch: 0) }; guard s.arbeit > 0 || s.bauZeit > 0 || s.graben > 0 else { return nil }; let w = zeit * (s.graben > 0 ? 6.5 : 4.2); return Picken(beuge: 0.72 + 0.28 * sin(w), seite: 0.22 * sin(zeit * 2.3), hoch: 0)
     }
     private var hub: Float = 0, zupferAlt = 0, gepacktAlt = 0, verzehrtAlt = 0
     /// Federn fliegen auf, sobald der Schnabel zieht; nach der Mahlzeit bleibt die Rupfung zurueck
@@ -139,6 +176,7 @@ final class Szene: NSObject, ObservableObject {
         for k in s.welt.bauten?.kaesten ?? [] { a.append(Kartenmarke(sorte: k.ort == .falken ? .falken : .kasten, x: k.p.x, n: -k.p.z, text: "")) }
         for h in s.natur.hoehlen { a.append(Kartenmarke(sorte: h.form >= 7 ? .obst : .hoehle, x: h.p.x, n: -h.p.z, text: "")) }
         for b in s.natur.reviere?.bewohner ?? [] where b.weib && b.leer <= 0 { a.append(Kartenmarke(sorte: .revier, x: b.heim.p.x, n: -b.heim.p.z, text: Art.mit(b.art).name)) }
+        for d in s.depots { a.append(Kartenmarke(sorte: .depot, x: d.x, n: -d.z, text: "")) }; for f in s.funde where f.gesehen { a.append(Kartenmarke(sorte: .fund, x: f.ort.x, n: -f.ort.z, text: "")) }
         return a
     }
     /// Fertige Brutplaetze fuer diese Art, naechste zuerst: Eulenkaesten, Falkenkasten, Baumhoehlen
@@ -155,7 +193,7 @@ final class Szene: NSObject, ObservableObject {
         for q in altOrte { for g in Bauwerk.altnest { tiere.fest.append((g, q, streu(Int(q.x), Int(q.z)) * 6.283, 1)) } }
         for h in altHoehlen { tiere.fest.append((Bauwerk.hoehle(h.form), h.baum, h.dreh, h.s)) }
         for b in s.welt.bauten?.scheunen ?? [] { let d = b.c - SIMD2(kamPos.x, -kamPos.z); if (d * d).sum() < 90 * 90 { let q = b.c + b.e * (b.L * 0.35); tiere.fest.append((Bauwerk.papiernest, V3(q.x, b.first - 0.22, -q.y), 0, 1)) } }
-        if let n = s.nest { if let p = n.plan { let boden = n.ort.y - s.welt.hoehe(n.ort.x, -n.ort.z) < 0.5; for g in Bauwerk.nest(s.art.id, p, n.teile, boden: boden) { tiere.fest.append((g, n.ort, 0.4, 1)) } } else if !n.alt, n.mulde > 0.05, !n.ohneMulde { tiere.fest.append((Bauwerk.mulde, n.ort, 0, (0.5 + 0.5 * n.mulde) * klemme(s.art.spannweite * 0.9, 0.6, 1.9))) } }
+        if let n = s.nest { if let p = n.plan { let boden = n.ort.y - s.welt.hoehe(n.ort.x, -n.ort.z) < 0.5; for g in Bauwerk.nest(s.art.id, p, n.teile, boden: boden) { tiere.fest.append((g, n.ort, 0.4, 1)) }; if n.fertig { tiere.fest.append((Bauwerk.polster, n.ort, 0.9, p.radius * 0.80)) } } else if !n.alt, n.mulde > 0.05, !n.ohneMulde { tiere.fest.append((Bauwerk.mulde, n.ort, 0, (0.5 + 0.5 * n.mulde) * klemme(s.art.spannweite * 0.9, 0.6, 1.9))) } }
     }
     /// Beim Laden einmal rundum schauen, damit alle Daten auf der Grafikkarte liegen, bevor es losgeht
     private func aufwaermen(_ s: Spiel, _ z: Zeichner, _ ziel: @escaping () -> CAMetalDrawable?) {
@@ -280,7 +318,7 @@ final class Szene: NSObject, ObservableObject {
     private func zeige(_ s: Spiel) {
         let f = s.flug, b = s.balz; var n = Stand()
         n.tempo = Int((f.angelegt > 0.5 ? f.v : f.v) * 3.6); n.hoehe = max(0, Int(s.hoeheUeberGrund)); n.steigen = (f.steigen * 10).rounded() / 10; n.puste = (s.puste * 100).rounded() / 100; n.energie = (s.energie * 100).rounded() / 100; n.meldung = s.meldungZeit > 0 ? s.meldung : ""; n.lage = f.lage; n.traegt = s.getragen != nil; n.ziele = s.ziele; n.kurs = (f.kurs * 60).rounded() / 60; n.ort = [f.pos.x.rounded(), -f.pos.z.rounded()]
-        n.ruettelt = f.ruetteln > 0.3; n.partnerOrt = b.da(s) && b.bekannt ? [b.vogel.pos.x.rounded(), -b.vogel.pos.z.rounded()] : nil; n.horstOrt = s.horst.map { [$0.x, -$0.z] }; n.brutOrte = brutplaetze.map { [$0.x, -$0.z] }; n.datum = s.lauf.datum; n.wetterbild = s.wetter.bild; if demo == nil, !vorschau, s.lauf.jahrtag != UserDefaults.standard.float(forKey: "jahrtag") { UserDefaults.standard.set(s.lauf.jahrtag, forKey: "jahrtag"); jahreszeit = s.lauf.jahreszeit }; n.uhr = s.lauf.uhr; n.tageszeit = s.lauf.name; n.licht = (s.lauf.licht * 20).rounded() / 20; n.deckung = s.deckung; n.hassen = (s.hassen * 50).rounded() / 50; n.gehasst = s.gehasst; n.raffung = s.lauf.raffung
+        n.ruettelt = f.ruetteln > 0.3; n.partnerOrt = b.da(s) && b.bekannt ? [b.vogel.pos.x.rounded(), -b.vogel.pos.z.rounded()] : nil; n.horstOrt = s.horst.map { [$0.x, -$0.z] }; n.brutOrte = brutplaetze.map { [$0.x, -$0.z] }; n.versteckbar = s.kannVerstecken; n.depot = s.depotNah != nil; n.zieht = s.zugunruhe; n.verletzt = s.verletzt; n.junge = s.familie.map { q in q.da.map { q.jungen[$0].hunger } } ?? []; n.datum = s.lauf.datum; n.wetterbild = s.wetter.bild; if demo == nil, !vorschau, s.lauf.jahrtag != UserDefaults.standard.float(forKey: "jahrtag") { UserDefaults.standard.set(s.lauf.jahrtag, forKey: "jahrtag"); jahreszeit = s.lauf.jahreszeit }; n.uhr = s.lauf.uhr; n.tageszeit = s.lauf.name; n.licht = (s.lauf.licht * 20).rounded() / 20; n.deckung = s.deckung; n.hassen = (s.hassen * 50).rounded() / 50; n.gehasst = s.gehasst; n.raffung = s.lauf.raffung
         n.fokusText = s.fokus.map { let t = s.natur.tiere[$0]; return "\(t.name) · \(Int(laenge(t.ort - f.pos))) m" + (t.tun == .schlaeft ? (t.vogel.map { Art.mit($0).eule } ?? false ? " · sitzt" : " · schläft") : t.tun == .sitzt ? " · sitzt" : t.art == .wespe ? " · folge ihr zum Nest" : "") }; n.beuteDa = !s.entdeckt.isEmpty; n.bildrate = Int((1 / max(0.002, mittel)).rounded()); n.uebergabe = b.bereit(s); if case .klatschen? = b.jetzt { n.klatschen = true }; n.gepaart = b.gepaart; n.horstDa = s.nest != nil; n.sammelt = s.sammelbar != nil; n.scharrt = s.amNest && s.nest?.plan == nil && s.nest?.fertig == false; n.stoff = s.getragen.map { Tierdaten.stoff.contains(s.natur.tiere[$0].art) } ?? false; n.lauscht = s.lauschen; n.landbar = landeZiel != nil; n.stoss = steuer.stoss; n.grafik = (zeichner.grafikzeitLesen() * 10).rounded() / 10; n.rechnen = (rechenzeit * 10).rounded() / 10; n.schaerfe = Int(Szene.schaerfe[stufe] * 100)
         DispatchQueue.main.async { [self] in if stand != n { stand = n } }
     }
@@ -324,7 +362,7 @@ final class Szene: NSObject, ObservableObject {
         Probe(name: "verkehrnacht", art: "waldkauz", std: 22, dauer: 2, auf: { z, s in Szene.ort(s, 5900, 4300, 45, 0.5) }, kamera: { z, s in z.amAuto(s) })
     ]
     private func probe(_ s: Spiel, _ dt: Float) {
-        guard demo == "alle" else { if let d = demo, d != "start", vorschau { vorschau = false; pause = false; Szene.ort(s, 5300, 3050, 32, -0.5) }; return }; if aufnahme || artLaedt { return }; probeZeit += dt; probeBilder += 1
+        guard demo == "alle" else { if let d = demo, d != "start", d != "sammlung", vorschau { vorschau = false; pause = false; Szene.ort(s, 5300, 3050, 32, -0.5) }; return }; if aufnahme || artLaedt { return }; probeZeit += dt; probeBilder += 1
         let fertig = probeNr >= 0 && probeZeit > proben[probeNr].dauer + 0.5; if probeNr >= 0, !fertig { let p = proben[probeNr]; probeHalt = probeZeit > p.dauer; probeKamera = p.kamera?(self, s); return }; aufnahme = true
         if fertig { let p = proben[probeNr]; print("PROBE \(p.name) Bilder/s \(Double(probeBilder) / max(0.01, CACurrentMediaTime() - probeStart)) Grafik \(zeichner.grafikzeitLesen()) ms Rechnen \(rechenzeit) ms Ort \(s.flug.pos) v \(s.flug.v) agl \(s.hoeheUeberGrund) \(s.meldung)"); foto(String(format: "%02d_", probeNr) + p.name) }
         DispatchQueue.main.async { self.probeWeiter() }

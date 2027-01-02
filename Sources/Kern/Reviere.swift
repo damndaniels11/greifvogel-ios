@@ -122,7 +122,7 @@ extension Tierwelt {
         for s in greifSlots { let t = tiere[s]; guard let b = t.bewohner else { continue }; let d = hypot(t.x - um.x, t.n + um.z); if t.tun != .gefangen, t.tun != .uebergeben, d > 1300 { tiere[s].aktiv = false; tiere[s].bewohner = nil; rv.setze(b) { $0.slot = nil; $0.warte = 6 } } }
         var frei = greifSlots.filter { tiere[$0].bewohner == nil && tiere[$0].tun != .gefangen && tiere[$0].tun != .uebergeben }; if frei.isEmpty { return }
         for i in rv.bewohner.indices {
-            let b = rv.bewohner[i]; if b.slot != nil || b.leer > 0 { continue }; if b.warte > 0, !neu { rv.setze(i) { $0.warte -= 0.4 }; continue }; let d = hypot(b.heim.p.x - um.x, b.heim.p.z - um.z); if d > b.jagd + 900 { continue }
+            let b = rv.bewohner[i]; if b.slot != nil || b.leer > 0 || !anwesend(b.art) { continue }; if b.warte > 0, !neu { rv.setze(i) { $0.warte -= 0.4 }; continue }; let d = hypot(b.heim.p.x - um.x, b.heim.p.z - um.z); if d > b.jagd + 900 { continue }
             let a = Art.mit(b.art), munter = wach(a); var p = b.schlaf, tun = Tier.Tun.schlaeft
             if munter {
                 // Irgendwo im eigenen Revier; liegt das gerade ausser Sichtweite, bleibt er unsichtbar
@@ -130,13 +130,13 @@ extension Tierwelt {
                 let m = V3(x, welt.hoehe(x, n), -n); if zufall(0, 1) < Tierwelt.sitzanteil(a), let q = platzFuer(b, m, 0, 90, um) { p = q; tun = .sitzt } else { p = Sitz(p: m); tun = .kreist }
             } else if laenge(p.p - um) > 1000 || (laenge(p.p - um) < 45 && !neu) { rv.setze(i) { $0.warte = 4 }; continue }
             guard let s = frei.popLast() else { return }; rv.setze(i) { $0.slot = s }; var t = Tier(art: .sgreif, id: nummer()); t.vogel = b.art; t.bewohner = i; t.aktiv = true; t.x = p.p.x; t.n = -p.p.z; t.y = p.p.y; t.blick = p.kurs ?? zufall(0, 6.283); t.tun = tun; t.zeit = zufall(10, 60); t.phase = zufall(0, 1)
-            if tun == .kreist { t.y += Tierwelt.flughoehe(a, t.id); t.bau = (t.x, t.n); t.tempo = a.vReise } ; tiere[s] = t
+            if tun == .kreist { t.y += Tierwelt.flughoehe(a, t.id); t.bau = (t.x, t.n); t.tempo = a.vReise; if a.beute.contains(.feldmaus), zufall(0, 1) < 0.14 { t.traegt = .feldmaus } } ; tiere[s] = t
         }
     }
     static func sitzanteil(_ a: Art) -> Float { switch a.id { case "rotmilan", "schwarzmilan", "rohrweihe", "kornweihe", "wiesenweihe", "sumpfohreule": return 0.15; case "turmfalke": return 0.4; case "habicht", "sperber": return 0.85; case "maeusebussard", "wanderfalke", "uhu": return 0.65; case "schleiereule", "waldohreule": return 0.35; default: return a.eule ? 0.8 : 0.5 } }
     static func flughoehe(_ a: Art, _ id: Int) -> Float { switch a.id { case "rohrweihe", "kornweihe", "wiesenweihe", "sumpfohreule": return 4; case "schleiereule", "waldohreule": return 4.5; case "turmfalke": return 22; case "habicht", "sperber", "merlin": return 16; default: return a.eule ? 7 : 70 + Float(id % 7) * 9 } }
 
-    private func losZu(_ t: inout Tier, _ s: Sitz, _ st: Float) { t.ziel = s.p + V3(0, st, 0); t.zielKurs = s.kurs; if t.tun == .sitzt || t.tun == .schlaeft { t.y += st; t.tempo = 3; t.neig = 0.2; t.blick = atan2(t.ziel.x - t.x, -t.ziel.z - t.n) }; t.tun = .fliegt; t.zeit = 60; t.schlag = 1 }
+    func losZu(_ t: inout Tier, _ s: Sitz, _ st: Float) { t.ziel = s.p + V3(0, st, 0); t.zielKurs = s.kurs; if t.tun == .sitzt || t.tun == .schlaeft { t.y += st; t.tempo = 3; t.neig = 0.2; t.blick = atan2(t.ziel.x - t.x, -t.ziel.z - t.n) }; t.tun = .fliegt; t.zeit = 60; t.schlag = 1 }
     func greifSchritt(_ t: inout Tier, _ dt: Float, _ f: Flug, _ jaeger: Art) {
         guard t.aktiv, let bi = t.bewohner, let rv = reviere, t.tun != .gefangen, t.tun != .uebergeben else { return }; let b = rv.bewohner[bi], a = Art.mit(b.art), st = a.steh, munter = wach(a); t.zeit -= dt
         let hin = f.pos - t.ort, ab = laenge(hin), feind = Bestand.greifbeute(jaeger.id).contains(b.art)
@@ -151,20 +151,31 @@ extension Tierwelt {
             guard t.zeit < 0 else { return }; if !munter { if laenge(b.schlaf.p - t.ort) < 1.5 { t.tun = .schlaeft; t.zeit = 20 } else { losZu(&t, b.schlaf, st) }; return }
             if zufall(0, 1) < Tierwelt.sitzanteil(a), let q = platzFuer(b, t.ort, 50, 260, f.pos) { losZu(&t, q, st) } else { kreisen(&t, a) }
         case .fliegt:
-            // Zielflug zum Ansitz: unten herum anfliegen und zuletzt hochziehen
-            let d = t.ziel - t.ort, L = laenge(d), e = winkel(atan2(d.x, -d.z) - t.blick), eng = 1.6 + 7 / max(1, L * 0.35); t.blick += klemme(e * (1.5 + eng * 0.5), -eng, eng) * dt; t.quer += (klemme(e, -0.9, 0.9) * weich(1, 6, L) - t.quer) * min(1, dt * 5)
-            let soll: Float = L < 12 ? max(2.2, 1.6 + L * 0.72) : a.vReise; t.tempo += (soll - t.tempo) * min(1, dt * 2.5); let tief: Float = L > 9 ? min(3, L * 0.07) : 0, g = welt.hoehe(t.x, t.n), vy = klemme((d.y - tief) / max(0.25, L / max(2, t.tempo)), -5, 4)
-            let flach = max(0, t.tempo * t.tempo - vy * vy).squareRoot() * max(0.15, cos(e)); if L < 3 { let q = d / max(L, 0.01) * t.tempo; t.x += q.x * dt; t.n -= q.z * dt; t.y = max(t.y + q.y * dt, welt.hoehe(t.x, t.n) + 0.05) } else { t.x += sin(t.blick) * flach * dt; t.n += cos(t.blick) * flach * dt; t.y = max(g + 0.8, t.y + vy * dt) }; t.neig += (atan2(vy, max(t.tempo, 3)) - t.neig) * min(1, dt * 4); t.schlag += ((vy < -1 && L > 15 ? 0 : 1) - t.schlag) * min(1, dt * 5); t.phase += dt * a.takt
-            if L < 0.25 || (L < 1 && t.zeit < 0) { t.x = t.ziel.x; t.n = -t.ziel.z; t.y = t.ziel.y - st; t.tun = munter ? .sitzt : .schlaeft; t.tempo = 0; t.quer = 0; t.neig = 0; t.schlag = 0; t.zeit = zufall(20, 90); if let k = t.zielKurs { t.blick = abs(winkel(k - t.blick)) < 1.6 ? k : k + .pi } } else if t.zeit < 0 { t.zeit = 20; t.y += 3 }
+            zielflug(&t, dt, a, munter)
         case .ruettelt:
             t.tempo += (0.2 - t.tempo) * min(1, dt * 3); t.schlag = 1; t.phase += dt * a.taktLangsam * 1.14; t.quer *= 1 - min(1, dt * 4); t.neig = 0; t.blick += winkel(atan2(-welt.wind.x, welt.wind.z) - t.blick) * min(1, dt * 2); t.y += (welt.hoehe(t.x, t.n) + 15 + 3 * sin(Float(t.id)) - t.y) * min(1, dt * 0.5); if t.zeit < 0 { t.tun = .kreist; t.zeit = zufall(7, 14); t.bau = (klemme(t.x + zufall(-70, 70), 300, Welt.breite - 300), klemme(t.n + zufall(-70, 70), 300, Welt.tiefe - 300)) }
         case .angreift: uhuAngriff(&t, dt, f, a)
+        case .stiehlt: diebflug(&t, dt, f, a)
         default:
             if a.id == "uhu", uhuSchlaegtZu(&t, f, jaeger, ab) { return }; suchflug(&t, dt, a, b, f, feind, ab, munter)
         }
     }
+    func zielflug(_ t: inout Tier, _ dt: Float, _ a: Art, _ munter: Bool) {
+        let st = a.steh
+            // Zielflug zum Ansitz: unten herum anfliegen und zuletzt hochziehen
+            let d = t.ziel - t.ort, L = laenge(d), e = winkel(atan2(d.x, -d.z) - t.blick), eng = 1.6 + 7 / max(1, L * 0.35); t.blick += klemme(e * (1.5 + eng * 0.5), -eng, eng) * dt; t.quer += (klemme(e, -0.9, 0.9) * weich(1, 6, L) - t.quer) * min(1, dt * 5)
+            let soll: Float = L < 12 ? max(2.2, 1.6 + L * 0.72) : a.vReise; t.tempo += (soll - t.tempo) * min(1, dt * 2.5); let tief: Float = L > 9 ? min(3, L * 0.07) : 0, g = welt.hoehe(t.x, t.n), vy = klemme((d.y - tief) / max(0.25, L / max(2, t.tempo)), -5, 4)
+            let flach = max(0, t.tempo * t.tempo - vy * vy).squareRoot() * max(0.15, cos(e)); if L < 3 { let q = d / max(L, 0.01) * t.tempo; t.x += q.x * dt; t.n -= q.z * dt; t.y = max(t.y + q.y * dt, welt.hoehe(t.x, t.n) + 0.05) } else { t.x += sin(t.blick) * flach * dt; t.n += cos(t.blick) * flach * dt; t.y = max(g + 0.8, t.y + vy * dt) }; t.neig += (atan2(vy, max(t.tempo, 3)) - t.neig) * min(1, dt * 4); t.schlag += ((vy < -1 && L > 15 ? 0 : 1) - t.schlag) * min(1, dt * 5); t.phase += dt * a.takt
+            if L < 0.25 || (L < 1 && t.zeit < 0) { t.x = t.ziel.x; t.n = -t.ziel.z; t.y = t.ziel.y - st; t.tun = munter ? .sitzt : .schlaeft; t.tempo = 0; t.quer = 0; t.neig = 0; t.schlag = 0; t.traegt = nil; t.zeit = zufall(20, 90); if let k = t.zielKurs { t.blick = abs(winkel(k - t.blick)) < 1.6 ? k : k + .pi } } else if t.zeit < 0 { t.zeit = 20; t.y += 3 }
+    }
     /// Nach einem Fehlgriff sucht der Greif das Weite
     func verjage(_ i: Int, _ vor: V3) { guard let b = tiere[i].bewohner, let rv = reviere else { return }; let w = rv.bewohner[b], a = Art.mit(w.art); if let q = platzFuer(w, tiere[i].ort, 120, 320, vor) { losZu(&tiere[i], q, a.steh) } else { kreisen(&tiere[i], a) } }
+    /// Fliegt geradewegs auf den fressenden Spieler zu; danach mit oder ohne Beute davon
+    private func diebflug(_ t: inout Tier, _ dt: Float, _ f: Flug, _ a: Art) {
+        if t.zeit < 0 { kreisen(&t, a); t.bau = (t.x + sin(t.blick) * 200, t.n + cos(t.blick) * 200); return }
+        let d = f.pos + V3(0, 0.3, 0) - t.ort, L = laenge(d), e = winkel(atan2(d.x, -d.z) - t.blick), w = klemme(e * 3, -2.4, 2.4); t.phase += dt * a.takt; t.blick += w * dt; t.quer += (klemme(w * 0.5, -0.8, 0.8) - t.quer) * min(1, dt * 4); let soll: Float = L < 14 ? 7 + L * 0.4 : a.vReise * 1.25; t.tempo += (soll - t.tempo) * min(1, dt * 1.5)
+        let vy = klemme(d.y * 1.2, -7, 5), g = welt.hoehe(t.x, t.n); t.x += sin(t.blick) * t.tempo * dt; t.n += cos(t.blick) * t.tempo * dt; t.y = max(g + 0.5, t.y + vy * dt); t.neig += (atan2(vy, max(3, t.tempo)) - t.neig) * min(1, dt * 4); t.schlag = L > 30 ? 1 : 0.6
+    }
     private func kreisen(_ t: inout Tier, _ a: Art) { if t.tun == .sitzt || t.tun == .schlaeft { t.y += a.steh; t.tempo = 4 }; t.tun = .kreist; t.zeit = zufall(25, 70); t.bau = (t.x + zufall(-60, 60), t.n + zufall(-60, 60)); t.schlag = 1 }
     private func suchflug(_ t: inout Tier, _ dt: Float, _ a: Art, _ b: Bewohner, _ f: Flug, _ feind: Bool, _ ab: Float, _ munter: Bool) {
         let niedrig = Tierwelt.flughoehe(a, t.id), segelt = niedrig > 60, R: Float = segelt ? 48 : a.ruettelt ? 30 : 38, v = a.vReise * (segelt ? 0.95 : 0.9), w = v / R; t.phase += dt * a.takt

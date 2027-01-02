@@ -7,6 +7,8 @@ final class Balz {
     let welt: Welt, art: Art
     private(set) var mitte: V3
     private(set) var vogel: Flug, modus = Modus.kreist, tag = 0, schritt = 0, zahl: Float = 0, gepaart = false
+    /// Auf dem Nest: dort sitzt sie und bruetet oder hudert, auch wenn sie sonst schliefe
+    var nestplatz: V3? = nil
     /// Hat der Spieler sie schon gehoert oder gesehen? Erst dann steht sie auf der Karte
     private(set) var bekannt = false
     /// Rufe, die in diesem Augenblick zu hoeren sind: 1 Spieler, 2 Partner. Die App spielt sie ab
@@ -37,9 +39,12 @@ final class Balz {
         }
         return best.1
     }
+    /// Fuer gespeicherte Spiele: die beiden sind schon ein Paar
+    func verpaare() { gepaart = true; bekannt = true; tag = ablauf.count; schritt = 0; pauseTag = -1; modus = .kreist }
     /// Groesse des Weibchens gegenueber dem Modell
     var groesse: Float { art.id == "sperber" || art.id == "habicht" ? 1.20 : art.id == "wanderfalke" || art.id == "merlin" || art.id == "baumfalke" ? 1.13 : 1.06 }
-    func da(_ s: Spiel) -> Bool { art.nachtaktiv ? s.lauf.licht < 0.7 : s.lauf.licht > 0.2 }
+    func da(_ s: Spiel) -> Bool { nestplatz != nil || wach(s) }
+    private func wach(_ s: Spiel) -> Bool { art.nachtaktiv ? s.lauf.licht < 0.7 : s.lauf.licht > 0.2 }
     /// Zwischen zwei Balztagen zieht sie sich zurueck
     var ruht: Bool { !gepaart && pauseTag >= 0 }
     var jetzt: Balzschritt? { gepaart || ruht || tag >= ablauf.count || schritt >= ablauf[tag].count ? nil : ablauf[tag][schritt] }
@@ -133,6 +138,7 @@ final class Balz {
                 if let p = z { modus = .fliegtAn(p, k) }
             }
         }
+        if let n = nestplatz { sollSitzen = false; switch modus { case .sitzt(let p) where laenge(p - n) < 0.3: break; case .fliegtAn(let p, _) where laenge(p - n) < 0.3: break; default: modus = .fliegtAn(n, nil) } } else if case .sitzt(let p) = modus, let h = s.horst, laenge(p - h) < 0.5 + art.steh { modus = .kreist }
         // Sitzplatz waehlen: ein Ast in der Naehe des Spielers, aber nicht direkt neben ihm; das Paar sitzt am Horst
         if sollSitzen {
             switch modus { case .sitzt, .fliegtAn, .faengt: break; default: sitzPause -= dt; if sitzPause < 0 {
@@ -140,7 +146,7 @@ final class Balz {
                 func wert(_ q: Sitz) -> Float { laenge(q.p - um2) + abs(q.p.y - um2.y) }
                 if let p = s.sitze(um2, 120).filter({ $0.p.y > welt.hoehe($0.p.x, -$0.p.z) + 3 && laenge($0.p - f.pos) > frei && $0.ort != .kasten && $0.ort != .scheune }).min(by: { wert($0) < wert($1) }) { modus = .fliegtAn(p.p + V3(0, art.steh, 0), p.kurs) }
             } }
-        } else { switch modus { case .sitzt, .fliegtAn: modus = .kreist; default: break } }
+        } else if nestplatz == nil { switch modus { case .sitzt, .fliegtAn: modus = .kreist; default: break } }
         if case .kreist = modus { switch jetzt { case .kreisen?, .wellen?, .klatschen?, .steil?, .uebergabe?: if laenge(vogel.pos - f.pos) < 320, f.lage == .flug { modus = .folgt }; default: break } }
         if case .folgt = modus { if f.lage != .flug || laenge(vogel.pos - f.pos) > 480 { modus = .kreist }; if case .ruf? = jetzt { modus = .kreist }; if jetzt == nil { modus = .kreist } }
         if case .heim = modus, laenge(V3(vogel.pos.x - mitte.x, 0, vogel.pos.z - mitte.z)) < 80 { modus = .kreist }

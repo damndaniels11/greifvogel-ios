@@ -8,8 +8,8 @@ struct Tierdaten {
     var tag: Float = 1, nacht: Float = 1                                                // Anteil, der dann unterwegs ist
     var raum: Set<Boden> = [.wiese, .sonst], kg: Float = 1, auffall: Float = 1     // Gewicht; wie weit sie zu sehen ist
     static let alle: [TierArt: Tierdaten] = [
-        .feldmaus: Tierdaten(name: "Feldmaus", zahl: 56, innen: 15, aussen: 250, gehen: 0.75, rennen: 2.1, tag: 0.95, nacht: 0.6, raum: [.wiese, .sonst, .acker, .obst], kg: 0.022),
-        .waldmaus: Tierdaten(name: "Waldmaus", zahl: 16, innen: 15, aussen: 220, gehen: 0.9, rennen: 2.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch, .obst, .sonst], kg: 0.02),
+        .feldmaus: Tierdaten(name: "Feldmaus", zahl: 96, innen: 15, aussen: 250, gehen: 0.75, rennen: 2.1, tag: 0.95, nacht: 0.6, raum: [.wiese, .sonst, .acker, .obst], kg: 0.022),
+        .waldmaus: Tierdaten(name: "Waldmaus", zahl: 27, innen: 15, aussen: 220, gehen: 0.9, rennen: 2.5, tag: 0, nacht: 1, raum: [.wald, .gebuesch, .obst, .sonst], kg: 0.02),
         .kaninchen: Tierdaten(name: "Jungkaninchen", zahl: 2, gruppe: 4, innen: 40, aussen: 330, gehen: 0.7, rennen: 7, flucht: 16, tag: 0.5, nacht: 1, raum: [.wiese, .obst, .gebuesch, .sonst], kg: 0.38, auffall: 1.9),
         .hase: Tierdaten(name: "Feldhase", zahl: 4, innen: 60, aussen: 420, gehen: 0.9, rennen: 14, flucht: 14, tag: 0.5, nacht: 1, raum: [.acker, .wiese, .sonst], kg: 3.2, auffall: 2.2),
         .reh: Tierdaten(name: "Reh", zahl: 2, gruppe: 3, innen: 90, aussen: 520, gehen: 0.9, rennen: 11, flucht: 13, tag: 0.5, nacht: 1, raum: [.wiese, .acker, .wald, .sonst], kg: 20, auffall: 4),
@@ -61,10 +61,14 @@ struct Tierdaten {
 }
 
 struct Tier {
-    enum Tun { case frisst, laeuft, erstarrt, flieht, imBau, gefangen, fliegt, sitzt, kreist, hasst, schlaeft, singt, uebergeben, ruettelt, angreift }
+    enum Tun { case frisst, laeuft, erstarrt, flieht, imBau, gefangen, fliegt, sitzt, kreist, hasst, schlaeft, singt, uebergeben, ruettelt, angreift, stiehlt }
     var art: TierArt, id: Int, gruppe = 0
     /// Bei Greifen und Eulen am Schlafplatz die genaue Art
     var vogel: String? = nil, bewohner: Int? = nil, zielKurs: Float? = nil
+    /// Eigenes Junges des Spielers: seine Kennzahl, sonst -1 (-2: freier Platz)
+    var jung = -1
+    /// Beute, die ein anderer Greif gerade in den Faengen traegt
+    var traegt: TierArt? = nil
     var name: String { vogel.map { Art.mit($0).name } ?? Tierdaten.alle[art]!.name }
     var kg: Float { vogel.map { Art.mit($0).masse } ?? Tierdaten.alle[art]!.kg }
     var x: Float = 0, n: Float = 0, y: Float = 0, blick: Float = 0, neig: Float = 0, quer: Float = 0
@@ -124,7 +128,24 @@ final class Tierwelt {
         for _ in 0..<Tierwelt.greifplaetze { greifSlots.append(tiere.count); tiere.append(Tier(art: .sgreif, id: naechste)); naechste += 1 }
         for a in [TierArt.kuh, .pferd, .schaf] { for _ in 0..<(a == .schaf ? 14 : 12) { tiere.append(Tier(art: a, id: naechste)); naechste += 1 } }      // Vorrat, wird auf nahe Weiden verteilt
     }
-    private func anteil(_ d: Tierdaten, _ licht: Float) -> Float { misch(d.nacht, d.tag, licht) }
+    /// Jahreszeit, Maeusejahr und Frost bestimmen, wer unterwegs ist; `dieb`: wer es gerade auf die Beute des Spielers abgesehen hat
+    var jahrtag: Float = 121, maeuse: Float = 1, frost = false, dieb: Int? = nil
+    /// Zugvoegel, Insekten, Lurche und Igel fehlen im Winter, Maeuse schwanken von Jahr zu Jahr und sind im Herbst am haeufigsten
+    private func anteil(_ a: TierArt, _ d: Tierdaten, _ licht: Float) -> Float {
+        let t = jahrtag, w = misch(d.nacht, d.tag, licht); func zeit(_ von: Float, _ bis: Float) -> Float { t > von && t < bis ? w : -1 }
+        switch a {
+        case .schwalbe: return zeit(100, 268); case .libelle: return zeit(138, 285); case .wespe, .wespennest, .wabe: return zeit(100, 285); case .kroete: return frost ? -1 : zeit(66, 300); case .igel: return zeit(82, 318); case .star: return zeit(46, 330); case .lerche: return zeit(38, 312); case .regenwurm: return frost ? -1 : w
+        case .kuh, .schaf: return w
+        case .feldmaus, .waldmaus: return w * min(1, maeuse * 0.60 * (0.82 + 0.28 * sin(2 * .pi * (t - 170) / 365)))
+        default: return w }
+    }
+    /// Ob eine Greif- oder Eulenart zu dieser Jahreszeit im Revier ist
+    func anwesend(_ id: String) -> Bool {
+        if let z = Spiel.zug[id], id != "fischadler" { return jahrtag > z.an - 6 && jahrtag < z.ab + 8 }
+        switch id { case "merlin", "kornweihe", "sumpfohreule": return jahrtag > 265 || jahrtag < 112; case "fischadler": return jahrtag > 80 && jahrtag < 130 || jahrtag > 222 && jahrtag < 290; default: return true }
+    }
+    /// Alles neu verteilen, etwa nach der Rueckkehr aus dem Winterquartier
+    func leere() { for i in tiere.indices where tiere[i].tun != .gefangen && tiere[i].weide < 0 { if let b = tiere[i].bewohner { reviere?.setze(b) { $0.slot = nil; $0.warte = 0 } }; tiere[i].bewohner = nil; tiere[i].aktiv = false; tiere[i].gesehen = 0; tiere[i].zeit = 0 }; dieb = nil; greifUhr = -99 }
     private func platz(_ a: TierArt, _ um: V3, _ r0: Float, _ r1: Float) -> (Float, Float)? {
         let d = Tierdaten.alle[a]!
         for _ in 0..<40 {
@@ -213,7 +234,7 @@ final class Tierwelt {
         if t.tun == .gefangen || t.tun == .uebergeben { return }
         let d = Tierdaten.alle[t.art]!, dx = t.x - f.pos.x, dn = t.n + f.pos.z, d2 = (dx * dx + dn * dn).squareRoot(); t.zeit -= dt
         if t.weide < 0 {
-            let wach = anteil(d, licht) > Float(t.id % 97) / 97, weg = d2 > (t.tun == .kreist || t.art == .schleiereule ? 1100 : max(d.aussen, 300) * 1.35)
+            let wach = anteil(t.art, d, licht) > Float(t.id % 97) / 97, weg = d2 > (t.tun == .kreist || t.art == .schleiereule ? 1100 : max(d.aussen, 300) * 1.35)
             if !t.aktiv { if t.art == .kuh || t.art == .pferd || t.art == .schaf { return }; if t.zeit < 0 { if wach { setze(&t, f.pos, erst: zeit < 1) } else { t.zeit = 4; t.id = naechste; naechste += 1 } }; return }
             if weg || (!wach && d2 > 70) { t.aktiv = false; t.gesehen = 0; t.zeit = z.f(0.2, 2); return }
         } else if !t.aktiv { return }

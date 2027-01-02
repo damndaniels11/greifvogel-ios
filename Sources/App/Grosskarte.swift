@@ -47,7 +47,7 @@ struct Grosskarte: View {
     private func zeile(_ t: String, _ f: Color) -> some View { HStack(spacing: 8) { Circle().fill(f).overlay(Circle().stroke(Grosskarte.tinte, lineWidth: 1)).frame(width: 13, height: 13); Text(t) } }
     private var legende: some View {
         VStack(alignment: .leading, spacing: 9) {
-            zeile("Dein Horst", .orange); if stand.partnerOrt != nil { zeile("Dein Partner", .yellow) }; zeile("Freier Brutplatz", .green)
+            zeile("Dein Horst", .orange); if marken.contains(where: { $0.sorte == .depot }) { zeile("Beuteversteck", Color(red: 0.93, green: 0.45, blue: 0.62)) }; if marken.contains(where: { $0.sorte == .fund }) { zeile("Feder oder Gewölle gesehen", .white) }; if stand.partnerOrt != nil { zeile("Dein Partner", .yellow) }; zeile("Freier Brutplatz", .green)
             schalter("Nistkästen", .cyan, $kaesten); schalter("Baumhöhlen", Color(red: 0.55, green: 0.33, blue: 0.16), $hoehlen); schalter("Besetzte Reviere", Color(red: 0.72, green: 0.16, blue: 0.13), $reviere)
         }.font(.system(.subheadline, design: .serif)).foregroundStyle(Grosskarte.tinte).padding(14).background(Grosskarte.papier.opacity(0.90), in: RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).stroke(Grosskarte.tinte.opacity(0.5), lineWidth: 1)).padding(.trailing, 32).padding(.bottom, 28)
     }
@@ -63,6 +63,8 @@ struct Grosskarte: View {
             switch k.sorte {
             case .kasten, .falken: if kaesten { punkt(&z, q, 5.5, .cyan) }
             case .hoehle, .obst: if hoehlen { punkt(&z, q, nah ? 4.5 : 3, Color(red: 0.55, green: 0.33, blue: 0.16)) }
+            case .depot: punkt(&z, q, 6.5, Color(red: 0.93, green: 0.45, blue: 0.62))
+            case .fund: punkt(&z, q, 5, .white)
             case .revier: if reviere { punkt(&z, q, 5, Color(red: 0.72, green: 0.16, blue: 0.13)); if nah { let t = Text(k.text).font(.system(size: 13, weight: .semibold, design: .serif)).foregroundColor(Color(red: 0.50, green: 0.08, blue: 0.06)); z.draw(t, at: CGPoint(x: q.x, y: q.y - 14)) } }
             }
         }

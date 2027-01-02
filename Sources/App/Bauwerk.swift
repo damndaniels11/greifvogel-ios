@@ -52,6 +52,12 @@ enum Bauwerk {
     private static func lumpen(_ u: Float) -> SIMD4<Float> { u < 0.4 ? farbe(0.66, 0.66, 0.62) : u < 0.6 ? farbe(0.10, 0.16, 0.34) : u < 0.78 ? farbe(0.45, 0.36, 0.24) : u < 0.9 ? farbe(0.42, 0.07, 0.05) : farbe(0.10, 0.28, 0.16) }
     /// Verwittertes Kraehennest vom Vorjahr
     static let altnest: [Tiergestalt] = nest("alt", Bauplan(stoffe: [(.ast, 8), (.halm, 1)], radius: 0.24, dick: 0.8), 9, boden: false)
+    /// Weiche Auskleidung der fertigen Nestmulde aus feinen Halmen, Wurzeln und Rindenbast; Halbmesser 1
+    static let polster: Tiergestalt = merke("polster") {
+        var m = Netz(), z = Zufall(77); let n = 24, e = UInt32(0); for i in 0..<6 { for j in 0..<n { let t: Float = Float(i) / 5, w: Float = Float(j) / Float(n) * 6.2832, y: Float = -0.05 + 0.13 * t * t; m.p.append(V3(cos(w) * t, y, sin(w) * t)); m.n.append(norm(V3(-cos(w) * t * 0.5, 1, -sin(w) * t * 0.5))); m.uv.append(SIMD2(0, 0)); m.f.append(farbe(0.20, 0.155, 0.095, z.f(0.7, 1.2))) } }
+        for i in 0..<5 { for j in 0..<n { let a = e + UInt32(i * n + j), b = e + UInt32(i * n + (j + 1) % n), c = UInt32(n); m.i += [a, b, b + c, a, b + c, a + c] } }
+        for _ in 0..<420 { let r = z.f(0, 1).squareRoot() * 0.96, w = z.f(0, 6.2832), q = w + 1.57 + z.f(-0.8, 0.8), d = norm(V3(cos(q), z.f(-0.06, 0.10), sin(q))), g = z.f(0.65, 1.25), l = z.f(0.25, 0.7), p = V3(cos(w) * r, -0.04 + 0.13 * r * r + z.f(0, 0.03), sin(w) * r) - d * (l * 0.5); zweig(&m, p, d, l, 0.0085, z.f(0, 1) < 0.3 ? farbe(0.20, 0.13, 0.075, g) : farbe(0.42, 0.34, 0.19, g), &z, seiten: 0, kanten: 3, glieder: 3) }; return m
+    }
     /// Gescharrte Mulde mit etwas Kies und Erde am Rand
     static let mulde: Tiergestalt = merke("mulde") {
         var m = Netz(), z = Zufall(4); let n = 20; for i in 0..<7 { for j in 0..<n { let r: Float = Float(i) * 0.030, w: Float = Float(j) / Float(n) * 6.2832, hoch: [Float] = [0.006, 0.006, 0.008, 0.016, 0.026, 0.014, 0.001], y: Float = hoch[i] + z.f(0, 0.004), neig: Float = i < 4 ? -0.5 : 0.5; m.p.append(V3(cos(w) * r, y, sin(w) * r)); m.n.append(norm(V3(cos(w) * neig, 1, sin(w) * neig))); m.uv.append(SIMD2(0, 0)); m.f.append(farbe(0.24, 0.18, 0.11, (i < 3 ? 0.62 : 1) * z.f(0.8, 1.2))) } }

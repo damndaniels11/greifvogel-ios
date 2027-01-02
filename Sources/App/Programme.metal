@@ -364,6 +364,8 @@ vertex GrasAus vs_gras(uint vid [[vertex_id]], uint iid [[instance_id]], constan
     float zt = r.kamera.w, wi = (sin(zt * 1.5 + o.x * 0.35 + o.z * 0.22) * 0.6 + sin(zt * 3.7 + o.x * 1.9 + o.z * 1.3) * 0.25) * r.baum.z; float3 bi = float3(wi * 0.10 + (z - 0.5) * 0.3, 0.0, -wi * 0.065 + (z2 - 0.5) * 0.3) * hh;
     // Fluegelwind drueckt das Gras unter dem Vogel zur Seite
     float3 zv = o - r.kamera.xyz - r.vogel.xyz; float dv = length(zv); if (r.vogel.w > 0.01 && dv < 3.0) { bi += normalize(float3(zv.x, 0.0, zv.z) + 0.001) * hh * 0.9 * r.vogel.w * weich(3.0, 0.5, dv); hh *= 1.0 - 0.45 * r.vogel.w * weich(3.0, 0.5, dv); }
+    // Rund um das eigene Bodennest ist das Gras niedergetreten
+    float nd = length(o.xz - r.kamera.xz - float2(r.glut.w, r.wolkenSchatten.w)); if (nd < 2.2 && abs(o.y - r.kamera.y - r.wolke.w) < 1.2) { float frei = weich(0.55, 2.2, nd); hh *= 0.10 + 0.90 * frei; br *= 0.5 + 0.5 * frei; bi *= frei; }
     o += (float3(0.0, hh, 0.0) + bi) * q.y; a.uv = float2(u, re + 0.497 - 0.494 * q.y); float3 rel = o - r.kamera.xyz, n = float3(0.0, 1.0, 0.0); a.pos = r.sicht * float4(rel, 1.0); float dk = length(rel); a.sicht = weich(0.35, 1.0, dk);
     float sch = schattenecke(r, tSchatten, rel, n), gegen = pow(max(dot(rel / dk, r.licht.xyz), 0.0), 3.0) * q.y; a.licht = t * mix(0.80, 1.16, q.y) * (r.lichtFarbe.rgb * sch * (max(r.licht.y, 0.0) * 0.95 + gegen * 0.8) + umlicht(r, n) * mix(0.65, 1.0, q.y)); a.nebel = dunstwert(r, rel);
     // Tau: an manchen Halmspitzen blitzt ein Tropfen gegen die Sonne

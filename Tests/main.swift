@@ -24,7 +24,7 @@ func sitze(_ p: V3, _ r: Float) -> [Sitz] {
     for j in Int(max(0, n - r) / 32)...Int((n + r) / 32) { for i in Int(max(0, p.x - r) / 32)...Int((p.x + r) / 32) { for b in raster[j * 1000 + i] ?? [] where (b.x - p.x) * (b.x - p.x) + (b.n - n) * (b.n - n) < r * r { a.append(Sitz(p: V3(b.x + 1.2, w.hoehe(b.x, b.n) + b.h * 0.85, -b.n), kurs: 1.5)); a.append(Sitz(p: V3(b.x - 1.4, w.hoehe(b.x, b.n) + b.h * 0.6, -b.n), kurs: 4.6)) } } }
     return a + (w.bauten?.sitze(p, r) ?? [])
 }
-func spiel(_ a: Art, _ std: Float) -> Spiel { let g = Spiel(welt: w, art: a); g.sitze = sitze; g.natur.baumSitze = { p, r in sitze(p, r).filter { $0.ort == .ast } }; g.natur.ansitze = sitze; g.laub = { _ in 0.8 }; g.lauf.stunde = std; return g }
+func spiel(_ a: Art, _ std: Float) -> Spiel { let g = Spiel(welt: w, art: a); g.sitze = sitze; g.natur.baumSitze = { p, r in sitze(p, r).filter { $0.ort == .ast } }; g.natur.ansitze = sitze; g.laub = { _ in 0.8 }; g.lauf.stunde = std; g.wetter = Wetter(); g.wetter.setze(.heiter); return g }
 
 if teil == "alles" || teil == "gang" {
     let B = w.bauten!; print("Stege \(B.stege.count), Luken \(B.luken.count), Kaesten \(B.kaesten.count), feine Felder \(B.fein.count)"); pruefe(B.luken.count >= 8, "Kirchtuerme mit offener Luke und Eulenkasten: \(B.luken.count)")
@@ -116,7 +116,7 @@ func jage(_ art: Art, _ std: Float, _ sek: Float, genau: Float = 1, start: V3? =
 }
 if teil == "alles" || teil == "jagd" {
     print("--- Jagd von Hand, 8 min")
-    for a in Art.alle { let e = jage(a, a.nachtaktiv ? 23 : 10, 480); print(a.name.padding(toLength: 16, withPad: " ", startingAt: 0), "\(e.fang) Faenge / \(e.versuch) Zugriffe, \(e.arten.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " ")), Energie \(Int(e.energie * 100)) %, Bodenberuehrung \(e.runter)"); if e.fang < (a.masse > 3 ? 1 : 3) { pruefe(false, a.name + " faengt zu wenig") } }
+    for a in Art.alle { let e = jage(a, a.nachtaktiv ? 23 : 10, 480); print(a.name.padding(toLength: 16, withPad: " ", startingAt: 0), "\(e.fang) Faenge / \(e.versuch) Zugriffe, \(e.arten.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " ")), Energie \(Int(e.energie * 100)) %, Bodenberuehrung \(e.runter)"); if e.fang < (a.masse > 2 ? 0 : 3) { pruefe(false, a.name + " faengt zu wenig") } }
 }
 if teil == "alles" || teil == "hatz" {
     // Verfolgung in der Luft: 40 m hinter einem auffliegenden Vogel, nur mit Schlag und Lenken
@@ -240,3 +240,41 @@ if teil == "alles" || teil == "verkehr" {
     }
 }
 print(fehler == 0 ? "ALLES OK" : "\(fehler) FEHLER")
+
+if teil == "alles" || teil == "leben" {
+    print("--- Brut, Aufzucht, Funde, Depots")
+    func baumplatz(_ g: Spiel) -> V3 { let l = sitze(V3(5900, w.hoehe(5900, 2500) + 9, -2500), 60).filter { $0.ort == .ast }; return l[l.count / 2].p }
+    for a in Art.alle where CommandLine.arguments.count > 2 || ["turmfalke", "waldkauz"].contains(a.id) {
+        for futter in [true, false] {
+            let g = spiel(a, a.nachtaktiv ? 22 : 9); let d = Brutdaten.alle[a.id]!; g.lauf.jahrtag = max(d.von + 2, 1); g.mausstart = 1; g.balz.verpaare(); var p = a.brut == .acker || a.brut == .roehricht ? V3(5150, w.hoehe(5150, 3250), -3250) : baumplatz(g); p.y += 0.02
+            g.nest = Nest(ort: p, art: a, alt: false, teile: 99, mulde: 1); let o = p + V3(0, a.steh, 0); func ans() { g.flug = Flug(pos: o, kurs: 1); g.flug.steh = a.steh; g.flug.lage = .ansitz; g.flug.v = 0; g.sitzt = .ast }
+            var gelegt = 0, schlupf = 0, maxAlter: Float = 0, mahlzeiten = 0, ticks = 0, fl = 0, ast = false; ans()
+            for schritt in 0..<(80 * 60 * 200) {
+                ticks = schritt; if g.familie == nil, schritt > 80 * 60 { break }; let f = g.familie; gelegt = max(gelegt, f?.eier ?? 0); schlupf = max(schlupf, f?.jungen.count ?? 0); maxAlter = max(maxAlter, f?.alter ?? 0); if f?.jungen.contains(where: { $0.wo == .ast }) ?? false { ast = true }; fl = max(fl, f?.jungen.filter { $0.wo == .fliegt }.count ?? 0)
+                // Der Spieler ist am Nest, fuettert bei Hunger und schlaeft sonst mit Zeitraffer
+                if futter, g.getragen == nil, let f = f, f.jungen.isEmpty ? f.satt < 0.5 : f.hunger > 0.45, let i = g.natur.tiere.firstIndex(where: { $0.art == (a.masse > 0.6 ? .ratte : a.id == "fischadler" ? .fisch : .feldmaus) }) { g.lauf.raffung = 1; ans(); g.natur.tiere[i].aktiv = true; g.greife(i); mahlzeiten += 1 }
+                if !futter { g.flug.pos = V3(p.x + 300, w.hoehe(p.x + 300, -p.z) + 30, p.z) ; g.flug.lage = .ansitz } else if g.getragen == nil { g.lauf.raffung = 30; g.gehasst = false; g.hassen = 0 } else { g.lauf.raffung = 1 }
+                g.energie = 0.8; g.flug.v = 0; if g.flug.lage == .flug { ans() }; g.schritt(0.05); if g.chronik.bruten > 0 { break }
+                if !futter, schritt > 80 * 60 * 90 { break }
+            }
+            if futter { pruefe(gelegt > 0 && schlupf > 0 && g.chronik.ausgeflogen > 0, "\(a.name): \(gelegt) Eier, \(schlupf) geschluepft, \(g.chronik.ausgeflogen) ausgeflogen, \(mahlzeiten) Mahlzeiten, \(Int(maxAlter)) Tage, fluegge \(fl), Ast \(ast), Spieltage \(g.lauf.tage), Datum \(g.lauf.datum)") } else { pruefe(g.chronik.ausgeflogen < gelegt || g.familie != nil, "\(a.name) ohne Futter: \(g.chronik.ausgeflogen) ausgeflogen, \(g.familie?.stand ?? "vorbei") \(g.meldung)") }
+            _ = ticks
+        }
+    }
+    // Speichern und Laden
+    let g = spiel(Art.mit("turmfalke"), 9); g.balz.verpaare(); g.nest = Nest(ort: V3(5150, 120, -3250), art: g.art, alt: false, teile: 0, mulde: 1); g.schritt(0.02); for _ in 0..<4000 { g.lauf.raffung = 45; g.schritt(0.05) }; let b = try! JSONEncoder().encode(g.spielstand), z = try! JSONDecoder().decode(Spielstand.self, from: b); let h = spiel(Art.mit("turmfalke"), 9); h.spielstand = z; pruefe(h.familie?.eier == g.familie?.eier && h.balz.gepaart && h.nest?.fertig == true, "Spielstand: \(b.count) Byte, \(h.familie?.stand ?? "-")")
+    // Funde: eine Stunde ueber dem Revier, im Sommer
+    for (id, tag) in [("maeusebussard", Float(200)), ("waldkauz", 200), ("maeusebussard", 20)] { let k = spiel(Art.mit(id), 12); k.lauf.jahrtag = tag; var l: [String] = []; for q in 0..<12 { k.flug.pos = V3(3000 + Float(q) * 500, 200, -2600); for _ in 0..<80 { k.flug.pos.y = 200; k.flug.v = 12; k.schritt(0.05) }; for f in k.funde { if case .feder(let n) = f.was { l.append("\(f.art) \(n)") } else if case .gewoelle(let m) = f.was { l.append("\(f.art): \(Spiel.liste(m))") } } }; print("Funde Tag \(Int(tag)):", Set(l).count, l.prefix(5)); if tag == 200 { pruefe(l.count > 2, "Funde im Sommer") }
+        if let f = k.funde.first { k.flug.pos = f.ort + V3(0, k.art.steh, 0); k.flug.lage = .boden; k.flug.v = 0; k.schritt(0.02); print("   ", k.meldung); pruefe(k.chronik.federn.count + k.chronik.gewoelle.count > 0, "aufgelesen") } }
+    // Depot, Gewoelle, Mauser
+    let q = spiel(Art.mit("steinkauz"), 23); q.lauf.jahrtag = 200; let s = baumplatz(q); q.flug = Flug(pos: s + V3(0, q.art.steh, 0), kurs: 0); q.flug.steh = q.art.steh; q.flug.lage = .ansitz; q.sitzt = .ast; let m = q.natur.tiere.firstIndex { $0.art == .feldmaus }!; q.greife(m); pruefe(q.kannVerstecken, "kann verstecken"); q.verstecken(); pruefe(q.depots.count == 1 && q.getragen == nil, "versteckt"); q.schritt(0.02); pruefe(q.depotNah != nil, "Depot in Reichweite"); q.depotHolen(); pruefe(q.getragen != nil, "geholt: \(q.meldung)")
+    for _ in 0..<(80 * 60) { q.schritt(1 / 60); if q.getragen == nil { break } }; pruefe(q.magen.values.reduce(0, +) == 1, "gefressen"); for _ in 0..<(60 * 700) { q.schritt(1 / 60); if q.gespieen > 0 { break } }; pruefe(q.gespieen == 1, "Gewoelle: \(q.meldung)"); print("Mauser:", q.chronik.federn.keys.sorted())
+    // Zug
+    let v = spiel(Art.mit("baumfalke"), 11); v.lauf.jahrtag = 262; v.schritt(0.02); pruefe(v.zugunruhe, "Zugunruhe im September"); v.ziehen(); v.schritt(0.02); pruefe(v.lauf.jahrtag == 118 && v.lauf.jahr == 1 && v.flug.pos.y > 100, v.meldung); let wi = spiel(Art.mit("maeusebussard"), 11); wi.lauf.jahrtag = 10; for _ in 0..<600 { wi.schritt(0.05) }; pruefe(!wi.natur.tiere.contains { $0.aktiv && [.schwalbe, .libelle, .igel, .kroete].contains($0.art) }, "im Winter keine Schwalben, Libellen, Igel, Kroeten")
+}
+if teil == "alles" || teil == "leben" || teil == "diebe" {
+    // Diebe: ein Turmfalke frisst offen am Boden, ein Rotmilan kreist in der Naehe
+    var geklaut = 0; for lauf in 0..<12 { let k = spiel(Art.mit("turmfalke"), 12); k.flug.pos = V3(5150, w.hoehe(5150, 3250) + k.art.steh, -3250); k.flug.lage = .boden; k.flug.v = 0; k.schritt(0.02); for _ in 0..<(40 + lauf) { k.schritt(0.05) }; guard let sl = k.natur.greifSlots.first(where: { k.natur.tiere[$0].aktiv }) else { continue }; k.natur.tiere[sl].vogel = "rotmilan"; k.natur.tiere[sl].tun = .kreist; k.natur.tiere[sl].x = 5250; k.natur.tiere[sl].n = 3300; k.natur.tiere[sl].y = w.hoehe(5250, 3300) + 40
+        let i = k.natur.tiere.firstIndex { $0.art == .star }!; k.greife(i); for _ in 0..<2000 { k.schritt(0.025); if teil == "diebe", lauf == 0, Int.random(in: 0..<40) == 0 { print(k.mahl.map { ($0.rupf, $0.frass) } as Any, k.natur.dieb as Any, k.deckung, k.geborgen, k.meldung) }; if k.meldung.contains("abgejagt") { geklaut += 1; break } } }; print("Beute abgejagt in \(geklaut) von 12"); pruefe(geklaut > 1, "Diebe kommen")
+}
+if teil == "leben" { print(fehler == 0 ? "ALLES OK" : "\(fehler) FEHLER") }

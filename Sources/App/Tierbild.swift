@@ -66,7 +66,9 @@ final class Tierdarsteller: Zeichenbar {
     /// Schrittlaenge Gehen und Rennen, Sichtweite
     private static let mass: [TierArt: (Float, Float, Float)] = [.kaninchen: (0.45, 1.3, 320), .hase: (0.6, 2.4, 420), .reh: (1.0, 3.3, 800), .rehbock: (1.0, 3.3, 800), .fuchs: (0.75, 1.7, 600), .iltis: (0.34, 0.8, 300), .schaf: (0.85, 1.6, 800), .kuh: (1.5, 2.6, 1200), .pferd: (1.75, 3.2, 1200), .kraehe: (0.26, 0.3, 600), .taube: (0.2, 0.3, 500), .star: (0.1, 0.15, 350), .fasan: (0.35, 0.8, 450), .kroete: (0.05, 0.08, 120), .ente: (0.25, 0.3, 500), .reiher: (0.6, 0.8, 800), .rotkehlchen: (0.07, 0.1, 200), .sperling: (0.07, 0.1, 260), .lerche: (0.1, 0.16, 300), .ratte: (0.16, 0.5, 260), .igel: (0.13, 0.2, 280), .hoernchen: (0.45, 0.8, 320), .fisch: (0.3, 0.5, 260), .aas: (1, 1, 600), .schwalbe: (1, 1, 450), .libelle: (1, 1, 110), .regenwurm: (1, 1, 70), .wespennest: (1, 1, 220), .wespe: (1, 1, 60), .wabe: (1, 1, 200), .ast: (1, 1, 260), .gruen: (1, 1, 260), .halm: (1, 1, 200), .fetzen: (1, 1, 300)]
     /// Was fest im Revier steht: Nester im Baum, in der Scheune und am Boden
-    var fest: [(g: Tiergestalt, ort: V3, kurs: Float, gross: Float)] = []
+    var fest: [(g: Tiergestalt, ort: V3, kurs: Float, gross: Float)] = [], frei: [(g: Tiergestalt, ort: V3, lage: simd_quatf, gross: Float)] = []
+    /// Schneehoehe 0 ... 1: die meisten Maeuse laufen dann in Gaengen unter dem Schnee und sind nicht zu sehen
+    var schnee: Float = 0
     /// Groesse des Nistmaterials, passend zum Vogel
     var stoffGross: Float = 1
 
@@ -119,7 +121,7 @@ func packe(_ t: Tier, kurs: Float) { flocken.packe(t, Tierdarsteller.flug[t.art]
         bild &+= 1; besetze(tiere); pendel.schritt(fang, kurs: kurs, haengt: haengt, dt); var arbeit: [(Vogel, Haltung)] = []; for k in liste.keys { liste[k]!.removeAll(keepingCapacity: true) }
         for (i, t) in tiere.enumerated() {
             if let v = greife[i] { greif(i, t, v, auge, dt, fang, kurs, blick, haengt, hub, &arbeit); if let m = mahl, m.i == i { v.gross = 0.98 * (1 - 0.3 * m.frass) }; continue }; if !t.aktiv || t.tun == .imBau { continue }
-            let klein = t.art == .feldmaus || t.art == .waldmaus, d = laenge(t.ort - auge), weit: Float = klein ? 190 : Tierdarsteller.mass[t.art]?.2 ?? 1500, tot = (t.tun == .gefangen || t.tun == .uebergeben) && t.art != .wespennest, amFang = t.tun == .gefangen; if d > weit && !tot { continue }
+            let klein = t.art == .feldmaus || t.art == .waldmaus, d = laenge(t.ort - auge), weit: Float = klein ? 190 : Tierdarsteller.mass[t.art]?.2 ?? 1500, tot = (t.tun == .gefangen || t.tun == .uebergeben) && t.art != .wespennest, amFang = t.tun == .gefangen; if d > weit && !tot { continue }; if klein, !tot, schnee > 0.55, t.id % 3 != 0 { continue }
             let eigen = Float(t.id % 89) / 89; var g: Tiergestalt? = nil, huepf: Float = 0, b = (0, 0, Float(0)), ton = SIMD4<Float>(1, 1, 1, 0)
             func nimm(_ f: Tiergestalt, _ c: Int, _ z: Float) { g = f; b = f.lage(c, z) }
             if let e = eigenbau[t.art] { nimm(e, 0, 0); if klein, !tot { huepf = t.tempo > 0 ? abs(sin(zeit * 17 + Float(i))) * 0.012 : 0 }; if t.art == .wespennest { let st = t.tun == .gefangen ? min(4, 1 + Int(t.schlag * 4)) : 0; nimm(Bauwerk.erdnest[st], 0, 0); schwarm(t, d, zeit, blick) } }
@@ -158,6 +160,7 @@ func packe(_ t: Tier, kurs: Float) { flocken.packe(t, Tierdarsteller.flug[t.art]
         if let m = mahl, m.imSchnabel == .bissen { let g = Bauwerk.bissen; if formenNach[g.name] == nil { formenNach[g.name] = g }; liste[g.name, default: []].append(Eintrag(ort: schnabel + V3(0, 0.004, 0), lage: simd_quatf(angle: -kurs, axis: [0, 1, 0]), gross: klemme(stoffGross, 0.6, 1.4), bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0))) }
         flocken.zeige(auge) { g, o, l, gr, b, t in liste[g.name, default: []].append(Eintrag(ort: o, lage: l, gross: gr, bild: b, ton: t)); if formenNach[g.name] == nil { formenNach[g.name] = g } }
         for f in fest where laenge(f.ort - auge) < 320 { liste[f.g.name, default: []].append(Eintrag(ort: f.ort, lage: simd_quatf(angle: f.kurs, axis: [0, 1, 0]), gross: f.gross, bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0))); if formenNach[f.g.name] == nil { formenNach[f.g.name] = f.g } }
+        for f in frei { liste[f.g.name, default: []].append(Eintrag(ort: f.ort, lage: f.lage, gross: f.gross, bild: (0, 0, 0), ton: SIMD4(1, 1, 1, 0))); if formenNach[f.g.name] == nil { formenNach[f.g.name] = f.g } }
         if arbeit.count == 1 { arbeit[0].0.rechne(arbeit[0].1) } else if arbeit.count > 1 { let a = arbeit; DispatchQueue.concurrentPerform(iterations: a.count) { a[$0].0.rechne(a[$0].1) } }
     }
     private var formenNach: [String: Tiergestalt] = [:]

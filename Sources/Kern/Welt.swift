@@ -86,6 +86,8 @@ final class Welt {
         guard i >= 0, j >= 0, i < lx, j < ly else { return .sonst }
         return Boden(rawValue: land[j * lx + i]) ?? .sonst
     }
+    /// Freie Sicht ueber das Gelaende zwischen zwei Punkten
+    func sicht(_ a: V3, _ b: V3) -> Bool { for k in 1..<8 { let p = a + (b - a) * (Float(k) / 8); if hoehe(p.x, -p.z) > p.y + 0.5 { return false } }; return true }
     func normale(_ x: Float, _ n: Float) -> V3 {
         let e: Float = 10; return norm(V3(hoehe(x - e, n) - hoehe(x + e, n), 2 * e, -(hoehe(x, n - e) - hoehe(x, n + e))))
     }

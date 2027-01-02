@@ -24,7 +24,7 @@ final class Nest {
     /// Verbaute Teile; ohne Bauplan zaehlt das Scharren der Mulde
     private(set) var teile = 0, mulde: Float = 0, alt: Bool
     private var hilft: Float = -1
-    init(ort: V3, art: Art, alt: Bool) { self.ort = ort; self.art = art; self.alt = alt; plan = alt ? nil : Bauplan.alle[art.id] }
+    init(ort: V3, art: Art, alt: Bool, teile: Int = 0, mulde: Float = 0) { self.ort = ort; self.art = art; self.alt = alt; self.teile = teile; self.mulde = mulde; plan = alt ? nil : Bauplan.alle[art.id] }
     var braucht: TierArt? { plan?.stoff(teile) }
     var fertig: Bool { plan.map { teile >= $0.summe } ?? (mulde >= 1) }
     /// Hoehlen und Kaesten sind fertig, wie sie sind
