@@ -15,7 +15,7 @@ IPA bauen: Actions → „Unsignierte IPA bauen“ → Run workflow.
 - Karte: © OpenStreetMap-Mitwirkende, ODbL
 - Luftbild: digitale Orthophotos Geobasis NRW, Datenlizenz Deutschland – Zero 2.0, Kacheln über VersaTiles
 - Höhen: digitales Geländemodell DGM1 Geobasis NRW, Kacheln über Mapterhorn
-- Bäume: 400.000 Standorte aus dem Luftbild erkannt, Farbe aus dem Luftbild
+- Bäume: 443.000 Standorte aus dem Luftbild erkannt, Farbe aus dem Luftbild, Höhe und Bestand geprüft mit Kronenhöhen von Meta und World Resources Institute (High Resolution Canopy Height Maps), CC BY 4.0
 - Zäune: 557 Linien, Tore, Hochsitze und Laternen aus OpenStreetMap; die Koppelzäune entlang der Wiesengrenzen sind plausibel ergänzt, nicht vermessen
 - Gebäude ohne Angaben im Freiland gelten als Hütten, Scheunen und Hallen
 

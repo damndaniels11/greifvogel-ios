@@ -53,4 +53,4 @@ https://sketchfab.com/3d-models/2b6ec396e7fe4eaeb784e0e566d72cc0
 Anhänger: „Trailer LP“ von prochazkajoe, CC BY 4.0
 https://sketchfab.com/3d-models/a6e7b6557d7a4ebb9004cf5851427a15
 
-Karte: © OpenStreetMap-Mitwirkende, ODbL. Luftbild und Höhen: Geobasis NRW. Oberflächen und Himmel: Poly Haven, CC0. Alles Übrige ist für dieses Spiel selbst gebaut.
+Karte: © OpenStreetMap-Mitwirkende, ODbL. Luftbild und Höhen: Geobasis NRW. Kronenhöhen: Meta und World Resources Institute, High Resolution Canopy Height Maps, CC BY 4.0. Oberflächen und Himmel: Poly Haven, CC0. Alles Übrige ist für dieses Spiel selbst gebaut.

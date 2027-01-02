@@ -7,7 +7,7 @@ final class Landschaft: Zeichenbar {
     let welt: Welt, linien: Linien
     struct Baum { var p: V3, art: Int, s: Float, farbe: UInt32, rang: Float }
     private struct BaumI { var x: Float, y: Float, z: Float, s: Float, f: UInt32 }
-    private struct NahI { var ort: SIMD4<Float>, ton: SIMD4<Float> }
+    private struct NahI { var ort: SIMD4<Float>, ton: SIMD4<Float>, vor: SIMD4<Float> }
     private struct Kachel { var ort: SIMD2<Float>, schritt: Float, nah: Float, fern: Float, a: Float = 0, b: Float = 0, c: Float = 0 }
     private struct GrasRing { var kachel: Float, weite: Float, zahl: Float, gross: Float, breit: Float, hoch: Float, saat: Float, x: Float = 0 }
     /// Breite und Hoehe der zehn Baumformen in Metern: Eiche, Buche, Eiche, Buche, Buche, Fichte, Kiefer, Obst, Obst, Weissdorn
@@ -16,7 +16,8 @@ final class Landschaft: Zeichenbar {
     var nahWeite: Float = 58, nahZahl = 150, grasDichte: Float = 1
 
     // Gelaende
-    private var hoeheTex: MTLTexture!, normalTex: MTLTexture!, luft: MTLTexture!, luftNah: MTLTexture!, land: MTLTexture!, bahn: MTLTexture!, artTex: MTLTexture!, wuchsTex: MTLTexture!, boden: [MTLTexture] = [], gitter: MTLBuffer!
+    private(set) var hoeheTex: MTLTexture!
+    private var normalTex: MTLTexture!, luft: MTLTexture!, luftNah: MTLTexture!, land: MTLTexture!, bahn: MTLTexture!, artTex: MTLTexture!, wuchsTex: MTLTexture!, boden: [MTLTexture] = [], gitter: MTLBuffer!
     private var spannen: [[SIMD2<Float>]] = []; private static let w0 = SIMD2<Int>(-8192, -8192), stufen = 6, radius: Float = 560
     private var kacheln: (b: MTLBuffer, o: Int)!, kachelZahl = 0
     // Haeuser
@@ -33,7 +34,7 @@ final class Landschaft: Zeichenbar {
     // Gras
     private var grasTex: MTLTexture!, gras: [(ring: GrasRing, b: MTLBuffer, o: Int, kacheln: Int)] = []
     private static let ringe = [GrasRing(kachel: 6, weite: 32, zahl: 800, gross: 1, breit: 0.16, hoch: 48, saat: 11), GrasRing(kachel: 16, weite: 88, zahl: 1000, gross: 1.25, breit: 0.24, hoch: 110, saat: 5003), GrasRing(kachel: 42, weite: 190, zahl: 1150, gross: 1.6, breit: 0.44, hoch: 190, saat: 90001), GrasRing(kachel: 96, weite: 420, zahl: 1300, gross: 2.7, breit: 0.48, hoch: 300, saat: 700001)]
-    private let roh: (haus: Data, land4: Data)
+    private let roh: (haus: Data, land4: Data); private var rapsTex: MTLTexture!, kahlTex: MTLTexture!, zweigKahl: MTLTexture!, bluetenTex: MTLTexture!
 
     init(welt: Welt) { self.welt = welt; roh = (Lader.roh("haus"), Lader.roh("land4")); linien = Linien(welt) }
     func gebaeude(_ fein: Set<Int32>) -> Gebaeude { Gebaeude(roh.haus, fein: fein) }
@@ -53,6 +54,7 @@ final class Landschaft: Zeichenbar {
         luft = Grafik.astc("luft") ?? Grafik.bild("boden"); luftNah = Grafik.astc("luftnah") ?? luft; print("LUFTBILD", luft.width, luftNah.width)
         // Wiese, Acker, Wald und Wasser weich verteilt; der Wuchs des Grases steht in einer eigenen Karte
         var l = [UInt8](roh.land4.dropFirst(8)), wu = [UInt8](repeating: 0, count: w.lx * w.ly); for j in 0..<w.ly { for i in 0..<w.lx { let o = (w.ly - 1 - j) * w.lx + i; wu[o] = l[o * 4 + 3]; l[o * 4 + 3] = w.land[j * w.lx + i] == Boden.wasser.rawValue ? 255 : 0 } }
+        rapsTex = Grafik.rohtextur(Lader.roh("raps"), .r8Unorm, 1)
         land = l.withUnsafeBytes { Grafik.textur($0.baseAddress!, w.lx, w.ly, .rgba8Unorm, 4) }; wuchsTex = wu.withUnsafeBytes { Grafik.karte($0.baseAddress!, w.lx, w.ly, .r8Unorm, 1) }; artTex = w.land.withUnsafeBytes { Grafik.karte($0.baseAddress!, w.lx, w.ly, .r8Uint, 1) }
         bahn = Grafik.rohtextur(Lader.roh("weg"), .rg8Unorm, 2); boden = ["d_wiese", "d_acker", "d_wald", "d_weg"].map { Grafik.bild($0) }
         var i: [UInt32] = []; for j in 0..<32 { for k in 0..<32 { let a = UInt32(j * 33 + k); i += [a, a + 1, a + 34, a, a + 34, a + 33] } }; gitter = Grafik.folge(i)
@@ -142,18 +144,18 @@ final class Landschaft: Zeichenbar {
         var l = Leser(Lader.roh("baum")); let zahl = l.feld(UInt32.self, 44 * 32), N = Int(zahl.reduce(0, +)), x = l.feld(UInt16.self, N), y = l.feld(UInt16.self, N), a = l.feld(UInt8.self, N), s = l.feld(UInt8.self, N), t = l.feld(UInt8.self, N * 3); var k = 0, erste = [Int](); for c in 0..<(44 * 32) { erste.append(k); k += Int(zahl[c]) }
         var listen = baeume; let riegel = NSLock()
         DispatchQueue.concurrentPerform(iterations: 44 * 32) { c in
-            var b = (erste[c]..<(erste[c] + Int(zahl[c]))).map { i -> Baum in let px = Float(x[i]) / 5, n = Float(y[i]) / 5, z = Landschaft.wuerfel(SIMD2(px, -n) * 0.37), r = z * 7.31 + 0.13; return Baum(p: V3(px, welt.hoehe(px, n) - 0.2, -n), art: min(9, Int(a[i])), s: Float(s[i]) / 100, farbe: UInt32(min(9, a[i])) | UInt32(t[i * 3]) << 8 | UInt32(t[i * 3 + 1]) << 16 | UInt32(t[i * 3 + 2]) << 24, rang: r - r.rounded(.down)) }
+            var b = (erste[c]..<(erste[c] + Int(zahl[c]))).map { i -> Baum in let px = Float(x[i]) / 5, n = Float(y[i]) / 5, z = Landschaft.wuerfel(SIMD2(px, -n) * 0.37), r = z * 7.31 + 0.13; return Baum(p: V3(px, welt.hoehe(px, n) - (a[i] == 9 && s[i] < 72 ? 0.1 + 0.016 * Float(s[i]) : 0.2), -n), art: min(9, Int(a[i])), s: Float(s[i]) / 100, farbe: UInt32(min(9, a[i])) | UInt32(t[i * 3]) << 8 | UInt32(t[i * 3 + 1]) << 16 | UInt32(t[i * 3 + 2]) << 24, rang: r - r.rounded(.down)) }
             // Wie dicht der Bestand ist: Nachbarn im Umkreis von 9 m
             var fach: [Int: [Int]] = [:]; for (k, t) in b.enumerated() { fach[Int(t.p.x / 9) * 4096 + Int(-t.p.z / 9), default: []].append(k) }; for k in b.indices { let t = b[k], i = Int(t.p.x / 9), j = Int(-t.p.z / 9); var n = 0; for a in (i - 1)...(i + 1) { for q in (j - 1)...(j + 1) { for o in fach[a * 4096 + q] ?? [] where o != k { let d = b[o].p - t.p; if d.x * d.x + d.z * d.z < 81 { n += 1 } } } }; if Landschaft.mass[t.art].y > 10 { b[k].farbe |= UInt32(min(15, max(0, n - 1) * 4)) << 4 } }
             b.sort { $0.rang < $1.rang }; riegel.lock(); listen[c] = b; riegel.unlock()
         }
         baeume = listen; for c in listen.indices { let h = listen[c].compactMap { t in Hoehle.an(t.p, form: t.art, s: t.s, dreh: drehung(t), wurf: streu(Int(t.p.x * 7) + 31, Int(t.p.z * 7) + 11)) }; if !h.isEmpty { hoehlen[c] = h } }; baumPuffer = Grafik.puffer(N * 20); let q = baumPuffer.contents().bindMemory(to: BaumI.self, capacity: N); k = 0
         for c in baeume.indices { baumAnfang.append(k); var lo: Float = 1e9, hi: Float = -1e9; for b in baeume[c] { q[k] = BaumI(x: b.p.x, y: b.p.y, z: b.p.z, s: b.s, f: b.farbe); k += 1; lo = min(lo, b.p.y); hi = max(hi, b.p.y + Landschaft.mass[b.art].y * b.s * 1.1) }; baumHoehe.append(SIMD2(lo, hi)) }
-        baumTex = Grafik.bild("baum", "png"); zweigTex = Grafik.bild("zweig", "png"); rindeTex = Grafik.bild("rinde")
+        baumTex = Grafik.bild("baum", "png"); zweigTex = Grafik.bild("zweig", "png"); kahlTex = Grafik.rohtextur(Lader.roh("kahl"), .rg8Unorm, 2); zweigKahl = Grafik.rohtextur(Lader.roh("zweigkahl"), .rg8Unorm, 2); bluetenTex = Grafik.rohtextur(Lader.roh("bluete"), .rg8Unorm, 2); rindeTex = Grafik.bild("rinde")
     }
     private func formenBauen() {
         var l = Leser(Lader.roh("baumform")); var kopf: [(Int, Int, V3)] = []; for _ in 0..<10 { let a = l.u32(), b = l.u32(), f = l.feld(Float.self, 6); kopf.append((a, b, V3(f[0], f[1], f[2]))) }
-        let rinde: [V3] = [V3(0.27, 0.24, 0.20), V3(0.40, 0.40, 0.37), V3(0.27, 0.24, 0.20), V3(0.40, 0.40, 0.37), V3(0.36, 0.36, 0.33), V3(0.24, 0.18, 0.14), V3(0.52, 0.27, 0.14), V3(0.30, 0.26, 0.21), V3(0.30, 0.26, 0.21), V3(0.24, 0.21, 0.18)]
+        let rinde: [V3] = [V3(0.25, 0.22, 0.185), V3(0.30, 0.30, 0.275), V3(0.25, 0.22, 0.185), V3(0.30, 0.30, 0.275), V3(0.28, 0.28, 0.255), V3(0.24, 0.18, 0.14), V3(0.52, 0.27, 0.14), V3(0.30, 0.26, 0.21), V3(0.30, 0.26, 0.21), V3(0.24, 0.21, 0.18)]
         for k in 0..<10 {
             let (nz, nr, ton) = kopf[k], a = l.feld(Float.self, (nz + nr) * 36), n1 = nz / 2, n2 = nz / 4, n = (nz + nr + n1 + n2) * 4, e = Grafik.puffer(n * 28), q = e.contents().bindMemory(to: Ecke.self, capacity: n); var bl: [[UInt32]] = [[], [], []], ho: [[UInt32]] = [[], [], []]
             func b8(_ x: Float) -> UInt8 { UInt8(klemme(x * 127.5, 0, 255)) }; func i8(_ x: Float) -> Int8 { Int8(klemme(x * 127, -127, 127)) }
@@ -227,7 +229,7 @@ final class Landschaft: Zeichenbar {
     private func naheBaeume(_ p: V3) {
         guard laenge(p - nahOrt) > 1.5 else { return }; nahOrt = p; nahAlle.removeAll(keepingCapacity: true)
         var s = baeume(um: p, nahWeite).map { t -> (Float, Baum) in let d = t.p - p; return ((d.x * d.x + d.z * d.z).squareRoot(), t) }; s.sort { $0.0 < $1.0 }; if s.count > nahZahl { nahGrenze = s[nahZahl].0 - 1.5; s.removeLast(s.count - nahZahl) } else { nahGrenze = nahWeite - 1.5 }
-        for (d, t) in s { let r = Float(t.farbe >> 8 & 255) / 100, g = Float(t.farbe >> 16 & 255) / 100, b = Float(t.farbe >> 24 & 255) / 100, m = (r + g + b) / 3, q = V3(1, 1, 1) * 0.45 + V3(r, g, b) / max(0.1, m) * 0.55; nahAlle.append((d, t.art, NahI(ort: SIMD4(t.p.x, t.p.y, t.p.z, t.s), ton: SIMD4(q.x, q.y, q.z, drehung(t))))) }
+        for (d, t) in s { let r = Float(t.farbe >> 8 & 255) / 100, g = Float(t.farbe >> 16 & 255) / 100, b = Float(t.farbe >> 24 & 255) / 100, m = (r + g + b) / 3, q = V3(1, 1, 1) * 0.45 + V3(r, g, b) / max(0.1, m) * 0.55; nahAlle.append((d, t.art, NahI(ort: SIMD4(t.p.x, t.p.y, t.p.z, t.s), ton: SIMD4(q.x, q.y, q.z, drehung(t)), vor: SIMD4(Float(t.art), Landschaft.wuerfel(SIMD2(t.p.x, t.p.z) * 0.37), 0, 0)))) }
     }
     /// Je Bild: was im Blick steht, von vorn nach hinten in drei Feinheiten; fuer die Schatten auch, was hinter der Kamera steht
     private func baumListen(_ z: Zeichner, _ b: Blick) {
@@ -276,22 +278,23 @@ final class Landschaft: Zeichenbar {
         let am = V3(z.rahmen.kamera.x, z.rahmen.kamera.y, z.rahmen.kamera.z), weit = stufe == 0 ? 26 : stufe == 1 ? z.rahmen.stufen.y * 1.3 : z.rahmen.stufen.z * 1.3
         z.nimmSchatten(e, "vs_haus_s"); for t in haus { guard let t = t else { continue }; let q = pointwiseMax(pointwiseMin(am, t.hi), t.lo) - am; if laenge(q) < weit { e.setVertexBuffer(t.ecken, offset: 0, index: 1); e.drawIndexedPrimitives(type: .triangle, indexCount: t.stufen[stufe == 2 ? 0 : 1], indexType: .uint32, indexBuffer: t.folge, indexBufferOffset: 0) } }
         linien.schatten(z, e, stufe)
-for blatt in [false, true] { z.nimmSchatten(e, "vs_nahbaum_s", blatt ? "fs_blatt_s" : ""); if blatt { e.setFragmentTexture(zweigTex, index: 0) }; for n in nahSchatten[stufe] { let f = formen[n.art], q = blatt ? f.blatt[stufe == 0 ? 0 : stufe] : f.holz[stufe == 0 ? 0 : stufe]; if q.1 == 0 { continue }; e.setVertexBuffer(f.ecken, offset: 0, index: 1); e.setVertexBuffer(n.b, offset: n.o, index: 2); e.drawIndexedPrimitives(type: .triangle, indexCount: q.1, indexType: .uint32, indexBuffer: q.0, indexBufferOffset: 0, instanceCount: n.n) } }
+for blatt in [false, true] { z.nimmSchatten(e, "vs_nahbaum_s", blatt ? "fs_blatt_s" : ""); if blatt { e.setFragmentTexture(zweigTex, index: 0); e.setFragmentTexture(zweigKahl, index: 1) }; for n in nahSchatten[stufe] { let f = formen[n.art], q = blatt ? f.blatt[stufe == 0 ? 0 : stufe] : f.holz[stufe == 0 ? 0 : stufe]; if q.1 == 0 { continue }; e.setVertexBuffer(f.ecken, offset: 0, index: 1); e.setVertexBuffer(n.b, offset: n.o, index: 2); e.drawIndexedPrimitives(type: .triangle, indexCount: q.1, indexType: .uint32, indexBuffer: q.0, indexBufferOffset: 0, instanceCount: n.n) } }
     }
     func male(_ z: Zeichner, _ e: MTLRenderCommandEncoder) {
         // Haeuser
         z.nimm(e, "vs_haus", "fs_haus", .voll); e.setFragmentTexture(waende, index: 0); e.setFragmentTexture(fenster, index: 1); z.setzeSchatten(e, 2)
         for (c, s, fein) in hausSicht { let t = haus[c]!; var q = s; e.setVertexBytes(&q, length: 16, index: 2); e.setVertexBuffer(t.ecken, offset: 0, index: 1); e.drawIndexedPrimitives(type: .triangle, indexCount: t.stufen[fein], indexType: .uint32, indexBuffer: t.folge, indexBufferOffset: 0) }
-        // Nahe Baeume von vorn nach hinten: erst alles Holz, dann das Laub
-        for blatt in [false, true] { z.nimm(e, blatt ? "vs_laub" : "vs_nahbaum", blatt ? "fs_blatt" : "fs_rinde", blatt ? .schnitt : .voll); e.setFragmentTexture(blatt ? zweigTex : rindeTex, index: 0); if blatt { z.setzeEckschatten(e, 0) } else { z.setzeSchatten(e, 1) }; for n in nah { let f = formen[n.art], q = blatt ? (f.sortiert[n.fein][n.richt], f.blatt[n.fein].1) : f.holz[n.fein]; if q.1 == 0 { continue }; e.setVertexBuffer(f.ecken, offset: 0, index: 1); e.setVertexBuffer(n.b, offset: n.o, index: 2); e.drawIndexedPrimitives(type: .triangle, indexCount: q.1, indexType: .uint32, indexBuffer: q.0, indexBufferOffset: 0, instanceCount: n.n) } }
+        // Nahe Baeume von vorn nach hinten: erst alles Holz, dann das Laub. Ohne Laub sieht man auch duenne Aeste
+        let kahl = z.rahmen.jahr.x < 0.7
+        for blatt in [false, true] { z.nimm(e, blatt ? "vs_laub" : "vs_nahbaum", blatt ? "fs_blatt" : "fs_rinde", blatt ? .schnitt : .voll); e.setFragmentTexture(blatt ? zweigTex : rindeTex, index: 0); if blatt { z.setzeEckschatten(e, 0); e.setFragmentTexture(zweigKahl, index: 1); e.setFragmentTexture(bluetenTex, index: 2) } else { z.setzeSchatten(e, 1) }; for n in nah { let f = formen[n.art], q = blatt ? (f.sortiert[n.fein][n.richt], f.blatt[n.fein].1) : f.holz[kahl ? max(0, n.fein - 1) : n.fein]; if q.1 == 0 { continue }; e.setVertexBuffer(f.ecken, offset: 0, index: 1); e.setVertexBuffer(n.b, offset: n.o, index: 2); e.drawIndexedPrimitives(type: .triangle, indexCount: q.1, indexType: .uint32, indexBuffer: q.0, indexBufferOffset: 0, instanceCount: n.n) } }
         linien.male(z, e)
         // Gras vor dem Boden: was es verdeckt, muss der Boden nicht mehr rechnen
-        if !gras.isEmpty { z.nimm(e, "vs_gras", "fs_gras", .schnitt); for (i, t) in [hoeheTex!, artTex!, wuchsTex!, luft!, luftNah!, bahn!].enumerated() { e.setVertexTexture(t, index: i) }; e.setFragmentTexture(grasTex, index: 0); z.setzeEckschatten(e, 6); for g in gras { var r = g.ring; e.setVertexBytes(&r, length: 32, index: 1); e.setVertexBuffer(g.b, offset: g.o, index: 2); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: g.kacheln * Int(r.zahl)) } }
+        if !gras.isEmpty { z.nimm(e, "vs_gras", "fs_gras", .schnitt); for (i, t) in [hoeheTex!, artTex!, wuchsTex!, luft!, luftNah!, bahn!].enumerated() { e.setVertexTexture(t, index: i) }; e.setVertexTexture(rapsTex, index: 7); e.setFragmentTexture(grasTex, index: 0); z.setzeEckschatten(e, 6); for g in gras { var r = g.ring; e.setVertexBytes(&r, length: 32, index: 1); e.setVertexBuffer(g.b, offset: g.o, index: 2); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: g.kacheln * Int(r.zahl)) } }
         // Ferne Baeume
-        z.nimm(e, "vs_fernbaum", "fs_fernbaum", .schnitt); e.setVertexBuffer(baumPuffer, offset: 0, index: 1); e.setFragmentTexture(baumTex, index: 0); var alt = SIMD4<Float>(0, 0, 0, 0)
+        z.nimm(e, "vs_fernbaum", "fs_fernbaum", .schnitt); e.setVertexBuffer(baumPuffer, offset: 0, index: 1); e.setFragmentTexture(baumTex, index: 0); e.setFragmentTexture(kahlTex, index: 1); var alt = SIMD4<Float>(0, 0, 0, 0)
         for (c, n, s) in baumSicht { if s != alt { alt = s; var q = s; e.setVertexBytes(&q, length: 16, index: 2) }; e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: n, baseInstance: baumAnfang[c]) }
         // Gelaende
-        z.nimm(e, "vs_boden", "fs_boden", .voll); e.setVertexBuffer(kacheln.b, offset: kacheln.o, index: 1); e.setVertexTexture(hoeheTex, index: 0); for (i, t) in ([luft, luftNah, land, bahn] + boden + [normalTex]).enumerated() { e.setFragmentTexture(t, index: i) }; z.setzeSchatten(e, 9)
+        z.nimm(e, "vs_boden", "fs_boden", .voll); e.setVertexBuffer(kacheln.b, offset: kacheln.o, index: 1); e.setVertexTexture(hoeheTex, index: 0); for (i, t) in ([luft, luftNah, land, bahn] + boden + [normalTex]).enumerated() { e.setFragmentTexture(t, index: i) }; z.setzeSchatten(e, 9); e.setFragmentTexture(rapsTex, index: 10)
         e.drawIndexedPrimitives(type: .triangle, indexCount: 6144, indexType: .uint32, indexBuffer: gitter, indexBufferOffset: 0, instanceCount: kachelZahl)
     }
     /// Werte fuer den Rahmen: bis wohin die Baeume voll gezeichnet werden

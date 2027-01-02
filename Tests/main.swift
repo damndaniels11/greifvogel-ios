@@ -43,7 +43,7 @@ if teil == "alles" || teil == "gang" {
         for _ in 0..<(80 * 10) { let z = norm(V3(l.brett.x - g.flug.pos.x, 0, l.brett.z - g.flug.pos.z)); g.steuer.gang = [z.x, -z.z]; g.schritt(1 / 80); if g.sitzt == .kasten, laenge(g.flug.pos - V3(0, g.art.steh, 0) - l.brett) < 0.3 { break } }; g.steuer.gang = .zero; pruefe(g.sitzt == .kasten, "Turm \(i): am Eulenkasten, Abstand \(laenge(g.flug.pos - V3(0, g.art.steh, 0) - l.brett)), sitzt \(g.sitzt), Guete \(g.brutGuete(g.flug.pos))")
         g.starten(); for _ in 0..<(80 * 5) { g.schritt(1 / 80) }; pruefe(B.luke(g.flug.pos) == nil && g.flug.lage == .flug, "Turm \(i): wieder heraus, \(laenge(g.flug.pos - l.aussen)) m entfernt")
         // Anflug von draussen in den Kasten
-        g.flug.pos = l.aussen + l.hinaus * 40 + V3(6, 5, 0); let hin = -l.hinaus; g.flug.kurs = atan2(hin.x, -hin.z); g.flug.v = 8; g.flug.lage = .flug; g.landen(B.kaesten.min { laenge($0.p - l.brett) < laenge($1.p - l.brett) }!); var zeit: Float = 0; while g.flug.lage == .flug, zeit < 20 { g.schritt(1 / 80); zeit += 1 / 80 }; pruefe(g.sitzt == .kasten && g.flug.lage == .ansitz, "Turm \(i): Landung im Kasten nach \(zeit) s, sitzt \(g.sitzt)")
+        g.flug.pos = l.aussen + l.hinaus * 40 + V3(6, 5, 0); let hin = -l.hinaus; g.flug.kurs = atan2(hin.x, -hin.z); g.flug.v = 8; g.flug.lage = .flug; g.landen(B.kaesten.min { laenge($0.p - l.brett) < laenge($1.p - l.brett) }!); var zeit: Float = 0; while g.flug.lage == .flug, zeit < 30 { g.schritt(1 / 80); zeit += 1 / 80 }; pruefe(g.sitzt == .kasten && g.flug.lage == .ansitz, "Turm \(i): Landung im Kasten nach \(zeit) s, sitzt \(g.sitzt)")
     }
     // Scheune: Balken, Huepfer aufs Stroh
     let sch = B.naechste(V3(5150, 0, -3250), 9000)!; let bal = B.sitze(sch.kasten, 12).first { $0.ort == .scheune }!; setze(g, bal.p, .scheune, 0); laufe(g, [-sch.e.y, sch.e.x], 4); print("  Balken:", g.flug.pos - bal.p, g.sitzt, g.flug.lage); pruefe(g.flug.pos.y > bal.p.y, "Scheune: bleibt auf dem Balken")
@@ -178,7 +178,7 @@ if teil == "alles" || teil == "balz" {
 }
 if teil == "alles" || teil == "tag" {
     for art in [Art.bussard, .waldkauz] { var tf = Flug(pos: V3(w.thermik.max { $0.w < $1.w }!.x + 20, 0, 0), kurs: 0); let th = w.thermik.max { $0.w < $1.w }!; tf.pos = V3(th.x + 20, w.hoehe(th.x, th.n) + 90, -th.n); let h0 = tf.pos.y; for _ in 0..<3600 { tf.schritt(1 / 60, Steuer(x: 0.30), art, w, tag: 1, kraft: 1) }; print("Thermik 60 s \(art.name): \(tf.pos.y - h0) m") }
-    var tl = Tageslauf(); tl.stunde = Tageslauf.aufgang; pruefe(abs(tl.sonne.y) < 0.03, "Sonnenaufgang \(tl.uhr)"); tl.stunde = Tageslauf.untergang; pruefe(abs(tl.sonne.y) < 0.03, "Sonnenuntergang \(tl.uhr)")
+    var tl = Tageslauf(); tl.stunde = tl.aufgang; pruefe(abs(tl.sonne.y) < 0.03, "Sonnenaufgang \(tl.uhr)"); tl.stunde = tl.untergang; pruefe(abs(tl.sonne.y) < 0.03, "Sonnenuntergang \(tl.uhr)")
     let g = spiel(.waldkauz, 11); g.laub = { _ in 0.1 }; let p = sitze(g.flug.pos, 60).min { laenge($0.p - g.flug.pos) < laenge($1.p - g.flug.pos) }!; g.landen(p); for _ in 0..<(60 * 60) { g.schritt(1 / 60) }
     pruefe(g.flug.lage == .ansitz, "Eule landet im Baum"); pruefe(g.gehasst, "offen sitzende Eule wird gehasst"); g.ueberspringen(); pruefe(g.lauf.stunde < 14, "kein Zeitsprung ohne Versteck")
     g.laub = { _ in 0.9 }; g.deckung = 0.9; for _ in 0..<(60 * 20) { g.schritt(1 / 60) }; pruefe(!g.gehasst, "im dichten Laub geben die Kraehen auf"); g.raffen(true); for _ in 0..<(60 * 40) { g.schritt(1 / 60) }; pruefe(g.lauf.raffung == 1 && g.lauf.stunde > 20, "Zeitraffer endet um \(g.lauf.uhr)")

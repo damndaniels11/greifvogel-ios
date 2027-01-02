@@ -33,7 +33,7 @@ struct Hauptansicht: View {
         ZStack {
             Color.black
             SzenenSicht(s: s)
-            if !s.bereit { Ladebild(s: s) } else if !start && s.demo != "alle" && s.demo != "flug" { Startbild(s: s, einstellen: { einstellen = true }) { start = true; s.losfliegen() } } else { Anzeige(s: s, pause: $pause) }
+            if !s.bereit { Ladebild(s: s) } else if !start && (s.demo == nil || s.demo == "start") { Startbild(s: s, einstellen: { einstellen = true }) { start = true; s.losfliegen() } } else { Anzeige(s: s, pause: $pause) }
             if pause && !e.bearbeiten { Pausenbild(s: s, weiter: { pause = false; s.pause = false }, wahl: { pause = false; s.pause = true; s.vorschau = true; start = false }, einstellen: { einstellen = true }) }
             if einstellen && !e.bearbeiten { Einstellungsbild(s: s, verschieben: { if !start { start = true; s.losfliegen() }; pause = true; s.pause = true; e.bearbeiten = true }, zu: { einstellen = false }) }
             if e.bearbeiten { Bearbeitungsleiste { e.bearbeiten = false } }
@@ -77,6 +77,8 @@ struct Steckbrief: View {
 }
 struct Startbild: View {
     @ObservedObject var s: Szene; let einstellen: () -> Void, los: () -> Void
+    /// Jahreszeiten mit dem Tag im Jahr, an dem sie beginnen: 1. Mai, 11. Juli, 21. Oktober, 19. Januar
+    static let zeiten: [(String, String, Float)] = [("Frühling", "leaf", 121), ("Sommer", "sun.max", 191), ("Herbst", "wind", 293), ("Winter", "snowflake", 18)]
     var body: some View {
         ZStack(alignment: .topLeading) {
             LinearGradient(colors: [.black.opacity(0.78), .black.opacity(0.0)], startPoint: .leading, endPoint: .center); LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
@@ -89,6 +91,7 @@ struct Startbild: View {
                     }
                 }.padding(.top, 34)
                 Spacer()
+                HStack(spacing: 8) { ForEach(Startbild.zeiten, id: \.0) { z in Button { s.stelleJahr(z.2) } label: { Label(z.0, systemImage: z.1).font(.subheadline.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 8).background(s.jahreszeit == z.0 ? Color.white.opacity(0.92) : Color.black.opacity(0.42), in: Capsule()).foregroundStyle(s.jahreszeit == z.0 ? Color.black : Color.white) } } }.padding(.bottom, 14)
                 ScrollViewReader { leser in
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .bottom, spacing: 20) { ForEach(gruppen, id: \.0) { g in VStack(alignment: .leading, spacing: 6) { Text(g.0).font(.caption.weight(.semibold)).foregroundStyle(.secondary); HStack(spacing: 8) { ForEach(g.1, id: \.self) { id in Artkarte(a: Art.mit(id), an: s.artId == id) { s.waehle(id) }.id(id) } } } } }.padding(.horizontal, 44)
@@ -148,6 +151,7 @@ struct Anzeige: View {
     var body: some View {
         GeometryReader { g in inhalt(s.stand).frame(width: g.size.width, height: g.size.height).environment(\.flaeche, g.size).environment(\.imSitzen, sitzt) }
             .overlay { if let k = marken { Grosskarte(stand: s.stand, marken: k) { marken = nil; s.pause = false } } }
+            .onAppear { if s.demo == "karte" { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { marken = s.kartenmarken() } } }
     }
     /// Welche Anordnung gilt: beim Anpassen die gewaehlte Seite, sonst das, was der Vogel gerade tut
     private var sitzt: Bool { e.bearbeiten ? e.sitzen : s.stand.lage != .flug }
@@ -183,7 +187,7 @@ struct Anzeige: View {
         }
     }
     private func uhr(_ h: Stand) -> some View {
-        HStack(spacing: 6) { Image(systemName: h.licht > 0.6 ? "sun.max.fill" : h.licht > 0.02 ? "sun.horizon.fill" : "moon.stars.fill").foregroundStyle(h.licht > 0.02 ? .yellow : .white); Text(h.uhr).monospacedDigit().fontWeight(.semibold); Text(h.tageszeit).foregroundStyle(.secondary); if h.raffung > 1 { Image(systemName: "forward.fill").foregroundStyle(.orange) } }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.35), in: Capsule())
+        HStack(spacing: 6) { Image(systemName: h.licht > 0.6 ? "sun.max.fill" : h.licht > 0.02 ? "sun.horizon.fill" : "moon.stars.fill").foregroundStyle(h.licht > 0.02 ? .yellow : .white); Text(h.uhr).monospacedDigit().fontWeight(.semibold); Text(h.tageszeit).foregroundStyle(.secondary); if !h.wetterbild.isEmpty { Image(systemName: h.wetterbild) }; Text(h.datum).foregroundStyle(.secondary); if h.raffung > 1 { Image(systemName: "forward.fill").foregroundStyle(.orange) } }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.35), in: Capsule())
     }
     private func ziele(_ h: Stand) -> some View {
         VStack(alignment: .trailing, spacing: 4) { ForEach(Array(h.ziele.enumerated()), id: \.offset) { _, z in HStack(spacing: 6) { Text(z.titel); if !z.fertig { Text(z.stand).foregroundStyle(.secondary) }; Image(systemName: z.fertig ? "checkmark.circle.fill" : "circle").foregroundStyle(z.fertig ? .green : .white.opacity(0.5)) }.font(.caption) } }.padding(8).background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10))

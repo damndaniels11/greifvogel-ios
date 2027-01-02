@@ -10,6 +10,7 @@ struct Rahmen {
     var licht = SIMD4<Float>(0, 1, 0, 0), lichtFarbe = SIMD4<Float>(1, 1, 1, 1), umOben = SIMD4<Float>(1, 1, 1, 1), umUnten = SIMD4<Float>(1, 1, 1, 0), nebel = SIMD4<Float>(1, 1, 1, 0)
     var zenit = SIMD4<Float>(repeating: 0), rand = SIMD4<Float>(repeating: 0), glut = SIMD4<Float>(repeating: 0), wolke = SIMD4<Float>(repeating: 0), wolkenSchatten = SIMD4<Float>(repeating: 0), sonne = SIMD4<Float>(0, 1, 0, 1), mond = SIMD4<Float>(0, -1, 0, 0)
     var stufen = SIMD4<Float>(10, 50, 200, 900), vogel = SIMD4<Float>(0, 0, -3, 0), baum = SIMD4<Float>(60, 12, 1, 1)
+    var jahr = SIMD4<Float>(1, 0, 0, 0), wetter = SIMD4<Float>(0, 0, 0, 0), luft = SIMD4<Float>(0, 0, 0, 9)
 }
 
 /// Kamera eines Bildes: Lage, Sichtkegel, Umrechnung zwischen Bild und Raum
@@ -53,7 +54,9 @@ protocol Zeichenbar: AnyObject {
 /// Die Zeichenmaschine: drei Schattenkarten, ein Bildgang mit vierfacher Kantenglaettung direkt in den Bildschirm
 final class Zeichner {
     static let bilder = 3, schattenSeite = 2048
-    enum Art { case voll, schnitt, himmel, ueber, glanz }
+    enum Art { case voll, schnitt, himmel, ueber, glanz, luft }
+    /// Hoehe der Talsohle je 250-m-Feld; liegt hinter dem Rahmen im selben Speicher
+    var tal = [Float](repeating: 0, count: 1408)
     let ring = Ring(12 << 20); private(set) var rahmen = Rahmen(), rahmenOrt: (b: MTLBuffer, o: Int)!, schattenMatrix: [simd_float4x4] = []
     private var wege: [String: MTLRenderPipelineState] = [:]; private let buch: MTLLibrary, schattenTex: MTLTexture; private var farbe: MTLTexture?, tiefe: MTLTexture?
     private let tiefSchreibt: MTLDepthStencilState, tiefHimmel: MTLDepthStencilState, tiefLiest: MTLDepthStencilState, tiefImmer: MTLDepthStencilState, tiefSchatten: MTLDepthStencilState; private let sperre = DispatchSemaphore(value: Zeichner.bilder)
@@ -67,7 +70,7 @@ final class Zeichner {
         tiefSchreibt = tief(.greater, true); tiefHimmel = tief(.greaterEqual, false); tiefLiest = tief(.greater, false); tiefImmer = tief(.always, false); tiefSchatten = tief(.lessEqual, true)
         let t = MTLTextureDescriptor(); t.textureType = .type2DArray; t.pixelFormat = .depth32Float; t.width = Zeichner.schattenSeite; t.height = Zeichner.schattenSeite; t.arrayLength = 3; t.usage = [.renderTarget, .shaderRead]; t.storageMode = .private; schattenTex = g.makeTexture(descriptor: t)!
         // Alle Zeichenwege vorab uebersetzen, damit im Flug nichts stockt
-        for (v, f, a) in [("vs_boden", "fs_boden", Art.voll), ("vs_haus", "fs_haus", .voll), ("vs_fernbaum", "fs_fernbaum", .schnitt), ("vs_laub", "fs_blatt", .schnitt), ("vs_nahbaum", "fs_rinde", .voll), ("vs_gras", "fs_gras", .schnitt), ("vs_linie", "fs_linie", .schnitt), ("vs_schein", "fs_schein", .glanz), ("vs_vogel", "fs_vogel", .schnitt), ("vs_auge", "fs_auge", .voll), ("vs_tier", "fs_tier", .voll), ("vs_tier", "fs_fahrzeug", .voll), ("vs_himmel", "fs_himmel", .himmel), ("vs_marke", "fs_marke", .ueber)] { _ = weg(v, f, a) }
+        for (v, f, a) in [("vs_boden", "fs_boden", Art.voll), ("vs_haus", "fs_haus", .voll), ("vs_fernbaum", "fs_fernbaum", .schnitt), ("vs_laub", "fs_blatt", .schnitt), ("vs_nahbaum", "fs_rinde", .voll), ("vs_gras", "fs_gras", .schnitt), ("vs_linie", "fs_linie", .schnitt), ("vs_schein", "fs_schein", .glanz), ("vs_luft", "fs_luft", .luft), ("vs_luft", "fs_strahl", .glanz), ("vs_vogel", "fs_vogel", .schnitt), ("vs_auge", "fs_auge", .voll), ("vs_tier", "fs_tier", .voll), ("vs_tier", "fs_fahrzeug", .voll), ("vs_himmel", "fs_himmel", .himmel), ("vs_marke", "fs_marke", .ueber)] { _ = weg(v, f, a) }
         for (v, f) in [("vs_haus_s", ""), ("vs_nahbaum_s", ""), ("vs_nahbaum_s", "fs_blatt_s"), ("vs_vogel_s", "fs_blatt_s"), ("vs_tier_s", "")] { _ = schattenweg(v, f) }
     }
     /// Uebersetzt einen Zeichenweg. Geht das nicht, steht der Grund im Startprotokoll, bevor die App endet
@@ -77,7 +80,7 @@ final class Zeichner {
     private func weg(_ v: String, _ f: String, _ a: Art) -> MTLRenderPipelineState {
         if let w = wege[v + f] { return w }; let d = MTLRenderPipelineDescriptor(); d.label = v + f; d.vertexFunction = buch.makeFunction(name: v); d.fragmentFunction = buch.makeFunction(name: f); d.rasterSampleCount = 4; d.depthAttachmentPixelFormat = .depth32Float; d.isAlphaToCoverageEnabled = a == .schnitt
         let c = d.colorAttachments[0]!; c.pixelFormat = .bgra8Unorm_srgb
-        if a == .ueber || a == .glanz { c.isBlendingEnabled = true; c.sourceRGBBlendFactor = a == .ueber ? .sourceAlpha : .one; c.destinationRGBBlendFactor = a == .ueber ? .oneMinusSourceAlpha : .one; c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one }
+        if a == .ueber || a == .glanz || a == .luft { c.isBlendingEnabled = true; c.sourceRGBBlendFactor = a != .glanz ? .sourceAlpha : .one; c.destinationRGBBlendFactor = a != .glanz ? .oneMinusSourceAlpha : .one; c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one }
         let w = uebersetze(d); wege[v + f] = w; return w
     }
     private func schattenweg(_ v: String, _ f: String) -> MTLRenderPipelineState {
@@ -85,7 +88,7 @@ final class Zeichner {
         let w = uebersetze(d); wege[v + f] = w; return w
     }
     /// Zeichenweg fuer den Bildgang waehlen
-    func nimm(_ e: MTLRenderCommandEncoder, _ v: String, _ f: String, _ a: Art) { e.setRenderPipelineState(weg(v, f, a)); e.setDepthStencilState(a == .himmel ? tiefHimmel : a == .glanz ? tiefLiest : a == .ueber ? tiefImmer : tiefSchreibt) }
+    func nimm(_ e: MTLRenderCommandEncoder, _ v: String, _ f: String, _ a: Art) { e.setRenderPipelineState(weg(v, f, a)); e.setDepthStencilState(a == .himmel ? tiefHimmel : a == .glanz || a == .luft ? tiefLiest : a == .ueber ? tiefImmer : tiefSchreibt) }
     func nimmSchatten(_ e: MTLRenderCommandEncoder, _ v: String, _ f: String = "") { e.setRenderPipelineState(schattenweg(v, f)) }
     /// Schattenkarte fuer Shader, die das Licht schon an der Ecke rechnen
     func setzeEckschatten(_ e: MTLRenderCommandEncoder, _ platz: Int) { e.setVertexTexture(schattenTex, index: platz) }
@@ -126,7 +129,7 @@ final class Zeichner {
         let frisch = [true, zaehler % 2 == 0 || schattenOrt.count < 3 || alleSchatten, zaehler % 4 == 1 || schattenOrt.count < 3 || alleSchatten], neu = [lichtmatrix(l, v * 0.9, nah * 0.72, b.ort), lichtmatrix(l, m1, min(r1, st.y * 1.05), b.ort), lichtmatrix(l, m2, min(r2, st.z * 1.05), b.ort)]
         if schattenOrt.count < 3 { schattenOrt = [b.ort, b.ort, b.ort]; schattenFest = neu }; for k in 0..<3 { if frisch[k] || laenge(b.ort - schattenOrt[k]) > 12 { schattenFest[k] = neu[k]; schattenOrt[k] = b.ort } }
         schattenMatrix = (0..<3).map { k in let d = b.ort - schattenOrt[k]; var t = matrix_identity_float4x4; t.columns.3 = SIMD4(d.x, d.y, d.z, 1); return schattenFest[k] * t }; r.s0 = schattenMatrix[0]; r.s1 = schattenMatrix[1]; r.s2 = schattenMatrix[2]; r.stufen.x = laenge(v) + nah * 0.55
-        rahmen = r; let ro = ring.lege([r]); rahmenOrt = (ro.b, ro.o); for t in teile { t.bereite(self, b) }
+        rahmen = r; let gr = MemoryLayout<Rahmen>.stride, ro = ring.leihe(gr + 5632); withUnsafeBytes(of: &r) { ro.p.copyMemory(from: $0.baseAddress!, byteCount: gr) }; tal.withUnsafeBytes { (ro.p + gr).copyMemory(from: $0.baseAddress!, byteCount: 5632) }; rahmenOrt = (ro.b, ro.o); for t in teile { t.bereite(self, b) }
         guard let c = Grafik.reihe.makeCommandBuffer() else { sperre.signal(); return }
         for k in 0..<3 where schattenOrt[k] == b.ort || frisch[k] {
             let d = MTLRenderPassDescriptor(); d.depthAttachment.texture = schattenTex; d.depthAttachment.slice = k; d.depthAttachment.loadAction = .clear; d.depthAttachment.clearDepth = 1; d.depthAttachment.storeAction = .store

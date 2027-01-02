@@ -31,6 +31,8 @@ struct Flug {
     /// Kurs 0 = Norden (-z), im Uhrzeigersinn
     var richtung: V3 { V3(sin(kurs) * cos(gamma), sin(gamma), -cos(kurs) * cos(gamma)) }
 
+    /// Wind gegenueber dem ueblichen Tag
+    var windstark: Float = 1
     mutating func schritt(_ dt: Float, _ roh: Steuer, _ art: Art, _ welt: Welt, tag: Float, kraft: Float) {
         guard lage == .flug else { v = 0; leistung = 0; schlagKraft = 0; quer *= 1 - min(1, dt * 4); steigen = 0; angelegt *= 1 - min(1, dt * 5); ruetteln *= 1 - min(1, dt * 6); faenge *= 1 - min(1, dt * 4); bremse *= 1 - min(1, dt * 5); start = 0; fuehrung = nil; return }
         let k = { (r: Float) in 1 - exp(-dt * r) }
@@ -98,7 +100,7 @@ struct Flug {
         }
         v = klemme(v, 0.05, art.vStoss); vMax = angelegt > 0.5 ? max(vMax, v) : max(0, vMax - 30 * dt); gamma = klemme(gamma, -1.45, 1.1)
         leistung = schlagKraft * (selbst ? 0.55 : sprint ? 2.6 : misch(1, 1.5, ruetteln))
-        var u = richtung * v * (ruettelt ? 1 - weich(0.55, 0.97, ruetteln) : 1) + welt.wind * (1 - weich(0.3, 0.97, ruetteln)) * weich(0, 12, agl)
+        var u = richtung * v * (ruettelt ? 1 - weich(0.55, 0.97, ruetteln) : 1) + welt.wind * windstark * (1 - weich(0.3, 0.97, ruetteln)) * weich(0, 12, agl)
         u.y += welt.aufwind(pos, tag: tag)
         u.y = misch(u.y, klemme(-s.y * 4.5, -4.5, agl > 90 ? 0 : 2.5), ruetteln)      // Ruetteln traegt sich selbst
         steigen += (u.y - steigen) * k(3)

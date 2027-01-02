@@ -12,6 +12,8 @@ final class Spiel {
     /// Beute der Art und das Nistmaterial, das gerade gebraucht wird
     var beutearten: Set<TierArt> { beute.union(getragen == nil ? natur.stoffe : []) }
     var flug: Flug, steuer = Steuer(), lauf = Tageslauf()
+    /// Wetter und wie nass das eigene Gefieder ist (0 trocken ... 1 durchnaesst)
+    var wetter = Wetter(), gefieder: Float = 0; private var nassGesagt = false
     var energie: Float = 0.72, puste: Float = 1
     var getragen: Int? = nil, gefangen = 0, versuche = 0, fokus: Int? = nil
     /// Laufender Zugriff: der Vogel greift auf den letzten Metern von selbst zu
@@ -51,7 +53,7 @@ final class Spiel {
         anfang = V3(x, welt.hoehe(x, n), -n); flug = Flug(pos: V3(x, welt.hoehe(x, n) + (art.nachtaktiv ? 34 : 70), -n), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh
         balz = Balz(welt: welt, art: art, mitte: Balz.revier(welt, art, V3(x, 0, -n)))
         ziele = [Ziel(titel: "3 Beutetiere fangen"), Ziel(titel: besonderesZiel), Ziel(titel: art.nachtaktiv ? "Einen ganzen Tag unentdeckt bleiben" : "Auf einem Dach oder Mast landen"), Ziel(titel: "Partner gewinnen"), Ziel(titel: "Brutplatz: " + art.brutText)]
-        lauf.stunde = art.nachtaktiv ? 20.7 : 8.6; melde(art.jagd); meldungZeit = 7
+        lauf.stunde = art.nachtaktiv ? lauf.untergang - 0.25 : 8.6; wetter = Wetter.beginn(lauf, saat: 1); melde(art.jagd); meldungZeit = 7
     }
     private var besonderesZiel: String {
         if art.nachtaktiv { return "Vor Tagesanbruch gut versteckt sitzen" }; if art.vStoss > 55 { return "Im Steilstoß über \(Int(art.vStoss * 3.6 * 0.72 / 10) * 10) km/h" }
@@ -62,11 +64,11 @@ final class Spiel {
     var hoeheUeberGrund: Float { flug.pos.y - welt.hoehe(flug.pos.x, -flug.pos.z) }
 
     func schritt(_ dtRoh: Float) {
-        let dt = min(dtRoh, 0.05); zeit += dt; meldungZeit = max(0, meldungZeit - dt); lauf.schritt(dt)
-        zugreifen(dt); var st = steuer; if !art.ruettelt { st.ruettel = false }; flug.schritt(dt, st, art, welt, tag: lauf.thermik, kraft: puste); ankommen(); laufen(dt)
+        let dt = min(dtRoh, 0.05); zeit += dt; meldungZeit = max(0, meldungZeit - dt); lauf.schritt(dt); witterung(dt)
+        zugreifen(dt); var st = steuer; if !art.ruettelt { st.ruettel = false }; if flug.lage == .flug { st.x = klemme(st.x + sin(zeit * 2.7) * sin(zeit * 0.83 + 1) * 0.16 * wetter.wind * wetter.wind, -1, 1) }; flug.windstark = (0.35 + 2.1 * wetter.wind) * (1 + 0.45 * wetter.wind * sin(zeit * 1.1) * sin(zeit * 0.37 + 2)); flug.schritt(dt, st, art, welt, tag: lauf.thermik, kraft: puste); ankommen(); laufen(dt)
         if flug.lage != .ansitz { sitzKurs = nil } else if let k = sitzKurs { let e = winkel(k - flug.kurs); flug.kurs += e * (1 - exp(-dt * 3)); if abs(e) < 0.02 { sitzKurs = nil } }
         puste = klemme(puste + (flug.leistung > 0.1 ? -flug.leistung * 0.030 : (flug.lage == .flug ? 0.060 : 0.20)) * dt, 0, 1)
-        energie = klemme(energie - (0.00040 + flug.leistung * 0.0014) * dt - (lauf.raffung > 1 ? 0.00022 * lauf.raffung * dt : 0), 0.03, 1)
+        energie = klemme(energie - (0.00040 * (1 + 0.5 * weich(4, -6, wetter.grad)) + flug.leistung * 0.0014 * (1 + (art.eule ? 1.3 : 0.5) * gefieder)) * dt - (lauf.raffung > 1 ? 0.00022 * lauf.raffung * dt : 0), 0.03, 1)
         if energie <= 0.05 { if meldungZeit <= 0 { melde("Zu schwach – fang etwas, bevor du weiterfliegst") }; puste = min(puste, 0.4) }
         natur.schritt(dt, flug, art, licht: lauf.licht, hassen: gehasst, deckung: deckung)
         sehen(dt); arbeiten(dt); fressen(dt); balz.schritt(dt, self); verstecken(dt); tageswechsel(); zielePruefen(dt); altSchlag = steuer.schlag; feind()
@@ -83,14 +85,24 @@ final class Spiel {
         guard natur.treffer else { return }; natur.treffer = false; ereignis += 1; if let i = getragen { getragen = nil; mahl = nil; natur.neu(i, flug.pos) }
         if energie > 0.45 { energie -= 0.38; puste = 0.15; if flug.lage != .flug { starten() }; flug.kurs = winkel(flug.kurs + 2.2); flug.gamma = -0.25; melde("Der Uhu hat dich erwischt, du konntest dich losreißen. Versteck dich und erhol dich"); meldungZeit = 6; return }
         // Kein Spielende: am naechsten Abend oder Morgen geht es im eigenen Revier weiter
-        geschlagen += 1; energie = 0.5; puste = 1; lauf.tage += 1; lauf.stunde = art.nachtaktiv ? 20.7 : 6.5; let p = nest?.ort ?? anfang; flug = Flug(pos: V3(p.x, welt.hoehe(p.x, -p.z) + 40, p.z), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh; gang = Gang(); natur.greifUhr = -99; melde("Der Uhu hat dich geschlagen. Ein neuer \(art.name) übernimmt dein Revier"); meldungZeit = 8
+        geschlagen += 1; energie = 0.5; puste = 1; lauf.neuerTag(); lauf.stunde = art.nachtaktiv ? lauf.untergang - 0.25 : lauf.aufgang + 0.4; gefieder = 0; let p = nest?.ort ?? anfang; flug = Flug(pos: V3(p.x, welt.hoehe(p.x, -p.z) + 40, p.z), kurs: 0.55); flug.v = art.vMin + 4; flug.steh = art.steh; gang = Gang(); natur.greifUhr = -99; melde("Der Uhu hat dich geschlagen. Ein neuer \(art.name) übernimmt dein Revier"); meldungZeit = 8
     }
 
     // MARK: Sehen, Hoeren und Anvisieren
+    /// Wetter zieht weiter; Regen durchnaesst im Flug das Gefieder, Eulen ohne Fettschutz zuerst
+    private func witterung(_ dt: Float) {
+        wetter.schritt(dt * 24 / Tageslauf.dauer * lauf.raffung, lauf); let draussen = flug.lage == .flug || !(geborgen || deckung > 0.6)
+        gefieder = klemme(gefieder + (wetter.regen > 0.15 && draussen ? wetter.regen * (art.eule ? 0.016 : 0.006) : -0.010 * (1 + 2 * lauf.licht)) * dt * min(lauf.raffung, 8), 0, 1)
+        if gefieder > 0.6, !nassGesagt { nassGesagt = true; melde(art.eule ? "Dein Gefieder ist nass: du hörst schlechter und der Flug kostet viel Kraft. Warte im Trockenen" : "Dein Gefieder ist nass, der Flug kostet mehr Kraft") } else if gefieder < 0.15 { nassGesagt = false }
+    }
+    /// Wie gut Beute bei diesem Wetter zu bemerken ist. Eulen hoeren Maeuse auch unter dem Schnee, die anderen brauchen freie Sicht
+    private func merkbar(_ t: Tier) -> Float {
+        let maus = t.art == .feldmaus || t.art == .waldmaus; return art.eule ? wetter.gehoer * (1 - 0.3 * gefieder) * (maus ? 1 - 0.15 * wetter.schneedecke : 1) : (1 - 0.35 * wetter.regen) * (1 - 0.6 * wetter.nebel) * (maus ? 1 - 0.55 * wetter.schneedecke : 1)
+    }
     func sichtweite(_ t: Tier) -> Float {
         let l = lauf.licht, auge: Float = art.nachtaktiv ? misch(1.0, 0.62, l) : art.eule ? misch(0.75, 1, l) : misch(0.16, 1, l), weit: Float = art.vStoss > 55 ? 2.6 : art.eule ? 1 : 1.25
         let ruhig: Float = flug.lage == .ansitz ? (lauschen ? 165 : 120) : flug.ruetteln > 0.5 ? 115 : flug.lage == .boden ? 22 : 64 - 14 * weich(12, 20, flug.v) + (hoeheUeberGrund > 60 ? min(50, hoeheUeberGrund * 0.35) : 0)
-        return ruhig * auge * (art.masse > 3 && !art.eule ? 1.5 : 1) * Tierdaten.alle[t.art]!.auffall * (t.tempo > 0.05 ? 1.3 : 1) * (inDerLuft(t) ? weit * 1.5 : 1)
+        return ruhig * auge * (art.masse > 3 && !art.eule ? 1.5 : 1) * Tierdaten.alle[t.art]!.auffall * (t.tempo > 0.05 ? 1.3 : 1) * (inDerLuft(t) ? weit * 1.5 : 1) * merkbar(t)
     }
     /// Beute faellt erst auf, wenn sie nah genug ist und im Blickfeld liegt; danach bleibt sie im Auge, bis sie verschwindet
     private func sehen(_ dt: Float) {
@@ -235,16 +247,16 @@ final class Spiel {
     }
     private func tageswechsel() {
         let t = lauf.licht, h = lauf.stunde
-        if art.nachtaktiv ? (h > 4 && h < 9 && t > 0.10) : (h > 18 && t < 0.35), warnTag != lauf.tage { warnTag = lauf.tage; if flug.lage != .ansitz || (art.nachtaktiv && deckung < 0.6) { melde(art.nachtaktiv ? "Es wird hell – such dir ein Versteck in dichtem Laub" : "Es wird dunkel – such dir einen Schlafplatz") } }
+        if art.nachtaktiv ? (h > lauf.aufgang - 2 && h < lauf.aufgang + 3 && t > 0.10) : (h > lauf.untergang - 3 && t < 0.35), warnTag != lauf.tage { warnTag = lauf.tage; if flug.lage != .ansitz || (art.nachtaktiv && deckung < 0.6) { melde(art.nachtaktiv ? "Es wird hell – such dir ein Versteck in dichtem Laub" : "Es wird dunkel – such dir einen Schlafplatz") } }
     }
-    private var istWach: Bool { art.nachtaktiv ? (lauf.stunde > 20.6 && lauf.stunde < 21.2) : (lauf.stunde > 6.2 && lauf.stunde < 6.8) }
+    private var istWach: Bool { let h = lauf.stunde - (art.nachtaktiv ? lauf.untergang - 0.35 : lauf.aufgang + 0.1); return h > 0 && h < 0.6 }
     var kannRuhen: Bool { flug.lage == .ansitz && !gehasst && getragen == nil }
     func raffen(_ an: Bool) { guard !an || kannRuhen else { melde("Dafür musst du ruhig auf einem Ansitz sitzen"); return }; lauf.raffung = an ? 45 : 1 }
     /// Springt zur naechsten Jagdzeit: Eulen zur Abenddaemmerung, Tagjaeger zum Morgen
     func ueberspringen() {
         guard kannRuhen else { melde("Dafür musst du ruhig auf einem Ansitz sitzen"); return }
         if art.nachtaktiv, lauf.licht > 0.3, deckung < 0.6 { melde("Hier sitzt du zu offen zum Schlafen – such dichteres Laub"); return }
-        let ziel: Float = art.nachtaktiv ? 20.7 : 6.3; var h = ziel - lauf.stunde; if h < 0.3 { h += 24; lauf.tage += 1 } else if lauf.stunde > ziel { lauf.tage += 1 }
+        let ziel: Float = art.nachtaktiv ? lauf.untergang - 0.25 : lauf.aufgang + 0.2; var h = ziel - lauf.stunde; if h < 0.3 { h += 24; lauf.neuerTag() } else if lauf.stunde > ziel { lauf.neuerTag() }; wetter.schritt(h, lauf); gefieder = 0
         if art.nachtaktiv, lauf.licht > 0.3 { ziele[2].fertig = true }
         lauf.stunde = ziel; lauf.raffung = 1; energie = max(0.15, energie - h * 0.011); puste = 1; for i in natur.tiere.indices where i != getragen { natur.tiere[i].aktiv = false; natur.tiere[i].gesehen = 0; natur.tiere[i].zeit = 0 }
         fokus = nil; ereignis += 1; melde(art.nachtaktiv ? "Abenddämmerung – Zeit zu jagen" : "Ein neuer Morgen")
@@ -290,7 +302,7 @@ final class Spiel {
     }
     private func zielePruefen(_ dt: Float) {
         ziele[0].stand = "\(min(gefangen, 3))/3"; ziele[0].fertig = gefangen >= 3
-        if art.nachtaktiv { if versteckt, lauf.stunde > 4, lauf.stunde < 9 { ziele[1].fertig = true } }
+        if art.nachtaktiv { if versteckt, lauf.stunde > lauf.aufgang - 2, lauf.stunde < lauf.aufgang + 3 { ziele[1].fertig = true } }
         else if art.vStoss > 55 { bestTempo = max(bestTempo, flug.vMax); ziele[1].stand = "\(Int(bestTempo * 3.6)) km/h"; if bestTempo > art.vStoss * 0.72 { ziele[1].fertig = true } }
         else if art.ruettelt { ruettelZeit = flug.ruetteln > 0.7 ? ruettelZeit + dt : 0; ziele[1].stand = "\(Int(ruettelZeit)) s"; if ruettelZeit > 15 { ziele[1].fertig = true } }
         else if art.stossart == .sprint { if sprintFang { ziele[1].fertig = true } }

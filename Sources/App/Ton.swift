@@ -20,13 +20,15 @@ final class Rufe {
 final class Ton {
     fileprivate struct Spur { var noten: [Note] = [], t: Float = 0, ende: Float = 0, l: Float = 0, r: Float = 0, phase: Float = 0, tief: Float = 0; var an = false; var p: UnsafePointer<Float>? = nil, n = 0, i = 0, dumpf: Float = 1, eigen = false, blende: Float = 1 }
     private let maschine = AVAudioEngine(); private var spuren = [Spur](repeating: Spur(), count: 10), warte = [(Spur)](), riegel = NSLock()
-    private var laut: Float = 0, hell: Float = 0.1, schlag: Float = 0, phase: Float = 0, leise: Float = 1, naechster: Float = 5, kraehen: Float = 0, umgebung: Float = 3, grillen: Float = 1, summ: Float = 0, summIst: Float = 0, summSeite: Float = 0, still = false, sass = false, rollen = SIMD2<Float>(0, 0), diesel = SIMD2<Float>(0, 0)
+    private var laut: Float = 0, hell: Float = 0.1, schlag: Float = 0, phase: Float = 0, leise: Float = 1, naechster: Float = 5, kraehen: Float = 0, umgebung: Float = 3, grillen: Float = 1, summ: Float = 0, summIst: Float = 0, summSeite: Float = 0, still = false, sass = false, rollen = SIMD2<Float>(0, 0), diesel = SIMD2<Float>(0, 0), regen: Float = 0, boe: Float = 0
+    /// Regen prasselt, Wind rauscht in den Kronen
+    func wetter(regen: Float, wind: Float) { self.regen = regen; boe = wind }
     /// Reifenrauschen und Dieselmotoren in der Naehe: Staerke und Seite
     func strasse(_ r: SIMD2<Float>, _ d: SIMD2<Float>) { rollen = r; diesel = d }
     func start() {
         try? AVAudioSession.sharedInstance().setCategory(.ambient); try? AVAudioSession.sharedInstance().setActive(true)
         let rate = maschine.outputNode.outputFormat(forBus: 0).sampleRate; guard rate > 0, let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else { return }
-        Rufe.da.lade(rate); var a: Float = 0, b: Float = 0, saat: UInt32 = 1, l: Float = 0, w0: Float = 0, w1: Float = 0, w2: Float = 0, wz: Float = 0, r1: Float = 0, r2: Float = 0, r3: Float = 0, ro = SIMD2<Float>(0, 0), di = SIMD2<Float>(0, 0), dp: Float = 0, dv: Float = 0; let dt = 1 / Float(rate)
+        Rufe.da.lade(rate); var a: Float = 0, b: Float = 0, saat: UInt32 = 1, l: Float = 0, w0: Float = 0, w1: Float = 0, w2: Float = 0, wz: Float = 0, r1: Float = 0, r2: Float = 0, r3: Float = 0, ro = SIMD2<Float>(0, 0), di = SIMD2<Float>(0, 0), dp: Float = 0, dv: Float = 0, ra: Float = 0, h1: Float = 0, h2: Float = 0, tr: Float = 0, tf: Float = 2000, tp: Float = 0; let dt = 1 / Float(rate)
         let q = AVAudioSourceNode(format: fmt) { [weak self] _, _, n, liste in
             guard let s = self else { return noErr }; let p = UnsafeMutableAudioBufferListPointer(liste), links = p[0].mData!.assumingMemoryBound(to: Float.self), rechts = p[p.count > 1 ? 1 : 0].mData!.assumingMemoryBound(to: Float.self)
             if s.riegel.try() { for w in s.warte { if let k = s.spuren.firstIndex(where: { !$0.an }) { s.spuren[k] = w } }; s.warte.removeAll(keepingCapacity: true); s.riegel.unlock() }
@@ -44,13 +46,19 @@ final class Ton {
                     r1 += (r - r1) * 0.11; r2 += (r1 - r2) * 0.07; r3 += (r2 - r3) * 0.006; let w = (r2 - r3) * ro.x * 1.5; dp += 42 * dt; if dp > 1 { dp -= 1; dv = 1 + 0.35 * r }; dv *= 1 - 95 * dt
                     let m = (dv * sin(dp * 11) * 0.34 + r2 * dv * 1.4) * di.x; x += w * (1 - 0.6 * max(0, ro.y)) + m * (1 - 0.6 * max(0, di.y)); y += w * (1 - 0.6 * max(0, -ro.y)) + m * (1 - 0.6 * max(0, -di.y))
                 }
+                // Regen: helles Rauschen und einzelne Tropfen
+                ra += (s.regen - ra) * 0.00008
+                if ra > 0.002 {
+                    h1 += (r - h1) * 0.22; h2 += ((r - h1) - h2) * 0.45; if abs(r) > 0.9978 { tr = 1; tf = 1500 + 2900 * abs(a * 3).truncatingRemainder(dividingBy: 1) }; tr *= 1 - 210 * dt; tp += tf * dt; if tp > 1 { tp -= 1 }
+                    let w = h2 * ra * 0.050 + sin(tp * 6.2832) * tr * ra * 0.022; x += w; y += w * 0.94 + h1 * ra * 0.004
+                }
                 links[i] = tanh(x); rechts[i] = tanh(y)
             }
             return noErr
         }
         maschine.attach(q); maschine.connect(q, to: maschine.mainMixerNode, format: fmt); try? maschine.start()
     }
-    func mische(_ f: Flug, _ a: Art) { let v = min(1, f.v / 36), sturz = weich(30, 80, f.v); laut = f.lage == .flug ? 0.22 + v * v * 2.2 + sturz * 3 : 0.11; hell = 0.03 + v * 0.18 + sturz * 0.2; schlag = f.schlagKraft; phase = f.schlagPhase; leise = a.eule ? 0.06 : 1 }
+    func mische(_ f: Flug, _ a: Art) { let v = min(1, f.v / 36), sturz = weich(30, 80, f.v); laut = f.lage == .flug ? 0.22 + v * v * 2.2 + sturz * 3 : 0.11; laut += boe * 0.55; hell = 0.03 + v * 0.18 + sturz * 0.2 + boe * 0.05; schlag = f.schlagKraft; phase = f.schlagPhase; leise = a.eule ? 0.06 : 1 }
     /// Laesst eine Stimme an einem Ort erklingen; gehoert wird vom Vogel mit Kurs `kurs`. Die Aufnahme hat Vorrang, nur wo es keine gibt, wird der Ruf nachgebildet
     func stimme(_ id: String, weib: Bool = false, _ staerke: Float, von: V3? = nil, ohr: V3 = V3(0, 0, 0), kurs: Float = 0, eigen: Bool = false) {
         var s = Spur(), g = staerke, seite: Float = 0, fern: Float = 0; if let q = Rufe.da.hole(id + (weib ? "_w" : "_m")) ?? Rufe.da.hole(id) ?? Rufe.da.hole(id + (weib ? "_m" : "_w")) { s.p = q.0; s.n = q.1; g *= 1.5 } else { let n = Stimme.ruf(id, weib: weib); guard !n.isEmpty else { return }; s.noten = n; s.ende = n.map { $0.t + $0.d }.max()! }

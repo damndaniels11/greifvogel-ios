@@ -109,6 +109,7 @@ struct Bearbeitungsleiste: View {
 
 struct Einstellungsbild: View {
     @ObservedObject var s: Szene; @ObservedObject var e = Einstellungen.da; let verschieben: () -> Void, zu: () -> Void
+    @AppStorage("jahrlaeuft") private var jahr = true
     @State private var quellen = false
     private static let rufe: String = Bundle.main.url(forResource: "rufe_quellen", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
     private static let modelle: String = Bundle.main.url(forResource: "modelle_quellen", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
@@ -133,6 +134,9 @@ struct Einstellungsbild: View {
                 Toggle("Rundkarte", isOn: $e.w.karte); Toggle("Energie, Ausdauer und Tempo", isOn: $e.w.werte); Toggle("Aufgaben", isOn: $e.w.ziele)
                 regler("Größe aller Knöpfe", $e.w.gross, 0.5...2.2); regler("Deckkraft der Knöpfe", $e.w.deckung, 0.25...1)
                 HStack { Text("Lage und Größe jedes Knopfs, des Joysticks und der Anzeigen"); Spacer(); Button("Anpassen", action: verschieben).buttonStyle(.bordered) }
+                kopf("JAHRESZEIT")
+                HStack { Text("Jetzt im Revier"); Spacer(); Picker("Jahreszeit", selection: Binding(get: { s.jahreszeit }, set: { n in if let z = Startbild.zeiten.first(where: { $0.0 == n }) { s.stelleJahr(z.2) } })) { ForEach(Startbild.zeiten, id: \.0) { Text($0.0).tag($0.0) } }.pickerStyle(.segmented).frame(width: 360) }
+                Toggle("Jahreszeit läuft weiter: nach jeder Nacht sind fünf Tage vergangen", isOn: $jahr).onChange(of: jahr) { s.jahrLaeuft(jahr) }
                 kopf("STEUERUNG")
                 regler("Empfindlichkeit des Sticks", $e.w.stick, 0.5...1.6); Toggle("Hoch und runter vertauschen (Stick nach unten = steigen)", isOn: $e.w.umgekehrt)
                 Toggle("Mit dem rechten Daumen umschauen (rechts über den Bildschirm wischen)", isOn: $e.w.umschauen); if e.w.umschauen { regler("Empfindlichkeit beim Umschauen", $e.w.schau, 0.4...2) }
