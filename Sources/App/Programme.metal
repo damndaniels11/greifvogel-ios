@@ -188,6 +188,12 @@ fragment float4 fs_boden(BodenAus e [[stage_in]], constant Rahmen& r [[buffer(0)
         float3 auge = -e.rel / dist; float zt = r.kamera.w, ruhig = 1.0 / (1.0 + dist * 0.020); float2 w1 = float2(p.x * 0.62 + p.y * 0.33, p.y * 1.25 - p.x * 0.45) + float2(zt * 0.55, zt * 0.32), w2 = p * 2.3 - float2(zt * 0.40, zt * 0.75); float boe = 0.35 + 1.1 * weich(0.30, 0.75, rausch(p * 0.021 + zt * 0.02));
         float3 wn = normalize(float3((rausch(w1) - 0.5) * 0.24 * ruhig * boe + (rausch(w2) - 0.5) * 0.14 * ruhig * boe, 1.0, (rausch(w1 + 37.0) - 0.5) * 0.24 * ruhig * boe + (rausch(w2 + 19.0) - 0.5) * 0.14 * ruhig * boe));
         float fres = 0.03 + 0.97 * pow(1.0 - max(dot(wn, auge), 0.0), 5.0); float3 s = reflect(-auge, wn); s.y = abs(s.y); float3 himmel = mix(r.rand.rgb, r.zenit.rgb, pow(s.y, 0.5)) + float3(1.0, 0.86, 0.66) * pow(max(dot(s, r.sonne.xyz), 0.0), 420.0) * 5.0 * step(0.0, r.sonne.y);
+        // Uferbaeume spiegeln sich: der Strahl laeuft ueber das Wasser hinaus und trifft, wo Gehoelz steht, auf die Kronen
+        if (dist < 900.0) {
+            float flach = max(length(s.xz), 0.05), steig = s.y / flach, zu = 0.0, tief = 0.0; float2 ri = float2(s.x, -s.z) / flach; float weite = 5.0;
+            for (int k = 0; k < 7; k++) { float2 q = p + ri * weite; float baum = tLand.sample(karte, float2(q.x / 11000.0, 1.0 - q.y / 8000.0)).b, hoch = (9.0 + 8.0 * rausch(q * 0.16) + 2.5 * rausch(q * 0.9)) * weich(0.20, 0.75, baum), y = steig * weite, hier = weich(hoch, hoch * 0.80, y) * step(0.5, hoch); tief = max(tief, hier * clamp(y / max(hoch, 1.0), 0.0, 1.0)); zu = max(zu, hier); weite *= 1.55; }
+            float3 krone = mix(mix(float3(0.085, 0.070, 0.055), float3(0.045, 0.085, 0.022), r.jahr.x), float3(0.27, 0.15, 0.035), r.jahr.y * 0.85) * (0.45 + 0.9 * tief) * (r.lichtFarbe.rgb * max(r.licht.y, 0.0) * 0.55 + umlicht(r, float3(0.0, 1.0, 0.0))); himmel = mix(himmel, krone, zu * 0.92);
+        }
         float3 w = mix(luft, float3(0.10, 0.115, 0.085), 0.45) * 0.60 * (r.lichtFarbe.rgb * max(r.licht.y, 0.0) * mix(0.5, 1.0, sch) + umlicht(r, float3(0.0, 1.0, 0.0))) * (1.0 - fres) + himmel * fres; c = mix(c, w, nass);
     }
     return ausgabe(r, dunst(r, c, e.rel), 1.0, e.pos.xy);
