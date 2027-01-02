@@ -69,7 +69,7 @@ final class Szene: NSObject, ObservableObject {
     func stelleJahr(_ tag: Float) { UserDefaults.standard.set(tag, forKey: "jahrtag"); if let s = spiel { jahrAnlegen(s) } }
     /// Regen, Schnee, Laub und Licht rund um die Kamera
     private func inDerLuft(_ s: Spiel, _ dt: Float) {
-        var w: Float = 0; for d in [SIMD2<Float>(0, 0), [13, 4], [-9, 11], [3, -14], [-14, -6]] { let b = s.welt.boden(kamPos.x + d.x, -kamPos.z + d.y); w += b == .wald ? 0.2 : b == .obst || b == .gebuesch ? 0.1 : 0 }; waldnah = waldnah < 0 ? w : waldnah + (w - waldnah) * min(1, max(dt, 0.01) * 1.5); let tau = himmel.werte.luft.z
+        var w: Float = 0; for d in [SIMD2<Float>(0, 0), [13, 4], [-9, 11], [3, -14], [-14, -6]] { let b = s.welt.boden(kamPos.x + d.x, -kamPos.z + d.y); if b == .wald { w += 0.2 } else if b == .obst || b == .gebuesch { w += 0.1 } }; waldnah = waldnah < 0 ? w : waldnah + (w - waldnah) * min(1, max(dt, 0.01) * 1.5); let tau = himmel.werte.luft.z
         luftbild.hoehe = revier.hoeheTex; luftbild.stelle(s.lauf, s.wetter, wind: s.welt.wind, wald: waldnah, tief: kamPos.y - s.welt.hoehe(kamPos.x, -kamPos.z), sonne: s.lauf.sonne.y, tau: tau)
     }
     private func kameraSetzen() { let f = spiel.flug; kamPos = f.pos - f.richtung * 2.7 * gross + [0, 0.8 * gross, 0]; kamBlick = f.pos; letztePos = f.pos; letzterBlick = f.pos }
@@ -96,7 +96,7 @@ final class Szene: NSObject, ObservableObject {
         male(z, ziel); rechenzeit += (Float((CACurrentMediaTime() - anfang) * 1000) - rechenzeit) * 0.05; if t - anzeigeZeit > 0.08 { anzeigeZeit = t; zeige(s) }
     }
     private var teile: [Zeichenbar] { [schar, tiere, strasse, revier, himmel, luftbild, marken] }
-    private func rahmen() -> Rahmen { var r = himmel.werte; r.kamera.w = zeit.truncatingRemainder(dividingBy: 3600); r.stufen = [SIMD4(10, 36, 120, 900), SIMD4(10, 34, 110, 800), SIMD4(9, 32, 100, 700), SIMD4(9, 30, 90, 600), SIMD4(8, 28, 80, 500), SIMD4(8, 26, 70, 420)][stufe]; r.vogel = SIMD4(vogel.bewegung.ort - blickJetzt.ort, fluegelwind); r.baum = revier.baumWerte; r.baum.z = 0.45 + 1.9 * spiel.wetter.wind; let boden = weich(26, 9, kamPos.y - spiel.welt.hoehe(kamPos.x, -kamPos.z)); r.lichtFarbe.w *= 1 + 0.42 * max(0, waldnah) * boden * (0.3 + 0.7 * spiel.lauf.laub); return r }
+    private func rahmen() -> Rahmen { var r = himmel.werte; r.kamera.w = zeit.truncatingRemainder(dividingBy: 3600); r.stufen = [SIMD4(10, 36, 120, 900), SIMD4(10, 34, 110, 800), SIMD4(9, 32, 100, 700), SIMD4(9, 30, 90, 600), SIMD4(8, 28, 80, 500), SIMD4(8, 26, 70, 420)][stufe]; r.vogel = SIMD4(vogel.bewegung.ort - blickJetzt.ort, fluegelwind); r.baum = revier.baumWerte; r.baum.z = 0.45 + 1.9 * spiel.wetter.wind; let ueber: Float = kamPos.y - spiel.welt.hoehe(kamPos.x, -kamPos.z), boden: Float = weich(26, 9, ueber); let dunkel: Float = max(0, waldnah) * boden, laub: Float = 0.3 + 0.7 * spiel.lauf.laub, heller: Float = 1 + 0.42 * dunkel * laub; r.lichtFarbe.w *= heller; return r }
     private func male(_ z: Zeichner, _ ziel: @escaping () -> CAMetalDrawable?) { let g = bildGroesse(); var d: CAMetalDrawable?; z.bild(blickJetzt, rahmen(), teile, breite: g.x, hoehe: g.y, hole: { d = ziel(); return d?.texture }, zeige: { c in if let q = d { c.present(q) } }) }
     /// Bildpunkte, in denen gerechnet wird; der Bildschirm vergroessert weich auf seine volle Aufloesung
     func bildGroesse() -> SIMD2<Int> { let k = Szene.schaerfe[stufe]; return SIMD2(Int(Float(flaeche.x) * k) / 8 * 8, Int(Float(flaeche.y) * k) / 8 * 8) }

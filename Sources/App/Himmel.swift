@@ -22,7 +22,7 @@ final class Himmel: Zeichenbar {
         werte.licht = SIMD4(richt, nacht); werte.lichtFarbe = SIMD4(f, 0.68 * (1 + 0.28 * decke * hell) * (1 + 0.30 * weich(0.62, 0.25, s) * weich(0.05, 0.2, s)) * pow(2, nacht * (eule ? 2.50 : 1.95) + rot * 0.45))
         let um = m(m(V3(0.30, 0.42, 0.78) * (eule ? 0.115 : 0.072), V3(0.46, 0.46, 0.62) * 0.36, tagw), V3(0.46, 0.55, 0.70) * 0.62, hell), grund = m(um * 0.55, V3(0.52, 0.48, 0.34) * 0.40, hell)
         let offen = grau(um, decke * 0.85) * (1 + 0.30 * decke), weiss = 1 + 0.9 * w.schneedecke * hell
-        werte.umOben = SIMD4(offen, misch(1.05, eule ? 0.62 : 0.50, nacht)); werte.umUnten = SIMD4(grau(grund, 0.8 * w.schneedecke) * weiss * (1 - 0.25 * decke), t.stunde > 12 ? weich(22.5, 24, t.stunde) : weich(5.8, 4.6, t.stunde)); werte.nebel = SIMD4(grau(rand, decke * 0.85) * (0.94 - 0.28 * decke) + glut * ((0.10 + 0.22 * rot) * (1 - decke)), misch(2.1e-4, 1.35e-4, hell) * (1 + 0.8 * decke + 5 * w.regen + 7 * w.schnee))
+        let unten: V3 = grau(grund, 0.8 * w.schneedecke) * (weiss * (1 - 0.25 * decke)); werte.umOben = SIMD4(offen, misch(1.05, eule ? 0.62 : 0.50, nacht)); werte.umUnten = SIMD4(unten, t.stunde > 12 ? weich(22.5, 24, t.stunde) : weich(5.8, 4.6, t.stunde)); let n0: V3 = grau(rand, decke * 0.85) * (0.94 - 0.28 * decke), n1: V3 = glut * ((0.10 + 0.22 * rot) * (1 - decke)), dicht: Float = 1 + 0.8 * decke + 5 * w.regen + 7 * w.schnee; werte.nebel = SIMD4(n0 + n1, misch(2.1e-4, 1.35e-4, hell) * dicht)
         let a = t.aufgang, tau = weich(a - 0.4, a + 0.3, t.stunde) * weich(a + 3.4, a + 1.6, t.stunde) * (1 - weich(0.3, 0.7, decke))
         werte.jahr = SIMD4(t.laub, t.herbst, t.bluete, t.raps); werte.wetter = SIMD4(w.schneedecke, w.naesse, w.nebel, t.maigruen); werte.luft = SIMD4(t.gras, decke, tau, 9)
     }
@@ -50,7 +50,7 @@ final class Luftbild: Zeichenbar {
         liste.removeAll(keepingCapacity: true); func dazu(_ a: Float, _ n: Int, _ kasten: Float, _ stark: Float, _ zug: V3, _ raster: Float = 0) { if n > 0 { liste.append((Sorte(art: SIMD4(a, Float(n), kasten, stark), zug: SIMD4(zug, raster)), n, a == 3)) } }
         let fall = weich(0.02, 0.30, t.laub) * weich(1, 0.80, t.laub) * (t.jahrtag > 200 ? 1 : 0) * wald
         dazu(2, Int(300 * fall * (0.5 + w.wind)), 20, 1, wind * (0.3 + 0.9 * w.wind) - V3(0, 1.1, 0))
-        let schraeg = weich(0.06, 0.20, sonne) * weich(0.85, 0.50, sonne) * (1 - weich(0.2, 0.7, w.decke)); if wald > 0.35, tief < 30, schraeg > 0.02 { dazu(3, 169, 13, schraeg * 0.75 * wald * (0.35 + 1.2 * w.nebel + 0.4 * tau) * (0.3 + 0.7 * t.laub), V3(0, 0, 0), 3.3) }
+        let schraeg = weich(0.06, 0.20, sonne) * weich(0.85, 0.50, sonne) * (1 - weich(0.2, 0.7, w.decke)); if wald > 0.35, tief < 30, schraeg > 0.02 { let dunst: Float = 0.35 + 1.2 * w.nebel + 0.4 * tau, dach: Float = 0.3 + 0.7 * t.laub; dazu(3, 169, 13, schraeg * 0.75 * wald * dunst * dach, V3(0, 0, 0), 3.3) }
         if tau > 0.05, tief < 9, w.schneedecke < 0.1 { dazu(4, 225, 15, tau * (t.herbst > 0.1 || t.jahrtag > 230 ? 1 : 0.55), V3(0, 0, 0), 1.9) }
         dazu(0, Int(5600 * w.regen), 17, 1, wind * (0.4 + 2.6 * w.wind) - V3(0, 9.2, 0)); dazu(1, Int(5200 * w.schnee), 15, 1, wind * (0.2 + 1.6 * w.wind) - V3(0, 1.25, 0))
     }
