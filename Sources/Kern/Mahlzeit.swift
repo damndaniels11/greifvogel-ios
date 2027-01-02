@@ -58,7 +58,17 @@ extension Spiel {
     }
 }
 
+/// Fressen im Flug: die Beine bringen die Libelle nach vorn zum gesenkten Kopf
+struct Luftgriff { var bein = SIMD4<Float>(-0.6, 0.9, -0.5, 0.85), hals: Float = -0.45, kopf: Float = -1.35 }
+
 extension Gefieder {
+    /// Beinwinkel, bei denen die Faenge den Schnabel des nach unten gebeugten Kopfs erreichen
+    func luftgriff(_ h0: Haltung, schnabel: SIMD3<Float>) -> Luftgriff {
+        var g = Luftgriff(), h = h0; h.hals = g.hals; h.kopfQ = simd_quatf(angle: g.kopf, axis: [1, 0, 0]); let s = knochen(h)[2] * SIMD4(schnabel, 1), S = m.schenkel, L = m.lauf
+        let y: Float = s.y - m.huefte.y - m.fuss * 0.25, z: Float = s.z - m.huefte.z, D = min((y * y + z * z).squareRoot(), (S + L) * 0.985), phi = atan2(z, -y)
+        let a = acos(klemme((S * S + D * D - L * L) / (2 * S * D), -1, 1)), b = acos(klemme((L * L + D * D - S * S) / (2 * L * D), -1, 1)), t1 = phi - a, t2 = phi + b
+        g.bein = SIMD4(t1, t2 - t1, klemme(-1.1 - t2, -1.2, 0.6), 0.85); return g
+    }
     /// Sucht die Haltung, in der die Schnabelspitze `vor` Meter vor und `hoch` Meter ueber den Fuessen ankommt, ohne dass die Fuesse sich bewegen
     func bueckform(_ h0: Haltung, nick n0: Float, steh: Float, schnabel: SIMD3<Float>, vor: Float, hoch: Float) -> Bueckform {
         var best = Bueckform(); let o = gelenkpunkte(); let sohle = SIMD3<Float>(0, -m.fuss * 0.10, 0); func x(_ a: Float) -> simd_quatf { simd_quatf(angle: a, axis: [1, 0, 0]) }

@@ -20,6 +20,8 @@ final class Spiel {
     var horst: V3? { nest?.ort }
     /// Was der Vogel gerade frisst, siehe Mahlzeit.swift
     private(set) var mahl: Mahl? = nil
+    /// Fressen im Flug: 0 nichts, sonst Anteil der Mahlzeit
+    private(set) var luftmahl: Float = 0
     /// Zaehlt jedes Mal hoch, wenn der Schnabel Federn ausreisst, und wenn eine Beute verzehrt ist
     private(set) var zupfer = 0, gepackt = 0, verzehrt: (nr: Int, tier: Tier)? = nil
     /// Laufende Arbeit: abbrechen, rupfen, scharren, einbauen, graben
@@ -137,7 +139,7 @@ final class Spiel {
     /// Nur fuer Kontrollbilder und Tests: als saesse der Vogel schon auf diesem Platz
     func setzeAuf(_ q: Sitz) { sitzt = q.ort }
     /// Nur fuer Kontrollbilder und Tests: sofort zupacken
-    func greife(_ i: Int) { getragen = i; natur.tiere[i].tun = .gefangen; graben = 0; mahl = nil }
+    func greife(_ i: Int, luft: Float = 0) { luftmahl = luft; getragen = i; natur.tiere[i].tun = .gefangen; graben = 0; mahl = nil }
     private func entscheide(_ i: Int, _ L: Float) {
         let t = natur.tiere[i], d = Tierdaten.alle[t.art]!; zugriff = nil; flug.fuehrung = nil
         // Erfolg haengt davon ab, ob die Beute ahnungslos war, wie schnell und aus welchem Winkel der Vogel kommt
@@ -159,7 +161,7 @@ final class Spiel {
         gefangen += 1; ereignis += 1; fokus = nil; if art.stossart == .sprint, steuer.stoss || flug.v > art.vReise * 1.1 { sprintFang = true }
         natur.tiere[i].tun = .gefangen; natur.tiere[i].gesehen = 0; getragen = i; mahl = nil
         let boden = t.y < welt.hoehe(t.x, t.n) + 0.6, leicht = t.kg <= art.traglast && !Tierdaten.still.contains(t.art)
-        if t.kg < 0.007 { energie = min(1, energie + 0.04); getragen = nil; natur.neu(i, flug.pos); melde("\(t.name) im Flug gefressen"); flug.hochziehen(); return }
+        if t.kg < 0.007 { if art.eule || boden { energie = min(1, energie + 0.04); getragen = nil; natur.neu(i, flug.pos); melde("\(t.name) gefressen"); flug.hochziehen() } else { luftmahl = 0.001; melde("\(t.name) gefangen und im Flug gefressen") }; return }
         if leicht { flug.hochziehen(); melde("\(t.name) gefangen! " + (gefangen == 1 ? "Lande, um zu fressen, oder bring sie dem Partner" : "")) }
         else if boden { flug.lage = .boden; flug.pos.y = welt.hoehe(flug.pos.x, -flug.pos.z) + art.steh + 0.01; flug.v = 0; flug.gamma = 0; graben = 0; melde(t.art == .wespennest ? "Du gräbst das Wespennest aus. Dein dichtes Gesichtsgefieder schützt dich vor den Stichen" : t.art == .aas ? "Aas gefunden" : t.kg > art.traglast ? "\(t.name) geschlagen – zu schwer zum Tragen, du frisst hier" : "\(t.name) gefangen") }
         else { flug.hochziehen(); flug.gamma = -0.25; flug.start = 0; melde("\(t.name) gefangen – schwere Beute, lande bald") }
@@ -168,6 +170,8 @@ final class Spiel {
         guard let i = getragen else { tragZeit = 0; return }
         if Tierdaten.stoff.contains(natur.tiere[i].art) { return }
         if flug.lage == .flug, natur.tiere[i].art == .wespennest { getragen = nil; natur.tiere[i].tun = .frisst; return }      // Abgeflogen, bevor die Waben frei lagen
+        // Kleine Insekten frisst ein Falke im Weiterfliegen
+        if luftmahl > 0 { luftmahl += dt / 5.2; energie = min(1, energie + 0.04 * dt / 5.2); if luftmahl >= 1 || flug.lage != .flug { luftmahl = 0; getragen = nil; natur.neu(i, flug.pos) }; return }
         if flug.lage == .flug { tragZeit += dt; if tragZeit > 9, meldungZeit <= 0 { tragZeit = -20; melde("Lande, um zu fressen") }; return }
         // Wespennest: erst scharrt der Vogel die Erde weg, dann liegen die Waben frei
         if natur.tiere[i].art == .wespennest { graben += dt / 13; natur.tiere[i].schlag = graben; if graben >= 1 { graben = 0; energie = min(1, energie + 0.22); natur.tiere[i].art = .wabe; natur.tiere[i].schlag = 0; ereignis += 1; melde("Waben voller Larven! Friss hier oder flieg mit der Wabe zu deinem Partner") }; return }

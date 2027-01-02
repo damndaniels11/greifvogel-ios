@@ -75,7 +75,7 @@ struct Versetzbar: ViewModifier {
     private var anker: UnitPoint { mittig ? .center : ecke == .topLeading ? .topLeading : ecke == .topTrailing ? .topTrailing : ecke == .top ? .top : ecke == .bottomLeading ? .bottomLeading : .bottomTrailing }
     func body(content: Content) -> some View {
         let p = e.platz(id, sitzt, alt: alt, standard, hoehe), g = skaliert ? e.groesse(id, sitzt, alt: alt) : 1, fertig = content.allowsHitTesting(!e.bearbeiten).overlay { rahmen }.scaleEffect(g, anchor: anker)
-        if mittig { fertig.fixedSize().position(x: (ecke == .bottomTrailing ? flaeche.width : 0) + p.width, y: flaeche.height + p.height) }
+        if mittig { fertig.fixedSize().position(x: min(flaeche.width - 34, max(34, (ecke == .bottomTrailing ? flaeche.width : 0) + p.width)), y: min(flaeche.height - 34, max(34, flaeche.height + p.height))) }
         else { fertig.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: ecke).offset(p) }
     }
 }
@@ -87,7 +87,7 @@ extension View {
 /// Leiste beim Verschieben: Flug oder Ansitz, Groesse eines Elements oder aller Knoepfe, zuruecksetzen, fertig
 struct Bearbeitungsleiste: View {
     @ObservedObject var e = Einstellungen.da; let fertig: () -> Void
-    private static let namen = ["stick": "Joystick", "werte": "Energie und Tempo", "karte": "Rundkarte", "ziele": "Aufgaben", "fps": "fps-Anzeige", "uhr": "Uhr", "fokus": "Zielanzeige", "stoss": "Stoß", "klatschen": "Klatschen", "zeit": "Bis Abend", "raffen": "Zeit raffen", "spaehen": "Spähen"]
+    private static let namen = ["stick": "Joystick", "werte": "Energie und Tempo", "karte": "Rundkarte", "ziele": "Aufgaben", "fps": "fps-Anzeige", "uhr": "Uhr", "fokus": "Zielanzeige", "stoss": "Stoß", "klatschen": "Klatschen", "zeit": "Bis Abend", "raffen": "Zeit raffen", "spaehen": "Spähen", "ruetteln": "Rütteln"]
     private var einzel: Binding<Double> { Binding(get: { e.wahl.map { e.groesse($0, e.sitzen) } ?? e.groesse("alle", e.sitzen) }, set: { v in e.w.masse[Einstellungen.seite(e.sitzen) + (e.wahl ?? "alle")] = v }) }
     private func zeile(_ t: String, _ w: Binding<Double>, _ r: ClosedRange<Double>) -> some View { HStack(spacing: 12) { Text(t).frame(width: 230, alignment: .leading); Slider(value: w, in: r).frame(width: 220); Text("\(Int(w.wrappedValue * 100)) %").monospacedDigit().frame(width: 54, alignment: .trailing) }.font(.subheadline) }
     var body: some View {

@@ -97,7 +97,7 @@ final class Tierdarsteller: Zeichenbar {
     private static func libelle() -> Tiergestalt {
         var m = Netz(); let blau = SIMD4<Float>(0.05, 0.22, 0.42, 1), gruen = SIMD4<Float>(0.08, 0.26, 0.10, 1)
         rohr(&m, (0..<12).map { V3(0, 0, -0.030 + Float($0) * 0.0068) }, [0.0018, 0.0042, 0.0045, 0.0050, 0.0050, 0.0026, 0.0020, 0.0019, 0.0019, 0.0020, 0.0022, 0.0008]) { $0 < 5 ? gruen : $0 % 2 == 0 ? blau : SIMD4(0.02, 0.03, 0.04, 1) }
-        for s: Float in [1, -1] { for (z, w) in [(Float(-0.013), Float(-0.10)), (-0.006, 0.14)] { let o = V3(0, 0.004, z), d = norm(V3(s, 0.16, w)), q = V3(0, 0, 0.0052); m.viereck(o - q * 0.3, o + d * 0.046 - q, o + d * 0.048 + q * 0.6, o + q, V3(0, 1, 0), [SIMD2(0, 0), SIMD2(0, 0), SIMD2(0, 0), SIMD2(0, 0)], SIMD4(0.55, 0.60, 0.62, 1)) } }
+        for s: Float in [1, -1] { for (z, w) in [(Float(-0.013), Float(-0.10)), (-0.006, 0.14)] { let o = V3(0, 0.004, z), d = norm(V3(s, 0.16, w)), q = V3(0, 0, 0.0048), hin = norm(V3(s, 0.16, w * 0.4)); m.viereck(o - q * 0.3, o + d * 0.030 - q * 1.1, o + hin * 0.030 + q * 0.9, o + q * 0.4, V3(0, 1, 0), [SIMD2(0, 0), SIMD2(0, 0), SIMD2(0, 0), SIMD2(0, 0)], SIMD4(0.62, 0.66, 0.66, 1)); m.viereck(o + d * 0.030 - q * 1.1, o + d * 0.048 - q * 0.5, o + d * 0.047 + q * 0.5, o + hin * 0.030 + q * 0.9, V3(0, 1, 0), [SIMD2(0, 0), SIMD2(0, 0), SIMD2(0, 0), SIMD2(0, 0)], SIMD4(0.55, 0.60, 0.62, 1)) } }
         return Tiergestalt("libelle", m)
     }
     private static func wurm() -> Tiergestalt {
@@ -141,6 +141,7 @@ func packe(_ t: Tier, kurs: Float) { flocken.packe(t, Tierdarsteller.flug[t.art]
                 let p = amFang ? fang : t.ort, schwung = simd_quatf(angle: -kurs, axis: [0, 1, 0]) * simd_quatf(angle: amFang ? pendel.nick : 0, axis: [1, 0, 0]) * simd_quatf(angle: amFang ? pendel.roll : 0, axis: [0, 0, 1])
                 if Tierdaten.stoff.contains(t.art) || t.art == .wabe { e.ort = p + V3(0, t.art == .wabe ? -0.012 : 0.004, 0); e.lage = simd_quatf(angle: -kurs + 0.15, axis: [0, 1, 0]) }
                 else if schlaff { e.ort = liegt ? V3(p.x, p.y - hub, p.z) : p; e.lage = liegt ? simd_quatf(angle: -kurs + 0.9 + 0.8 * eigen, axis: [0, 1, 0]) : schwung }
+                else if t.art == .libelle { e.ort = p + V3(0, -0.006, 0); e.lage = schwung * simd_quatf(angle: 1.35, axis: [0, 1, 0]) * simd_quatf(angle: 0.35, axis: [1, 0, 0]); e.gross *= 0.85 }
                 else { e.ort = p + V3(0, t.art == .igel ? -0.05 : -0.055, 0); e.lage = schwung * simd_quatf(angle: t.art == .fisch ? 0 : 1.2, axis: [0, 1, 0]) * simd_quatf(angle: t.art == .fisch ? 0.1 : 1.35, axis: [0, 0, 1]) }
             }
             if amFang, let m = mahl, m.i == i {

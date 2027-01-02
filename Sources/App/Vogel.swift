@@ -14,6 +14,8 @@ final class Vogelform {
         var b = Bewegung(art, sitzt: true), f = Flug(pos: V3(0, 0, 0), kurs: 0); f.lage = .ansitz; f.steh = art.steh; var h = b.schritt(f, 0.001); h.kopfQ = nil; h.plus = 0; h.kipp = 0
         return g.bueckform(h, nick: b.nick, steh: art.steh, schnabel: schnabel, vor: art.steh * 0.16, hoch: 0)
     }()
+    /// Haltung, in der die Faenge im Flug den Schnabel erreichen
+    private(set) lazy var luftgriff: Luftgriff = { var b = Bewegung(art, sitzt: false), f = Flug(pos: V3(0, 0, 0), kurs: 0); f.lage = .flug; f.v = art.vReise; return g.luftgriff(b.schritt(f, 0.001), schnabel: schnabel) }()
     private static var lager: [String: Vogelform] = [:]; private static let schloss = NSLock()
     /// `fein`: volle Zeichnung fuer den gespielten Vogel, sonst halbe Aufloesung
     static func fuer(_ id: String, fein: Bool) -> Vogelform {
@@ -25,7 +27,7 @@ final class Vogelform {
         tex = Grafik.puffer(zahl * 8); farb = Grafik.puffer(zahl * 16); let t = tex.contents().bindMemory(to: SIMD2<Float>.self, capacity: zahl), f = farb.contents().bindMemory(to: SIMD4<Float>.self, capacity: zahl)
         // Federtafel: oben die Federn, darunter die Haut des Leibs und der Fluegel
         for v in 0..<n { let u = g.uv[v]; t[v] = SIMD2(u.x, u.y); f[v] = SIMD4(g.farbe[v], 0) }
-        for v in 0..<k { let u = g.leibUV[v]; t[n + v] = SIMD2(u.x, u.y); let kn = Int(g.leibK[v].x); f[n + v] = SIMD4(g.leibF[v], u.x < 0.5 && u.y > 0.5 && u.y < 0.75 ? -1 : kn >= 4 && kn < 25 && (kn - 3) % 11 > 0 ? 0.6 : 0) }      // -1: weiches Kleingefieder
+        for v in 0..<k { let u = g.leibUV[v]; t[n + v] = SIMD2(u.x, u.y); let kn = Int(g.leibK[v].x); f[n + v] = SIMD4(g.leibF[v], u.y > 0.5 ? -1 : kn >= 4 && kn < 25 && (kn - 3) % 11 > 0 ? 0.6 : 0) }      // -1: weiches Kleingefieder
         let a = g.dreiecke + g.leibD.map { $0 + UInt32(n) }; folge = Grafik.folge(a); folgeZahl = a.count; tafel = Grafik.tafel("v_" + i, "a_" + i, halb: !fein)
         for v in 0..<k where g.leibK[v].x == 2 && abs(g.leib[v].x) < 0.004 && g.leib[v].z < schnabel.z { schnabel = g.leib[v] }
         let (ir, ring) = Vogelform.irisfarbe[i] ?? (0x3A2414, nil); func c(_ h: UInt32) -> V3 { func l(_ x: UInt32) -> Float { pow(Float(x & 255) / 255, 2.2) }; return V3(l(h >> 16), l(h >> 8), l(h)) }; let q = c(ir), r = c(ring ?? 0); auge = AugeFarbe(iris: SIMD4(q, art.eule ? 0.36 : 0.34), ring: SIMD4(r, ring == nil ? 0 : 1))

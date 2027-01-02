@@ -93,15 +93,15 @@ struct Gefieder {
 
     /// Ecken der Schwingen und des Schwanzes fuer eine Haltung
     func stelle(_ h: Haltung, _ p: UnsafeMutablePointer<SIMD3<Float>>, _ nn: UnsafeMutablePointer<SIMD3<Float>>) {
-        struct Rahmen { var a: SIMD3<Float>, b: SIMD3<Float>, sa: SIMD3<Float>, sb: SIMD3<Float>, na: SIMD3<Float>, nb: SIMD3<Float>, d: SIMD3<Float>, bieg: Float }
+        struct Rahmen { var a: SIMD3<Float>, b: SIMD3<Float>, sa: SIMD3<Float>, sb: SIMD3<Float>, na: SIMD3<Float>, nb: SIMD3<Float>, d: SIMD3<Float>, bieg: Float, eng: Float = 1, rund: Float = 0 }
         var rahmen: [Rahmen] = []; rahmen.reserveCapacity(federn.count)
         struct Seite { var kn: [SIMD2<Float>], f: Float, u: SIMD3<Float>, w: SIMD3<Float>, n: SIMD3<Float>, h: Haltung.Seite }
         func seite(_ q: Haltung.Seite, _ s: Float) -> Seite {
-            let f = 1 - q.ext, g: Float = .pi / 180, a = (38 + 48 * f) * g + q.pfeil, b = (-26 - 32 * f) * g + q.pfeil, c = (m.pf + (93 - m.pf) * f) * g + q.pfeil
+            let f = 1 - q.ext, g: Float = .pi / 180, a = (29 + 57 * f) * g + q.pfeil, b = (-20 - 38 * f) * g + q.pfeil, c = (m.pf + (93 - m.pf) * f) * g + q.pfeil
             let e = m.hum * SIMD2(cos(a), sin(a)), w = e + m.uln * SIMD2(cos(b), sin(b)), t = w + m.han * SIMD2(cos(c), sin(c))
             return Seite(kn: [[0, 0], e, w, t], f: f, u: .zero, w: .zero, n: .zero, h: q)
         }
-        let L = seite(h.l, -1), R = seite(h.r, 1)
+        let L = seite(h.l, -1), R = seite(h.r, 1), schmieg: Float = 0.92 / (m.rumpf * (1 + 0.17 * h.plus))
         func achsen(_ flap: Float, _ inc: Float, _ s: Float) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {
             let u = SIMD3(s * cos(flap), sin(flap), 0), n0 = SIMD3(-s * sin(flap), cos(flap), 0), z = SIMD3<Float>(0, 0, 1)
             return (u, z * cos(inc) - n0 * sin(inc), n0 * cos(inc) + z * sin(inc))
@@ -128,20 +128,21 @@ struct Gefieder {
             let A = raum(pa, q.on, q.k), B = raum(pb, q.on2, q.k2), sd = SIMD2(-d2.y, d2.x); var ra = q.art > 0.5 ? A.2 : A.1 * sd.x + A.2 * sd.y, rb = q.art > 0.5 ? B.2 : B.1 * sd.x + B.2 * sd.y
             var a = A.0, b = B.0, na = A.3, nb = B.3
             if h.an > 0.001 {
-                let t = h.an, hoch = q.foN + 0.03 * m.rumpf, X = anliegend(pa.x, pa.y, q.on * 0.25 + (q.art > 0.5 ? hoch : hoch * q.r1), s, h.plus), Y = anliegend(pb.x, pb.y, q.on2 * 0.35 + hoch, s, h.plus), z = SIMD3<Float>(0, 0, 1)
+                let t = h.an, hoch = q.foN + 0.03 * m.rumpf, X = anliegend(pa.x, pa.y, q.on * 0.25 + (q.art > 0.5 ? hoch * 0.15 : hoch * q.r1), s, h.plus), Y = anliegend(pb.x, pb.y, q.on2 * 0.35 + hoch, s, h.plus), z = SIMD3<Float>(0, 0, 1)
                 a += (X.0 - a) * t; b += (Y.0 - b) * t; na = simd_normalize(na + (X.2 - na) * t); nb = simd_normalize(nb + (Y.2 - nb) * t)
                 let xa = q.art > 0.5 ? z : X.1 * sd.x + z * sd.y, xb = q.art > 0.5 ? z : Y.1 * sd.x + z * sd.y; ra += (xa - ra) * t; rb += (xb - rb) * t
             }
             let d = simd_normalize(b - a)
             func recht(_ r: SIMD3<Float>, _ n: SIMD3<Float>) -> (SIMD3<Float>, SIMD3<Float>) { var e = r - d * simd_dot(r, d); e = simd_normalize(e); var g = n - d * simd_dot(n, d); g = simd_normalize(g - e * simd_dot(g, e)); let c = cos(q.roll), t = sin(q.roll); return (e * c - g * t, g * c + e * t) }
             let (s1, n1) = recht(ra, na), (s2, n2) = recht(rb, nb)
-            rahmen.append(Rahmen(a: a, b: b, sa: s1, sb: s2, na: n1, nb: n2, d: d, bieg: q.bieg * H.last * (1 - h.an) * q.len))
+            rahmen.append(Rahmen(a: a, b: b, sa: s1, sb: s2, na: n1, nb: n2, d: d, bieg: q.bieg * H.last * (1 - h.an) * q.len, eng: q.art > 0.5 ? 1 - 0.97 * h.an : 1, rund: q.art > 0.5 ? 0 : h.an * schmieg))
         }
+        // Angelegt schmiegen sich die Federn quer um den Rumpf, statt als flache Karten abzustehen
         rahmen.withUnsafeBufferPointer { ra in ecke.withUnsafeBufferPointer { ek in lage.withUnsafeBufferPointer { la in normal.withUnsafeBufferPointer { no in
             for i in 0..<ek.count {
-                let r = ra[Int(ek[i])], v = la[i], t = v.x, si = r.sa + (r.sb - r.sa) * t, n = r.na + (r.nb - r.na) * t, e = no[i], bo = r.bieg * t * t
-                p[i] = r.a + (r.b - r.a) * t + si * v.y + n * (v.z + bo)
-                nn[i] = simd_normalize(r.d * (e.x - 2 * r.bieg * t * e.z / max(0.01, simd_length(r.b - r.a))) + si * e.y + n * e.z)
+                let r = ra[Int(ek[i])], v = la[i], t = v.x, si = r.sa + (r.sb - r.sa) * t, n = r.na + (r.nb - r.na) * t, e = no[i], bo = r.bieg * t * t - r.rund * v.y * v.y * 0.5
+                p[i] = r.a + (r.b - r.a) * t + si * (v.y * r.eng) + n * (v.z * r.eng + bo)
+                nn[i] = simd_normalize(r.d * (e.x - 2 * r.bieg * t * e.z / max(0.01, simd_length(r.b - r.a))) + si * (e.y + r.rund * v.y * e.z) + n * e.z)
             }
         } } } }
     }

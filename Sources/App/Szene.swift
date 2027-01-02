@@ -55,7 +55,7 @@ final class Szene: NSObject, ObservableObject {
         s.altnester = { [weak r] p, d in r?.altnester(p, d) ?? [] }; s.natur.baumSitze = { [weak r] p, d in r?.schlafaeste(p, d) ?? [] }; s.natur.ansitze = { [weak r] p, d in r?.sitze(p, d, kg: 0.3) ?? [] }; s.natur.hoehlen = r.hoehlen.values.flatMap { $0 }.sorted { $0.p.x < $1.p.x }; s.natur.besiedle(s.flug.pos); s.laub = { [weak r] p in r?.laub(p) ?? 0 }; return s
     }
     private func einsetzen(_ s: Spiel, _ v: Vogel, _ p: Vogel) {
-        v.bewegung.bueck = v.form.bueck; zupferAlt = s.zupfer; gepacktAlt = s.gepackt; spiel = s; vogel = v; partner = p; schar.voegel = [v, p] + tiere.voegel; artId = s.art.id; markenAlpha = [:]; steuer = Steuer(); landeZiel = nil
+        v.bewegung.bueck = v.form.bueck; v.bewegung.luftgriff = v.form.luftgriff; zupferAlt = s.zupfer; gepacktAlt = s.gepackt; spiel = s; vogel = v; partner = p; schar.voegel = [v, p] + tiere.voegel; artId = s.art.id; markenAlpha = [:]; steuer = Steuer(); landeZiel = nil
         let f = s.flug.pos; pfahl = revier.linien.sitze(f, 240).first { $0.y - s.welt.hoehe($0.x, -$0.z) < 2 } ?? V3(f.x, s.welt.hoehe(f.x, -f.z), f.z)
     }
     private func kameraSetzen() { let f = spiel.flug; kamPos = f.pos - f.richtung * 2.7 * gross + [0, 0.8 * gross, 0]; kamBlick = f.pos; letztePos = f.pos; letzterBlick = f.pos }
@@ -95,7 +95,7 @@ final class Szene: NSObject, ObservableObject {
         let hubSoll: Float = beute == nil || f.lage == .flug || beute!.art == .wabe ? 0 : Schlaff.dicke(kg) * (haengt ? 0.45 : 1); hub += (hubSoll - hub) * min(1, dt * 8); if f.lage != .flug { f.pos.y += hub }
         erregt += ((vorschau ? weich(-0.2, 0.6, sin(zeit * 0.5)) : s.gehasst ? 1 : b.erregt) - erregt) * min(1, echt * 3)
         let blick = s.fokus.map { s.natur.tiere[$0].ort } ?? (f.lage != .flug && b.da(s) && laenge(b.vogel.pos - f.pos) < 40 && !vorschau ? b.vogel.pos : nil), da = b.da(s) && !vorschau && laenge(b.vogel.pos - kamPos) < 1300
-        let h = vogel.bewegung.schritt(f, dt, erregt: erregt, ziel: vorschau ? nil : blick, mantelt: f.lage == .boden && s.getragen != nil && !vorschau, ruft: weich(0.6, 1, b.erregt) * (f.lage == .flug ? 0 : 1), traegt: beute != nil ? min(1, 0.30 + 1.6 * kg / s.art.masse) : stoff ? 0.35 : 0, picken: vorschau || f.lage == .flug ? nil : pickt(s)); vogel.sichtbar = true; partner.sichtbar = da; partner.gross = b.groesse
+        let h = vogel.bewegung.schritt(f, dt, erregt: erregt, ziel: vorschau ? nil : blick, mantelt: f.lage == .boden && s.getragen != nil && !vorschau, ruft: weich(0.6, 1, b.erregt) * (f.lage == .flug ? 0 : 1), traegt: beute != nil ? min(1, 0.30 + 1.6 * kg / s.art.masse) : stoff ? 0.35 : 0, picken: vorschau || f.lage == .flug ? nil : pickt(s), luftmahl: vorschau ? 0 : s.luftmahl); vogel.sichtbar = true; partner.sichtbar = da; partner.gross = b.groesse
         if da { let h2 = partner.bewegung.schritt(b.vogel, dt, erregt: max(b.erregt, 0.0), ziel: f.pos, mantelt: false), v = vogel!, p = partner!; DispatchQueue.concurrentPerform(iterations: 2) { $0 == 0 ? v.rechne(h) : p.rechne(h2) } } else { vogel.rechne(h) }
         fluegelwind += ((f.lage == .flug && !vorschau ? f.schlagKraft * weich(4, 1, s.hoeheUeberGrund) : 0) - fluegelwind) * min(1, echt * 6); kameraFuehren(vorschau ? echt : dt, s, f); himmel.stelle(s.lauf, eule: s.art.eule); nester(s); tiere.stelle(s.natur.tiere, kamPos, zeit: zeit, dt: probeHalt ? 0 : dt, fang: vogel.fang(stoff ? 0.02 : kg), kurs: f.kurs, blick: f.pos, haengt: haengt, hub: hub, mahl: s.mahl, schnabel: vogel.schnabel); schar.voegel = [vogel, partner] + tiere.voegel; rupfung(s, f, echt)
         strassenleben(s, dt); marken.liste.removeAll(keepingCapacity: true); if !vorschau { markiere(s, dt); landeplatz(s, echt) }
@@ -119,6 +119,14 @@ final class Szene: NSObject, ObservableObject {
         strasse.stelle(verkehr, kamPos, kurs: s.flug.kurs, stunde: s.lauf.stunde, nacht: himmel.nacht); ton.strasse(vorschau || pause ? .zero : strasse.rollen, vorschau || pause ? .zero : strasse.diesel)
     }
     private var altHoehlen: [Hoehle] = []
+    /// Was die grosse Karte zeigt: Nistkaesten, Baumhoehlen und besetzte Brutplaetze
+    func kartenmarken() -> [Kartenmarke] {
+        guard let s = spiel else { return [] }; var a: [Kartenmarke] = []
+        for k in s.welt.bauten?.kaesten ?? [] { a.append(Kartenmarke(sorte: k.ort == .falken ? .falken : .kasten, x: k.p.x, n: -k.p.z, text: "")) }
+        for h in s.natur.hoehlen { a.append(Kartenmarke(sorte: h.form >= 7 ? .obst : .hoehle, x: h.p.x, n: -h.p.z, text: "")) }
+        for b in s.natur.reviere?.bewohner ?? [] where b.weib && b.leer <= 0 { a.append(Kartenmarke(sorte: .revier, x: b.heim.p.x, n: -b.heim.p.z, text: Art.mit(b.art).name)) }
+        return a
+    }
     /// Fertige Brutplaetze fuer diese Art, naechste zuerst: Eulenkaesten, Falkenkasten, Baumhoehlen
     private(set) var brutplaetze: [V3] = []
     private func brutplatzSuche(_ s: Spiel) -> [V3] {

@@ -143,7 +143,12 @@ struct Anzeige: View {
     @ObservedObject var s: Szene; @Binding var pause: Bool
     private var a: Art { Art.mit(s.artId) }
     @ObservedObject private var e = Einstellungen.da
-    var body: some View { GeometryReader { g in inhalt(s.stand).frame(width: g.size.width, height: g.size.height).environment(\.flaeche, g.size).environment(\.imSitzen, sitzt) } }
+    /// Grosse Karte offen; die Marken werden beim Oeffnen einmal geholt
+    @State private var marken: [Kartenmarke]? = nil
+    var body: some View {
+        GeometryReader { g in inhalt(s.stand).frame(width: g.size.width, height: g.size.height).environment(\.flaeche, g.size).environment(\.imSitzen, sitzt) }
+            .overlay { if let k = marken { Grosskarte(stand: s.stand, marken: k) { marken = nil; s.pause = false } } }
+    }
     /// Welche Anordnung gilt: beim Anpassen die gewaehlte Seite, sonst das, was der Vogel gerade tut
     private var sitzt: Bool { e.bearbeiten ? e.sitzen : s.stand.lage != .flug }
     private func lenke(_ v: CGSize) {
@@ -157,13 +162,13 @@ struct Anzeige: View {
                 .simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onChanged { d in if e.w.umschauen || sitzt { s.umschauen(d.translation, e.w.schau) } }.onEnded { _ in s.umschauenEnde() }).allowsHitTesting(!e.bearbeiten)
             Stick { lenke($0) }
             anzeigen(h).foregroundStyle(.white).shadow(color: .black.opacity(0.7), radius: 3)
-            if !h.meldung.isEmpty { VStack { Text(h.meldung).font(.headline).multilineTextAlignment(.center).frame(maxWidth: 620).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.vertical, 9).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18)); Spacer() }.padding(.top, 62).foregroundStyle(.white).allowsHitTesting(false) }
+            if !h.meldung.isEmpty { VStack { Text(h.meldung).font(.headline).multilineTextAlignment(.center).frame(maxWidth: 480).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18).padding(.vertical, 9).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 18)); Spacer() }.padding(.top, 62).foregroundStyle(.white).allowsHitTesting(false) }
             if sitzt { sitzKnoepfe(h) } else { flugKnoepfe(h) }
         }
     }
     @ViewBuilder private func anzeigen(_ h: Stand) -> some View {
         if e.w.werte || e.bearbeiten { werte(h).allowsHitTesting(e.bearbeiten).anzeige("werte", .topLeading, 44, 22) }
-        if e.w.karte || e.bearbeiten { Karte(ort: h.ort, kurs: h.kurs, partner: h.partnerOrt, horst: h.horstOrt, brut: h.brutOrte).allowsHitTesting(e.bearbeiten).anzeige("karte", .topLeading, 44, 158) }
+        if e.w.karte || e.bearbeiten { Karte(ort: h.ort, kurs: h.kurs, partner: h.partnerOrt, horst: h.horstOrt, brut: h.brutOrte).contentShape(Circle()).onTapGesture { if !e.bearbeiten { s.steuer = Steuer(); s.pause = true; marken = s.kartenmarken() } }.anzeige("karte", .topLeading, 44, 158) }
         uhr(h).allowsHitTesting(e.bearbeiten).anzeige("uhr", .topTrailing, -102, 26)
         if e.w.ziele || e.bearbeiten { ziele(h).allowsHitTesting(e.bearbeiten).anzeige("ziele", .topTrailing, -44, 74) }
         if e.w.fps || e.bearbeiten { Text("\(h.bildrate) fps").font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(h.bildrate * 10 >= s.bilderZiel * 9 ? .green : .orange).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.45), in: Capsule()).allowsHitTesting(e.bearbeiten).anzeige("fps", .top, 0, 14) }
@@ -189,8 +194,8 @@ struct Anzeige: View {
         Knopf(t: a.stossName, bild: a.stossart == .sprint ? "hare" : "arrow.down.right", an: h.stoss, id: "stoss", 0, 1) { s.steuer.stoss = $0 }
         Knopf(t: "Blick", bild: "scope", an: h.fokusText != nil, farbe: h.beuteDa ? .yellow : .white, 1, 0) { if $0 { s.spiel.fokusWechseln() } }
         Knopf(t: "Landen", bild: "arrow.down.to.line", an: false, farbe: h.landbar ? .green : .white, 1, 1) { if $0 { s.landen() } }
-        Knopf(t: "Ruf", bild: "music.note", an: false, 2, a.ruettelt ? 1 : 0) { if $0 { s.spiel.rufen() } }
-        if a.ruettelt { Knopf(t: "Rütteln", bild: "eye", an: h.ruettelt, 2, 0) { s.steuer.ruettel = $0 } }
+        Knopf(t: "Ruf", bild: "music.note", an: false, 2, 1) { if $0 { s.spiel.rufen() } }
+        if a.ruettelt || e.bearbeiten { Knopf(t: "Rütteln", bild: "eye", an: h.ruettelt, 2, 0) { s.steuer.ruettel = $0 } }
         if e.bearbeiten || h.klatschen { Knopf(t: a.eule ? "Klatschen" : "Flattern", bild: "hands.clap", an: false, farbe: .yellow, id: "klatschen", 3, 0) { if $0 { s.spiel.balz.klatsche(s.spiel) } } }
         if e.bearbeiten || h.uebergabe { Knopf(t: "Übergeben", bild: "gift", an: true, farbe: .yellow, 3, 1) { if $0 { s.spiel.balz.uebergeben(s.spiel) } } }
         if e.bearbeiten || h.stoff { Knopf(t: "Ablegen", bild: "arrow.down.circle", an: false, 4, 0) { if $0 { s.spiel.fallenlassen() } } }
@@ -243,7 +248,7 @@ struct Pausenbild: View {
                 VStack(alignment: .leading, spacing: 8) {
                     zeile("l.joystick", "Stick: lenken, steigen, sinken. Nach dem Landen läufst du damit herum, bis du auf Abflug drückst."); zeile("hare", "Jagen: flieg die Beute selbst an. Kommst du nah genug heran, greifen die Fänge von allein zu."); zeile("arrow.down.to.line", "Landen: der grüne Ring zeigt, wo du landest. Du kannst auch jeden Ast, Balken, Turmsims, jedes Dach und jede Wiese antippen.")
                     if s.artId == "wespenbussard" { zeile("ant", "Wespen: folge einer heimfliegenden Wespe, dann findest du ihr Nest im Boden. Lande darauf, um es auszugraben.") }
-                zeile("scope", "Blick: markiert Beute und hält sie im Auge. Lenken musst du selbst."); zeile("arrow.left.and.right", "Umschauen: wisch mit dem rechten Daumen über den Bildschirm."); zeile("leaf", "Nest: setz dich auf einen guten Platz und drück „Brutplatz“. Dann Äste im Baum abbrechen oder Fallholz greifen und damit am Nest landen."); zeile("music.note", "Ruf: das Weibchen antwortet aus seinem Revier, dann steht es als gelber Punkt auf der Karte. Die Balz dauert drei Tage.")
+                zeile("map", "Karte: tippe auf die Rundkarte, dann öffnet sich die große Revierkarte."); zeile("scope", "Blick: markiert Beute und hält sie im Auge. Lenken musst du selbst."); zeile("arrow.left.and.right", "Umschauen: wisch mit dem rechten Daumen über den Bildschirm."); zeile("leaf", "Nest: setz dich auf einen guten Platz und drück „Brutplatz“. Dann Äste im Baum abbrechen oder Fallholz greifen und damit am Nest landen."); zeile("music.note", "Ruf: das Weibchen antwortet aus seinem Revier, dann steht es als gelber Punkt auf der Karte. Die Balz dauert drei Tage.")
                 }.font(.subheadline).frame(width: 560, alignment: .leading)
                 Text("Gerade: \(s.stand.bildrate) Bilder pro Sekunde · Grafik \(s.stand.grafik, specifier: "%.1f") ms · Rechnen \(s.stand.rechnen, specifier: "%.1f") ms · Schärfe \(s.stand.schaerfe) %").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                 HStack(spacing: 16) { Button("Anderer Vogel", action: wahl).buttonStyle(.bordered); Button("Einstellungen", action: einstellen).buttonStyle(.bordered); Button("Weiterfliegen", action: weiter).buttonStyle(.borderedProminent) }
